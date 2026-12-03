@@ -35,6 +35,9 @@ public struct MainWindow: View {
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter")
         .onAppear { if let initial { apply(initial) } else if let r = store.takeRoute() { apply(r) } }
         .onChange(of: store.routeID) { if let r = store.takeRoute() { apply(r) } }
+        // State restoration is off for this scene (it would reopen the window at launch), so the
+        // frame is restored and autosaved by name. Not for snapshots: they use their own window.
+        .background { if initial == nil { FrameAutosave(name: "CCSessionMonitor.main") } }
     }
 
     func apply(_ r: Route) {
@@ -141,4 +144,27 @@ public struct MainWindow: View {
         .onChange(of: active) { chip = active }
         .onChange(of: shownIds) { selection = Selection.kept(selection, shownIds: shownIds) }
     }
+}
+
+/// Restores the host window's frame from UserDefaults and keeps saving it under `name`.
+private struct FrameAutosave: NSViewRepresentable {
+    let name: String
+
+    final class Probe: NSView {
+        var name = ""
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, window.frameAutosaveName != name else { return }
+            window.setFrameUsingName(name)
+            window.setFrameAutosaveName(name)
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let v = Probe()
+        v.name = name
+        return v
+    }
+
+    func updateNSView(_ nsView: Probe, context: Context) {}
 }
