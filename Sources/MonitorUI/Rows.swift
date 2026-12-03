@@ -155,8 +155,9 @@ public enum Rows {
     public static func sessions(_ r: Report, now: Double) -> [SessionRow] {
         let dt = Fmt.elapsed(r, now: now)
         return r.live.map { s in
-            SessionRow(id: SessionRow.makeId(pid: s.pid), pid: s.pid, sessionId: s.sessionId,
-                       title: s.name ?? s.sessionId, folder: Fmt.path(s.cwd), status: s.status ?? "?",
+            let cwd = s.cwd ?? r.health.first { $0.sessionId == s.sessionId }?.cwd
+            return SessionRow(id: SessionRow.makeId(pid: s.pid), pid: s.pid, sessionId: s.sessionId,
+                       title: s.name ?? s.sessionId, folder: Fmt.path(cwd), status: s.status ?? "?",
                        waitingFor: s.waitingFor, statusAge: s.statusAgeSeconds.map { $0 + dt },
                        startedAt: s.startedAt, activeSeconds: s.activeSeconds, maxContext: s.maxContextTokens,
                        compactions: s.compactions, openTasks: s.openBackgroundTasks, flags: s.flags,
@@ -181,7 +182,9 @@ public enum Resume {
     public static func command(sessionId: String, cwd: String?) -> String? {
         guard let cwd, !cwd.isEmpty else { return nil }
         let quoted = "'" + cwd.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
-        return "cd \(quoted) && claude --resume \(sessionId)"
+        let safe = !sessionId.isEmpty && sessionId.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }
+        let id = safe ? sessionId : "'" + sessionId.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+        return "cd \(quoted) && claude --resume \(id)"
     }
 }
 
@@ -208,7 +211,7 @@ public struct HealthRow: Identifiable, Equatable, SortableRow, FilterableRow, Ch
     public var transcriptPath: String?
     var now: Double
 
-    public var lastActivityText: String { lastActivity.map { Fmt.duration(now - $0) + " ago" } ?? "–" }
+    public var lastActivityText: String { lastActivity.map { Fmt.duration(max(0, now - $0)) + " ago" } ?? "–" }
     public var flagsText: String { flags.map(\.detail).joined(separator: " · ") }
 
     public func sortValue(_ c: Column) -> SortValue? {
@@ -228,7 +231,7 @@ public struct HealthRow: Identifiable, Equatable, SortableRow, FilterableRow, Ch
             ("Folder", cwd), ("Live", live ? "yes" : "no"), ("Last activity", date(lastActivity)),
             ("Active time", Fmt.duration(activeSeconds)), ("Tokens", Fmt.tokens(tokens.total)),
             ("Subagents", subagents > 0 ? "\(subagents)" : nil),
-            ("Flags", flags.map(\.detail).joined(separator: "\n")),
+            ("Flags", flags.isEmpty ? nil : flags.map(\.detail).joined(separator: "\n")),
         ])
     }
 

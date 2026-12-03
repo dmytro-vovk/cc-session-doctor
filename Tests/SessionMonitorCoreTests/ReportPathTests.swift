@@ -47,3 +47,18 @@ import Testing
         #expect(!c.live.isEmpty)
     }
 }
+
+@Suite struct SampleReportConsistencyTests {
+    @Test func liveSessionsAgreeWithTheirTasksAndLifetime() {
+        let now = 1_000_000.0
+        for r in [SampleReports.attention(now: now), SampleReports.clear(now: now)] {
+            for s in r.live {
+                let n = r.backgroundTasks.filter { $0.sessionId == s.sessionId }.count
+                #expect(s.openBackgroundTasks == n, "\(s.sessionId) open tasks")
+                if let started = s.startedAt, let age = s.statusAgeSeconds {
+                    #expect(started <= now - age, "\(s.sessionId) status age exceeds lifetime")
+                }
+            }
+        }
+    }
+}

@@ -151,3 +151,21 @@ func leftovers(_ w: [WorktreeReport], folders: [TranscriptFolder] = []) -> Lefto
         #expect(l.rows.first?.trailing == "3m")
     }
 }
+
+@Suite struct AttentionFixTests {
+    @Test func waitingIdsAreUniqueWhenTwoProcessesShareASessionId() {
+        var a = need("S", "waiting"); a.pid = 1
+        var b = need("S", "waiting"); b.pid = 2
+        let l = Attention.list(report(needs: [a, b]), prefs: AttentionPrefs(), now: 1000)
+        #expect(l.rows.count == 2)
+        #expect(Set(l.rows.map(\.id)).count == 2)
+    }
+
+    @Test func nonPositiveLimitIsClampedToOne() {
+        let needs = (1...3).map { need("w\($0)", "waiting", wait: Double(100 * $0)) }
+        let l = Attention.list(report(needs: needs), prefs: AttentionPrefs(), now: 1000, limit: 0)
+        #expect(l.rows.count == 1)
+        #expect(l.rows.first?.kind == .more)
+        #expect(l.rows.first?.title == "3 more in the window")
+    }
+}

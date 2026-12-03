@@ -78,12 +78,13 @@ public struct AttentionList: Equatable {
 public enum Attention {
     public static func list(_ r: Report?, prefs: AttentionPrefs, now: Double, limit: Int = 5) -> AttentionList {
         guard let r else { return AttentionList(rows: [], hint: nil) }
+        let limit = max(1, limit)
         let dt = Fmt.elapsed(r, now: now)
         var items: [AttentionItem] = []
 
         for n in r.needsYou where n.status == "waiting" {
             items.append(AttentionItem(
-                id: "w:\(n.sessionId)", kind: .waiting, title: n.name ?? n.sessionId,
+                id: "w:\(n.pid)/\(n.sessionId)", kind: .waiting, title: n.name ?? n.sessionId,
                 subtitle: [n.reason, Fmt.path(n.cwd)].joined(separator: " · "),
                 trailing: Fmt.duration(n.waitSeconds.map { $0 + dt }),
                 route: Route(.sessions, selectedId: "\(n.pid)")))

@@ -11,7 +11,7 @@ public enum SampleReports {
         func live(_ pid: Int32, _ id: String, _ name: String, _ cwd: String, _ status: String, age: Double,
                   waitingFor: String? = nil, context: Int, flags: [HealthFlag] = [], tasks: Int = 0) -> LiveSessionReport {
             LiveSessionReport(pid: pid, sessionId: id, name: name, cwd: cwd, entrypoint: "cli", status: status,
-                              waitingFor: waitingFor, statusAgeSeconds: age, startedAt: now - 20_000, version: "2.1.334",
+                              waitingFor: waitingFor, statusAgeSeconds: age, startedAt: now - 100_000, version: "2.1.334",
                               transcriptFound: true, lastActivity: now - age, activeSeconds: 9_000,
                               maxContextTokens: context, compactions: flags.isEmpty ? 0 : 3,
                               openBackgroundTasks: tasks, flags: flags,
@@ -23,7 +23,7 @@ public enum SampleReports {
         let stuckFlag = HealthFlag(kind: "stuck_task", detail: "1 stuck background task")
         var lives = [
             live(101, "s-atlas", "Atlas", "/Users/me/Projects/atlas", "busy", age: 30, context: 966_000,
-                 flags: [bloat, churn] + (quiet ? [] : [stuckFlag]), tasks: 2),
+                 flags: [bloat, churn] + (quiet ? [] : [stuckFlag]), tasks: quiet ? 1 : 2),
             live(102, "s-audit", "Recent sessions audit", "/Users/me/Projects/shop/.claude/worktrees/search-filters",
                  "idle", age: 74_000, context: 208_000, flags: [recache]),
             live(103, "s-docs", "Numbers formatting", "/Users/me/Projects/shop/.claude/worktrees/numbers",

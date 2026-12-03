@@ -162,3 +162,32 @@ func folderEntry(_ name: String, _ state: CwdState, size: Int64, cwd: String? = 
         #expect(rows[1].actions == [.reveal("Reveal in Finder", path: "/c/projects/-a")])
     }
 }
+
+@Suite struct RowsFixTests {
+    @Test func resumeQuotesUnsafeSessionIds() {
+        #expect(Resume.command(sessionId: "x;touch y", cwd: "/r") == "cd '/r' && claude --resume 'x;touch y'")
+        #expect(Resume.command(sessionId: "it's", cwd: "/r") == #"cd '/r' && claude --resume 'it'\''s'"#)
+        #expect(Resume.command(sessionId: "0a1b-2c.d_E", cwd: "/r") == "cd '/r' && claude --resume 0a1b-2c.d_E")
+    }
+
+    @Test func futureLastActivityNeverShowsNegative() {
+        let row = Rows.health(report(health: [health("P", live: false, last: 1030)]), now: 1000)[0]
+        #expect(row.lastActivityText == "0s ago")
+    }
+
+    @Test func healthRowWithoutFlagsOmitsFlagsFact() {
+        let h = SessionHealth(sessionId: "P", cwd: "/r", live: false, lastActivity: 900, activeSeconds: 0,
+                              tokens: TokenTotals(), maxContextTokens: 0, compactions: 0, subagentCount: 0, flags: [])
+        let row = Rows.health(report(health: [h]), now: 1000)[0]
+        #expect(!row.facts.map(\.label).contains("Flags"))
+    }
+
+    @Test func liveSessionWithoutCwdFallsBackToHealthCwd() {
+        var s = liveRow("S")
+        s.cwd = nil
+        var h = health("S", live: true, last: 900)
+        h.cwd = "/x"
+        let row = Rows.sessions(report(live: [s], health: [h]), now: 1000)[0]
+        #expect(row.folder == Fmt.path("/x"))
+    }
+}
