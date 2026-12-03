@@ -29,7 +29,8 @@ public enum Merge {
                                resolve: (String) -> String = WorktreeInspector.resolved) -> Report {
         var r = fast
         guard let full else { return r }
-        let liveIds = Set(fast.live.map(\.sessionId))
+        // A live session whose transcript was not read says nothing about its health (same rule as `step`).
+        let liveIds = Set(fast.live.filter(\.transcriptFound).map(\.sessionId))
         let fastIds = Set(fast.health.map(\.sessionId))
         // Sessions no longer live: their tasks are not tracked any more, so drop stuck_task.
         let past = full.health
