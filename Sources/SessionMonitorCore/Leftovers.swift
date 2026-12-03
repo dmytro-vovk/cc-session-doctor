@@ -146,9 +146,11 @@ public enum WorktreeInspector {
             if r == nil { gitError = true }
             return r
         }
-        let status = g("status", "--porcelain", "-unormal")?.split(separator: "\n") ?? []
-        let ignored = (g("status", "--porcelain", "--ignored=matching", "-unormal") ?? "")
-            .split(separator: "\n").filter { $0.hasPrefix("!! ") }.map { String($0.dropFirst(3)) }
+        // One `git status` serves both counts: `!! ` lines are ignored, every other line is dirty.
+        let statusLines = (g("status", "--porcelain", "--ignored=matching", "-unormal") ?? "")
+            .split(separator: "\n")
+        let ignored = statusLines.filter { $0.hasPrefix("!! ") }.map { String($0.dropFirst(3)) }
+        let status = statusLines.filter { !$0.hasPrefix("!! ") }
         let head = g("rev-parse", "--abbrev-ref", "HEAD")?.trimmingCharacters(in: .whitespacesAndNewlines)
         let branch = (head == nil || head == "HEAD") ? nil : head
         // Not an error when there is no upstream.

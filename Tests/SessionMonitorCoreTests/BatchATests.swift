@@ -95,3 +95,22 @@ import Testing
         #expect(TranscriptFolders.firstCwd(b) == "/x\"y")
     }
 }
+
+@Suite struct InspectCountsTests {
+    @Test func dirtyAndIgnoredCounts() throws {
+        let d = try TempDir()
+        let repo = d.path("repo")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        try sh(repo, "git", "init", "-q", "-b", "main")
+        try d.write("repo/.gitignore", "ignored.log\n")
+        try d.write("repo/tracked.txt", "a")
+        try sh(repo, "git", "add", ".")
+        try sh(repo, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "init")
+        try d.write("repo/tracked.txt", "b")      // modified
+        try d.write("repo/untracked.txt", "u")    // untracked
+        try d.write("repo/ignored.log", "i")      // ignored
+        let r = WorktreeInspector.inspect(repo, liveCwds: [], now: 0)
+        #expect(r.dirtyCount == 2)
+        #expect(r.ignoredCount == 1)
+    }
+}
