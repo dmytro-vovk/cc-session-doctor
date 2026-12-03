@@ -12,3 +12,5 @@
 - Sources/MonitorUI/Store.swift — the quit save runs synchronously on the main thread (~1.2 s) even when nothing changed since the last full-scan save.
 - Sources/SessionMonitorCore/Transcript.swift — `UInt64(st.st_dev)` in Incremental.advance traps if st_dev is negative (dev_t is Int32).
 - ccsm --cache and the app write the same cache file; last writer wins (atomic, no corruption).
+- Sources/SessionMonitorCore/Scanner.swift — cache prune roots are the given projects path and its realpath; a claude dir given in a third form (e.g. /System/Volumes/Data/...) or deleted behind a symlink prunes nothing (keeps entries, never drops others).
+- Sources/ccsm/main.swift — entries from `ccsm --cache --claude-dir <dir>` for a dir never scanned again stay in the shared cache file indefinitely.

@@ -102,7 +102,7 @@ if useCache {
     let cache = TranscriptCache()
     cache.load(from: TranscriptCache.defaultURL)
     options.cache = cache
-    // Same as the app's full scan: drop files that left the window, or the file only grows.
+    // Same as the app's full scan: drop this claude dir's files that left the window.
     options.pruneCache = true
 }
 let report = Scanner.run(options)
