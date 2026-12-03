@@ -8,4 +8,3 @@
 - A task that finished while its session was busy shows `running` until the session takes in the completion notice (notification is written to the transcript on delivery).
 - Full 14-day scan: 3 GB in ~9.5 s wall, ~58 s CPU (JSON parse of assistant lines). Incremental byte-offset reads not done yet.
 - Sources/MonitorUI/Store.swift — the 30 s live scan re-reads whole live transcripts (2.8 s wall with the large atlas session). Incremental byte-offset reads would make it cheap; then the interval can drop.
-- Menu bar panel after the ScrollView height fix (Views.swift) not yet seen on screen: the screen locked before the check.
