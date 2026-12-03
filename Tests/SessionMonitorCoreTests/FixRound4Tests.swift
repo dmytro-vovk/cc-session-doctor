@@ -205,3 +205,27 @@ private func appendConfig(_ wt: URL, _ text: String) throws {
         #expect(try endStatus(content: Self.body) == "completed")
     }
 }
+
+@Suite struct R4EnvironmentTests {
+    private let inherited = ["GIT_DIR": "/evil", "GIT_CONFIG_COUNT": "1", "GIT_INDEX_FILE": "/evil/i", "GIT_WORK_TREE": "/w",
+                             "PATH": "/usr/bin", "HOME": "/h", "GITHUB_TOKEN": "t"]
+
+    @Test func scrubDropsInheritedGitVariablesAndKeepsOurs() {
+        let e = Run.environment(inherited: inherited, extra: WorktreeInspector.filterEnv(names: ["x"]).merging(Run.gitEnv) { a, _ in a },
+                                scrubGit: true)
+        #expect(e["GIT_DIR"] == nil && e["GIT_INDEX_FILE"] == nil && e["GIT_WORK_TREE"] == nil)
+        #expect(e["GIT_CONFIG_COUNT"] == "3") // ours, not the inherited "1"
+        #expect(e["GIT_OPTIONAL_LOCKS"] == "0" && e["GIT_NO_LAZY_FETCH"] == "1" && e["LC_ALL"] == "C")
+        #expect(e["PATH"] == "/usr/bin" && e["HOME"] == "/h" && e["GITHUB_TOKEN"] == "t")
+    }
+
+    @Test func withoutScrubInheritedVariablesStay() {
+        let e = Run.environment(inherited: inherited, extra: [:], scrubGit: false)
+        #expect(e["GIT_DIR"] == "/evil" && e["GIT_CONFIG_COUNT"] == "1")
+    }
+
+    @Test func inheritedKeyValuePairsDoNotSurviveAScrub() {
+        let e = Run.environment(inherited: ["GIT_CONFIG_KEY_0": "core.pager", "GIT_CONFIG_VALUE_0": "evil"], extra: [:], scrubGit: true)
+        #expect(e["GIT_CONFIG_KEY_0"] == nil && e["GIT_CONFIG_VALUE_0"] == nil)
+    }
+}

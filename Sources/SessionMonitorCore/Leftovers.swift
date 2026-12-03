@@ -74,7 +74,8 @@ enum Run {
     /// With `acceptFailure`, stdout is returned whatever the exit status (nil only on launch failure or timeout).
     /// A child still running after `timeout` seconds is terminated (SIGTERM; it is our own child).
     static func out(_ tool: String, _ args: [String], cwd: URL? = nil, timeout: TimeInterval = 30,
-                    env extra: [String: String] = [:], acceptFailure: Bool = false, stdin: String? = nil) -> String? {
+                    env extra: [String: String] = [:], acceptFailure: Bool = false, stdin: String? = nil,
+                    scrubGit: Bool = false) -> String? {
         let p = Process()
         // Stdin goes through a temp file: no pipe to fill up, and no SIGPIPE if the child exits early.
         var stdinFile: URL?
@@ -88,11 +89,7 @@ enum Run {
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = args
         if let cwd { p.currentDirectoryURL = cwd }
-        var env = ProcessInfo.processInfo.environment
-        env["GIT_OPTIONAL_LOCKS"] = "0" // read-only: never take index.lock
-        env["LC_ALL"] = "C"
-        env.merge(extra) { _, new in new }
-        p.environment = env
+        p.environment = environment(inherited: ProcessInfo.processInfo.environment, extra: extra, scrubGit: scrubGit)
         let o = Pipe()
         p.standardOutput = o
         p.standardError = FileHandle.nullDevice
@@ -120,6 +117,22 @@ enum Run {
         return (acceptFailure || p.terminationStatus == 0) ? String(decoding: sink.snapshot, as: UTF8.self) : nil
     }
 
+    /// The child's environment. With `scrubGit`, every inherited `GIT_*` variable is dropped first (ccsm may
+    /// run from a shell or a git hook with `GIT_DIR`, `GIT_CONFIG*`, `GIT_INDEX_FILE` ... set), then ours apply.
+    static func environment(inherited: [String: String], extra: [String: String], scrubGit: Bool) -> [String: String] {
+        var env = scrubGit ? inherited.filter { !$0.key.hasPrefix("GIT_") } : inherited
+        env["GIT_OPTIONAL_LOCKS"] = "0" // read-only: never take index.lock
+        env["LC_ALL"] = "C"
+        env.merge(extra) { _, new in new }
+        return env
+    }
+
+    /// `git` with the safety overrides, a scrubbed environment and our `env`.
+    static func gitOut(_ args: [String], env: [String: String] = gitEnv, acceptFailure: Bool = false,
+                       stdin: String? = nil) -> String? {
+        out("/usr/bin/git", gitSafety + args, env: env, acceptFailure: acceptFailure, stdin: stdin, scrubGit: true)
+    }
+
     /// Never let an inspected repo's config run a command (`core.fsmonitor` is executed by `git status`).
     static let gitSafety = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"]
 
@@ -128,7 +141,7 @@ enum Run {
     static let gitEnv = ["GIT_NO_LAZY_FETCH": "1"]
 
     static func git(_ dir: URL, _ args: String...) -> String? {
-        out("/usr/bin/git", gitSafety + ["-C", dir.path] + args, env: gitEnv)
+        gitOut(["-C", dir.path] + args)
     }
 }
 
@@ -161,7 +174,7 @@ public enum WorktreeInspector {
         var gitError = false
         var env = Run.gitEnv
         func g(_ args: [String]) -> String? {
-            let r = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args, env: env)
+            let r = Run.gitOut(["-C", path] + args, env: env)
             if r == nil { gitError = true }
             return r
         }
@@ -175,10 +188,10 @@ public enum WorktreeInspector {
         var dirtyPaths = Set<String>()
         var ignoredCount = 0
         func gz(_ args: [String]) -> [String]? {
-            guard let o = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args, env: env) else { gitError = true; return nil }
+            guard let o = Run.gitOut(["-C", path] + args, env: env) else { gitError = true; return nil }
             return o.split(separator: "\0").map(String.init)
         }
-        if let cfg = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "config", "--null", "--list"], env: Run.gitEnv) {
+        if let cfg = Run.gitOut(["-C", path, "config", "--null", "--list"], env: Run.gitEnv) {
             env = filterEnv(names: filterDriverNames(fromNullConfig: cfg)).merging(Run.gitEnv) { a, _ in a }
             // 1. A gitlink (mode 160000) is an embedded repo: we do not descend into it, and such a
             // worktree is never reported as safe.
@@ -196,7 +209,7 @@ public enum WorktreeInspector {
                     if hdr[4] == "M", plain, !file.contains("\n") { toVerify.append((file, hdr[2])) } else { dirtyPaths.insert(file) }
                 }
                 if !toVerify.isEmpty {
-                    if let h = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "hash-object", "--no-filters", "--stdin-paths"],
+                    if let h = Run.gitOut(["-C", path, "hash-object", "--no-filters", "--stdin-paths"],
                                        env: env, stdin: toVerify.map(\.path).joined(separator: "\n") + "\n") {
                         let shas = h.split(separator: "\n").map(String.init)
                         if shas.count == toVerify.count {
@@ -214,7 +227,7 @@ public enum WorktreeInspector {
         // `foo` exists). It exits 1 with no output on a detached HEAD, which is not an error; the exit status
         // is not visible through `acceptFailure`, so empty output is read as detached (a real repo failure
         // shows up in the other calls, which do set gitError).
-        let fullRef = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "symbolic-ref", "-q", "HEAD"], env: env, acceptFailure: true)?
+        let fullRef = Run.gitOut(["-C", path, "symbolic-ref", "-q", "HEAD"], env: env, acceptFailure: true)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if fullRef == nil { gitError = true }
         let branch: String? = (fullRef?.hasPrefix("refs/heads/") ?? false) ? String(fullRef!.dropFirst("refs/heads/".count)) : nil
