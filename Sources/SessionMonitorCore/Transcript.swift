@@ -206,19 +206,22 @@ struct FileCursor {
     var inode: UInt64
     /// Offset just past the last newline read; the next read starts here.
     var committed: Int
+    /// File size at the last read. A smaller size means the file was rewritten.
+    var size: Int
 }
 
 enum Incremental {
     /// Brings `acc` up to date with the file and returns the accumulator to summarise (which
     /// also includes a final unterminated line, without committing it), the file size and the
-    /// number of bytes read. Starts over when the file was replaced or got shorter.
+    /// number of bytes read. Starts over when the file was replaced or got smaller than at the
+    /// last read (append-only files only grow).
     static func advance<A: LineAccumulator>(_ url: URL, cursor: inout FileCursor?, acc: inout A) throws
         -> (view: A, size: Int, read: Int) {
         var st = stat()
         guard stat(url.path, &st) == 0 else { throw CocoaError(.fileReadNoSuchFile) }
         let dev = UInt64(st.st_dev), ino = UInt64(st.st_ino), size = Int(st.st_size)
         var start = 0
-        if let c = cursor, c.device == dev, c.inode == ino, c.committed <= size {
+        if let c = cursor, c.device == dev, c.inode == ino, c.size <= size, c.committed <= size {
             start = c.committed
         } else {
             acc = A()
@@ -236,7 +239,7 @@ enum Incremental {
             committed = r.committed
             total = r.size
         }
-        cursor = FileCursor(device: dev, inode: ino, committed: committed)
+        cursor = FileCursor(device: dev, inode: ino, committed: committed, size: total)
         return (view ?? acc, total, max(0, total - start))
     }
 }

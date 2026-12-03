@@ -156,3 +156,25 @@ func comparable(_ s: TranscriptSummary) throws -> NSDictionary {
         #expect(r.stats.bytesRead == r.stats.bytesScanned)
     }
 }
+
+@Suite struct ShrinkPastOffsetTests {
+    @Test func inPlaceRewriteShorterThanBeforeButPastTheOffsetIsRescanned() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [
+            userPrompt(0), ["type": "system", "subtype": "compact_boundary", "timestamp": ts(1)],
+        ])
+        // Long unterminated tail: committed offset stays at the end of line 2.
+        try appendRaw(f, #"{"type":"user","timestamp":"\#(ts(2))","pad":""# + String(repeating: "x", count: 4000))
+        let cache = TranscriptCache()
+        #expect(try cache.summary(url: f).compactions == 1)
+
+        // Same inode, shorter than before, still longer than the committed offset.
+        let h = try FileHandle(forWritingTo: f)
+        try h.truncate(atOffset: 0)
+        try h.close()
+        try append(f, [userPrompt(10), userPrompt(11), userPrompt(12), userPrompt(13), userPrompt(14)])
+        let s = try cache.summary(url: f)
+        #expect(s.compactions == 0)
+        #expect(try comparable(s) == comparable(TranscriptScanner.scan(url: f)))
+    }
+}
