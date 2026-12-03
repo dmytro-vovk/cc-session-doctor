@@ -75,6 +75,25 @@ func touchFuture5(_ url: URL) throws {
         #expect(r.dirtyCount >= 1)
         #expect(!r.safeToRemove)
     }
+
+    /// `submodule.<name>.ignore=all` must not hide the staged removal either.
+    @Test func ignoreAllConfigDoesNotHideAStagedGitlinkRemoval() throws {
+        let (root, wt) = tmpWorktree5()
+        try newRepo5(wt)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sub = wt.appendingPathComponent("sub")
+        try newRepo5(sub)
+        try write5(sub, "g.txt", "hi\n")
+        try git5(["add", "-A"], sub); try git5(["commit", "-qm", "c"], sub)
+        try write5(wt, ".gitmodules", "[submodule \"sub\"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n")
+        try git5(["add", "sub", ".gitmodules"], wt); try git5(["commit", "-qm", "c"], wt)
+        try git5(["config", "submodule.sub.ignore", "all"], wt)
+        try git5(["config", "diff.ignoreSubmodules", "all"], wt)
+        try git5(["rm", "-q", "--cached", "sub"], wt)
+        try FileManager.default.removeItem(at: sub)
+        let r = WorktreeInspector.inspect(wt, liveCwds: [], now: 0)
+        #expect(r.dirtyCount >= 1)
+    }
 }
 
 @Suite struct R5DriverNameTests {
@@ -172,12 +191,41 @@ func touchFuture5(_ url: URL) throws {
     }
 
     @Test func skipWorktreeFileAbsentFromDiskIsNotDirty() throws {
+        // Sparse checkout leaves skip-worktree files out on purpose.
         let r = try setup { wt in
+            try git5(["config", "core.sparseCheckout", "true"], wt)
             try git5(["update-index", "--skip-worktree", "f"], wt)
             try FileManager.default.removeItem(at: wt.appendingPathComponent("f"))
         }
         #expect(r.dirtyCount == 0)
         #expect(!r.blockers.contains("git_error"))
+    }
+
+    @Test func skipWorktreeFileDeletedWithoutSparseCheckoutIsDirty() throws {
+        let r = try setup { wt in
+            try git5(["update-index", "--skip-worktree", "f"], wt)
+            try FileManager.default.removeItem(at: wt.appendingPathComponent("f"))
+        }
+        #expect(r.dirtyCount == 1)
+    }
+
+    /// With both bits `ls-files -v` prints `h` (the skip-worktree bit is not visible), so a missing file is
+    /// treated as an assume-unchanged deletion: counted, never clean.
+    @Test func bothBitsAbsentCountsAsDeletion() throws {
+        let r = try setup { wt in
+            try git5(["config", "core.sparseCheckout", "true"], wt)
+            try git5(["update-index", "--skip-worktree", "--assume-unchanged", "f"], wt)
+            try FileManager.default.removeItem(at: wt.appendingPathComponent("f"))
+        }
+        #expect(r.dirtyCount == 1)
+    }
+
+    @Test func execBitChangeOnHiddenFileIsDirty() throws {
+        let r = try setup { wt in
+            try git5(["update-index", "--assume-unchanged", "g"], wt)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wt.appendingPathComponent("g").path)
+        }
+        #expect(r.dirtyCount == 1)
     }
 
     @Test func assumeUnchangedFileAbsentFromDiskIsDirty() throws {

@@ -215,9 +215,12 @@ public enum WorktreeInspector {
             // above would target a different name. Fail closed: nothing that hashes work-tree content runs
             // (diff-files, hash-object); calls that only read the index/refs/directory listings still do.
             let canHash = !names.contains { $0.contains("\u{FFFD}") }
+            // Keys in `config --list` are lowercased; a missing or non-true value means no sparse checkout.
+            let sparse = cfg.split(separator: "\0").contains { $0 == "core.sparsecheckout\ntrue" }
             if !canHash { gitError = true }
-            // 1. A gitlink (mode 160000) is an embedded repo: we do not descend into it (every call below
-            // passes --ignore-submodules=all), and such a worktree is never reported as safe.
+            // 1. A gitlink (mode 160000) is an embedded repo: we never run git inside it (diff-files passes
+            // --ignore-submodules=all; diff-index --cached compares index and HEAD only), and such a
+            // worktree is never reported as safe.
             // `ls-files -v -s`: `<tag> <mode> <sha> <stage>\t<path>`; tag `H` is a plain entry, `S` has the
             // skip-worktree bit, a lowercase tag the assume-unchanged bit. `diff-files` skips both kinds, so
             // their content is compared here: hashed without filters against the index sha.
@@ -228,17 +231,24 @@ public enum WorktreeInspector {
                     let hdr = e[..<tab].split(separator: " ").map(String.init), file = String(e[e.index(after: tab)...])
                     guard hdr.count >= 4 else { gitError = true; continue }
                     if hdr[1] == "160000" { hasSubmodules = true; continue }
-                    let skipWorktree = hdr[0] == "S", assumeUnchanged = hdr[0] != "H" && hdr[0] == hdr[0].lowercased()
+                    // With both bits git prints `h`: treated as assume-unchanged (a missing file is a deletion).
+                    let skipWorktree = hdr[0] == "S"
+                    let assumeUnchanged = hdr[0] != "H" && hdr[0] == hdr[0].lowercased()
                     guard skipWorktree || assumeUnchanged else { continue }
                     var st = stat()
                     let onDisk = lstat(dir.appendingPathComponent(file).path, &st) == 0
-                    if !onDisk {
-                        // Sparse checkout leaves skip-worktree files out; an assume-unchanged one gone is a deletion.
-                        if assumeUnchanged || file.contains("\u{FFFD}") { dirtyPaths.insert(file) }
-                    } else if (st.st_mode & S_IFMT) == S_IFREG, hdr[1] == "100644" || hdr[1] == "100755" {
+                    let absent = !onDisk && (errno == ENOENT || errno == ENOTDIR)
+                    if absent {
+                        // Only sparse checkout leaves skip-worktree files out on purpose; otherwise a missing
+                        // hidden file is a deletion.
+                        if !(skipWorktree && sparse) || file.contains("\u{FFFD}") { dirtyPaths.insert(file) }
+                    } else if !onDisk {
+                        dirtyPaths.insert(file) // cannot look (EACCES, EIO, ...): count it, never clean
+                    } else if (st.st_mode & S_IFMT) == S_IFREG,
+                              hdr[1] == ((st.st_mode & S_IXUSR) != 0 ? "100755" : "100644") {
                         hidden.append((file, hdr[2]))
                     } else {
-                        dirtyPaths.insert(file) // symlink, directory or a mode change: not comparable by hashing
+                        dirtyPaths.insert(file) // symlink, directory or an exec-bit change: not comparable by hashing
                     }
                 }
                 for v in hashMismatches(hidden) { dirtyPaths.insert(v) }
@@ -261,9 +271,10 @@ public enum WorktreeInspector {
                 for v in hashMismatches(toVerify) { dirtyPaths.insert(v) }
             }
             // 3. Staged paths (fails on an unborn HEAD: gitError). 4. Untracked. 5. Ignored.
-            // No --ignore-submodules here: `diff-index --cached` compares the index with HEAD only and never
-            // enters an embedded repo, so it is safe, and it is the only call that shows a staged gitlink removal.
-            for p in gz(["diff-index", "--cached", "-z", "--name-only", "HEAD"]) ?? [] { dirtyPaths.insert(p) }
+            // --ignore-submodules=none (overrides submodule.<name>.ignore / diff.ignoreSubmodules config): `diff-index
+            // --cached` compares the index with HEAD only and never enters an embedded repo, so it is safe, and
+            // it is the only call that shows a staged gitlink removal.
+            for p in gz(["diff-index", "--cached", "-z", "--name-only", "--ignore-submodules=none", "HEAD"]) ?? [] { dirtyPaths.insert(p) }
             for p in gz(["ls-files", "--others", "--exclude-standard", "--directory", "--no-empty-directory", "-z"]) ?? [] { dirtyPaths.insert(p) }
             ignoredCount = gz(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"])?.count ?? 0
         } else { gitError = true }
