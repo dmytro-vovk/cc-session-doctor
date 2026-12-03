@@ -74,11 +74,22 @@ public final class Store: ObservableObject {
         try? cache.saveIfDirty(to: cacheURL)
     }
 
+    enum TickAction: Equatable { case full, fast }
+
+    /// A full scan only when due and none is running: `lastFullScan` is not updated until it ends, so
+    /// without the `fullScanning` check every tick during a long full scan would pick `.full` (a no-op)
+    /// and fast scans would stop.
+    nonisolated static func tickAction(lastFullScan: Date?, now: Date, fullInterval: TimeInterval,
+                                       fullScanning: Bool) -> TickAction {
+        if !fullScanning, let last = lastFullScan, now.timeIntervalSince(last) >= fullInterval { return .full }
+        return .fast
+    }
+
     private func tick() {
-        if let last = lastFullScan, Date().timeIntervalSince(last) >= fullInterval {
-            refreshFull()
-        } else {
-            refreshFast()
+        switch Self.tickAction(lastFullScan: lastFullScan, now: Date(), fullInterval: fullInterval,
+                               fullScanning: fullScanning) {
+        case .full: refreshFull()
+        case .fast: refreshFast()
         }
     }
 

@@ -33,3 +33,19 @@ import Testing
         #expect(a.token != b.token)
     }
 }
+
+@Suite struct R2TickActionTests {
+    let now = Date(timeIntervalSince1970: 10_000)
+    @Test func truthTable() {
+        func a(_ last: Date?, _ scanning: Bool) -> Store.TickAction {
+            Store.tickAction(lastFullScan: last, now: now, fullInterval: 600, fullScanning: scanning)
+        }
+        #expect(a(nil, false) == .fast)
+        #expect(a(nil, true) == .fast)
+        #expect(a(now.addingTimeInterval(-599), false) == .fast)
+        #expect(a(now.addingTimeInterval(-600), false) == .full)
+        #expect(a(now.addingTimeInterval(-9000), false) == .full)
+        // Due, but a full scan is already running: keep the fast scans going.
+        #expect(a(now.addingTimeInterval(-9000), true) == .fast)
+    }
+}
