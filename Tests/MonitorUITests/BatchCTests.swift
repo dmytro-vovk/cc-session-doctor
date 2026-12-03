@@ -29,3 +29,17 @@ import Testing
         #expect(fired > 0)
     }
 }
+
+@Suite struct EndedSessionHealthTests {
+    @Test func flagsOfASessionStartedAfterTheFullScanSurviveItsExit() {
+        var full: Report? = report(at: 1000)
+        var x = health("X", live: true, last: 2000)
+        x.flags = [HealthFlag(kind: "context_bloat", detail: "big"), HealthFlag(kind: "stuck_task", detail: "t")]
+        _ = Merge.step(full: &full, fast: report(live: [liveRow("X")], health: [x], at: 2000))
+        let after = Merge.step(full: &full, fast: report(at: 2010)) // X exited, not read any more
+        let h = after.health.first { $0.sessionId == "X" }
+        #expect(h != nil)
+        #expect(h?.live == false)
+        #expect(h?.flags.map(\.kind) == ["context_bloat"])
+    }
+}

@@ -55,6 +55,12 @@ public enum Merge {
     public static func step(full: inout Report?, fast: Report) -> Report {
         let r = combine(full: full, fast: fast)
         if full != nil, let l = r.leftovers { full?.leftovers = l }
+        // Sessions that started after the full scan: keep their health, so once they exit `combine`
+        // finds it as a past session instead of losing the flags until the next full scan.
+        if let old = full?.health, !fast.health.isEmpty {
+            let ids = Set(fast.health.map(\.sessionId))
+            full?.health = old.filter { !ids.contains($0.sessionId) } + fast.health
+        }
         return r
     }
 
