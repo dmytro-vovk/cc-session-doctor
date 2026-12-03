@@ -46,3 +46,19 @@ extension FilterableRow {
         return f.isEmpty || searchText.contains { $0.localizedCaseInsensitiveContains(f) }
     }
 }
+
+public struct Chip: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var title: String
+    public var count: Int
+    public init(id: String, title: String, count: Int) { self.id = id; self.title = title; self.count = count }
+}
+
+/// A row that belongs to some chips. "all" holds every row.
+public protocol ChipRow {
+    func inChip(_ id: String) -> Bool
+}
+
+extension ChipRow {
+    public func shown(in chip: String) -> Bool { chip == "all" || inChip(chip) }
+}

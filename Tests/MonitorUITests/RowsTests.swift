@@ -81,3 +81,84 @@ func session(_ pid: Int32, _ status: String, age: Double?, context: Int? = nil, 
         #expect(row.facts.first == Fact(label: "Command", value: "Agent"))
     }
 }
+
+func folderEntry(_ name: String, _ state: CwdState, size: Int64, cwd: String? = nil) -> TranscriptFolder {
+    TranscriptFolder(name: name, path: "/c/projects/\(name)", cwd: cwd, cwdState: state, isWorktree: false,
+                     sessionCount: 2, sizeBytes: size, lastModified: 500)
+}
+
+@Suite struct ResumeTests {
+    @Test func quotesTheFolderAndNeedsOne() {
+        #expect(Resume.command(sessionId: "abc", cwd: "/Users/me/my 'proj'")
+                == #"cd '/Users/me/my '\''proj'\''' && claude --resume abc"#)
+        #expect(Resume.command(sessionId: "abc", cwd: nil) == nil)
+        #expect(Resume.command(sessionId: "abc", cwd: "") == nil)
+    }
+}
+
+@Suite struct HealthRowsTests {
+    @Test func liveFirstThenRecentResumeOnlyForPastSessions() {
+        var past = health("P", live: false, last: 50)
+        past.transcriptPath = "/t/P.jsonl"
+        let rows = Rows.health(report(health: [health("A", live: false, last: 90), past, health("L", live: true, last: 10)]),
+                               now: 1000).sorted(using: HealthRow.defaultOrder)
+        #expect(rows.map(\.id) == ["L", "A", "P"])
+        let p = rows.first { $0.id == "P" }!
+        #expect(p.actions == [.reveal("Reveal transcript", path: "/t/P.jsonl"), .copy("Copy session id", text: "P"),
+                              .copy("Copy resume command", text: "cd '/r' && claude --resume P")])
+        let l = rows.first { $0.id == "L" }!
+        #expect(!l.actions.contains { $0.title == "Copy resume command" })
+    }
+
+    @Test func duplicateSessionIdsKeepTheFirst() {
+        let rows = Rows.health(report(health: [health("A", live: true, last: 9), health("A", live: false, last: 1)]), now: 1000)
+        #expect(rows.count == 1)
+        #expect(rows[0].live)
+    }
+
+    @Test func chipsPerFlagKind() {
+        var h = health("A", live: false, last: 1)
+        h.flags = [HealthFlag(kind: "context_bloat", detail: "x"), HealthFlag(kind: "long_session", detail: "y")]
+        let rows = Rows.health(report(health: [h, health("B", live: false, last: 2)]), now: 1000)
+        #expect(Chips.health(rows) == [Chip(id: "all", title: "All", count: 2),
+                                       Chip(id: "context_bloat", title: "Context bloat", count: 1),
+                                       Chip(id: "long_session", title: "Long session", count: 2)])
+        #expect(rows.filter { $0.shown(in: "context_bloat") }.map(\.id) == ["A"])
+    }
+}
+
+@Suite struct WorktreeRowsTests {
+    @Test func largestFirstStatusChipsAndFacts() {
+        var broken = worktree("w3", safe: false, size: 50)
+        broken.blockers = ["git_error"]
+        let rows = Rows.worktrees(report(leftovers: leftovers([worktree("w1", safe: true, size: 10),
+                                                              worktree("w2", safe: false, size: 900), broken])))
+            .sorted(using: WorktreeRow.defaultOrder)
+        #expect(rows.map(\.id) == ["/p/w2", "/p/w3", "/p/w1"])
+        #expect(rows.map(\.status) == ["unpushed commits", "git error", "safe"])
+        #expect(Chips.worktrees(rows) == [Chip(id: "all", title: "All", count: 3), Chip(id: "safe", title: "Safe", count: 1),
+                                          Chip(id: "blocked", title: "Blocked", count: 2)])
+        #expect(rows.filter { $0.shown(in: "safe") }.map(\.id) == ["/p/w1"])
+        let gitError = rows[1]
+        #expect(!gitError.facts.contains { $0.label == "Uncommitted" || $0.label == "Branch" })
+        #expect(gitError.facts.contains(Fact(label: "Git", value: "git error")))
+        #expect(rows[0].actions == [.reveal("Reveal in Finder", path: "/p/w2"), .copy("Copy path", text: "/p/w2")])
+        #expect(rows[0].matches("unpushed"))
+        #expect(Rows.worktrees(report()).isEmpty)
+    }
+}
+
+@Suite struct FolderRowsTests {
+    @Test func stateColumnChipsAndTitles() {
+        let rows = Rows.folders(report(leftovers: leftovers([], folders: [
+            folderEntry("-a", .gone, size: 5, cwd: "/Users/me/a"), folderEntry("-b", .undetermined, size: 9),
+        ]))).sorted(using: FolderRow.defaultOrder)
+        #expect(rows.map(\.title) == ["-b", "/Users/me/a"]) // cwd, else the folder name
+        #expect(rows.map(\.state) == ["undetermined", "gone"])
+        #expect(Chips.folders(rows) == [Chip(id: "all", title: "All", count: 2), Chip(id: "gone", title: "Gone", count: 1),
+                                        Chip(id: "undetermined", title: "Undetermined", count: 1)])
+        let onlyGone = Rows.folders(report(leftovers: leftovers([], folders: [folderEntry("-a", .gone, size: 5)])))
+        #expect(Chips.folders(onlyGone).map(\.id) == ["all", "gone"])
+        #expect(rows[1].actions == [.reveal("Reveal in Finder", path: "/c/projects/-a")])
+    }
+}

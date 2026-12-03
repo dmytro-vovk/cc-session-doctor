@@ -175,3 +175,211 @@ public enum Rows {
         }
     }
 }
+
+public enum Resume {
+    /// `cd '<cwd>' && claude --resume <id>`, with the folder single-quoted. nil without a folder.
+    public static func command(sessionId: String, cwd: String?) -> String? {
+        guard let cwd, !cwd.isEmpty else { return nil }
+        let quoted = "'" + cwd.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+        return "cd \(quoted) && claude --resume \(sessionId)"
+    }
+}
+
+/// "context_bloat" → "Context bloat"
+func kindTitle(_ kind: String) -> String {
+    let words = kind.replacingOccurrences(of: "_", with: " ")
+    return words.prefix(1).uppercased() + words.dropFirst()
+}
+
+public struct HealthRow: Identifiable, Equatable, SortableRow, FilterableRow, ChipRow {
+    public enum Column: Hashable, Sendable { case folder, live, lastActivity, flags }
+    public static let defaultOrder = [ColumnComparator<HealthRow>(.live),
+                                      ColumnComparator<HealthRow>(.lastActivity, order: .reverse)]
+
+    public var id: String
+    public var cwd: String?
+    public var folder: String
+    public var live: Bool
+    public var lastActivity: Double?
+    public var activeSeconds: Double
+    public var tokens: TokenTotals
+    public var subagents: Int
+    public var flags: [HealthFlag]
+    public var transcriptPath: String?
+    var now: Double
+
+    public var lastActivityText: String { lastActivity.map { Fmt.duration(now - $0) + " ago" } ?? "–" }
+    public var flagsText: String { flags.map(\.detail).joined(separator: " · ") }
+
+    public func sortValue(_ c: Column) -> SortValue? {
+        switch c {
+        case .folder: .text(folder.lowercased())
+        case .live: .number(live ? 0 : 1)
+        case .lastActivity: lastActivity.map { .number($0) }
+        case .flags: .number(Double(flags.count))
+        }
+    }
+
+    public var searchText: [String] { [folder, live ? "live" : "", lastActivityText, flagsText] }
+    public func inChip(_ id: String) -> Bool { flags.contains { $0.kind == id } }
+
+    public var facts: [Fact] {
+        MonitorUI.facts([
+            ("Folder", cwd), ("Live", live ? "yes" : "no"), ("Last activity", date(lastActivity)),
+            ("Active time", Fmt.duration(activeSeconds)), ("Tokens", Fmt.tokens(tokens.total)),
+            ("Subagents", subagents > 0 ? "\(subagents)" : nil),
+            ("Flags", flags.map(\.detail).joined(separator: "\n")),
+        ])
+    }
+
+    public var actions: [RowAction] {
+        var a = transcriptPath.map { [RowAction.reveal("Reveal transcript", path: $0)] } ?? []
+        a.append(.copy("Copy session id", text: id))
+        if !live, let cmd = Resume.command(sessionId: id, cwd: cwd) { a.append(.copy("Copy resume command", text: cmd)) }
+        return a
+    }
+}
+
+public struct WorktreeRow: Identifiable, Equatable, SortableRow, FilterableRow, ChipRow {
+    public enum Column: Hashable, Sendable { case worktree, status, size, modified }
+    public static let defaultOrder = [ColumnComparator<WorktreeRow>(.size, order: .reverse)]
+
+    public var id: String
+    public var title: String
+    public var repo: String
+    public var branch: String?
+    public var blockers: [String]
+    public var dirty: Int
+    public var ahead: Int?
+    public var secretLike: [String]
+    public var liveSession: Bool
+    public var size: Int64
+    public var ageDays: Int
+
+    public var isSafe: Bool { blockers.isEmpty }
+    /// First blocker in words, or "safe".
+    public var status: String { blockers.first.map { $0.replacingOccurrences(of: "_", with: " ") } ?? "safe" }
+    public var sizeText: String { Fmt.bytes(size) }
+    public var modifiedText: String { "\(ageDays)d" }
+
+    public func sortValue(_ c: Column) -> SortValue? {
+        switch c {
+        case .worktree: .text(title.lowercased())
+        case .status: .number(isSafe ? 0 : 1)
+        case .size: .number(Double(size))
+        case .modified: .number(Double(ageDays))
+        }
+    }
+
+    public var searchText: [String] { [title, status, sizeText, modifiedText] }
+
+    public func inChip(_ id: String) -> Bool {
+        switch id {
+        case "safe": isSafe
+        case "blocked": !isSafe
+        default: false
+        }
+    }
+
+    public var facts: [Fact] {
+        let gitError = blockers.contains("git_error")
+        return MonitorUI.facts([
+            ("Repo", repo),
+            ("Git", gitError ? "git error" : nil),
+            ("Branch", gitError ? nil : (branch ?? "detached")),
+            ("Blockers", blockers.isEmpty ? "none" : blockers.map { $0.replacingOccurrences(of: "_", with: " ") }
+                .joined(separator: "\n")),
+            ("Uncommitted", gitError ? nil : "\(dirty)"),
+            ("Unpushed", gitError ? nil : ahead.map { "\($0)" }),
+            ("Secret-like ignored files", secretLike.isEmpty ? nil : secretLike.joined(separator: "\n")),
+            ("Live session", liveSession ? "yes" : nil),
+            ("Modified", "\(Fmt.plural(ageDays, "day")) ago"),
+        ])
+    }
+
+    public var actions: [RowAction] { [.reveal("Reveal in Finder", path: id), .copy("Copy path", text: id)] }
+}
+
+public struct FolderRow: Identifiable, Equatable, SortableRow, FilterableRow, ChipRow {
+    public enum Column: Hashable, Sendable { case folder, state, size, modified }
+    public static let defaultOrder = [ColumnComparator<FolderRow>(.size, order: .reverse)]
+
+    public var id: String
+    public var title: String
+    public var state: String
+    public var sessions: Int
+    public var size: Int64
+    public var lastModified: Double?
+
+    public var sizeText: String { Fmt.bytes(size) }
+    public var modifiedText: String {
+        lastModified.map { Date(timeIntervalSince1970: $0).formatted(date: .abbreviated, time: .omitted) } ?? "–"
+    }
+
+    public func sortValue(_ c: Column) -> SortValue? {
+        switch c {
+        case .folder: .text(title.lowercased())
+        case .state: .number(state == "gone" ? 0 : 1)
+        case .size: .number(Double(size))
+        case .modified: lastModified.map { .number($0) }
+        }
+    }
+
+    public var searchText: [String] { [title, state, sizeText, modifiedText] }
+    public func inChip(_ id: String) -> Bool { state == id }
+
+    public var facts: [Fact] {
+        MonitorUI.facts([("Folder", title), ("State", state), ("Sessions", "\(sessions)"), ("Size", sizeText),
+                         ("Last modified", date(lastModified))])
+    }
+
+    public var actions: [RowAction] { [.reveal("Reveal in Finder", path: id)] }
+}
+
+extension Rows {
+    public static func health(_ r: Report, now: Double) -> [HealthRow] {
+        var seen = Set<String>()
+        return r.health.compactMap { h in
+            guard seen.insert(h.sessionId).inserted else { return nil }
+            return HealthRow(id: h.sessionId, cwd: h.cwd, folder: Fmt.path(h.cwd), live: h.live,
+                             lastActivity: h.lastActivity, activeSeconds: h.activeSeconds, tokens: h.tokens,
+                             subagents: h.subagentCount, flags: h.flags, transcriptPath: h.transcriptPath, now: now)
+        }
+    }
+
+    public static func worktrees(_ r: Report) -> [WorktreeRow] {
+        (r.leftovers?.worktrees ?? []).map { w in
+            WorktreeRow(id: w.path, title: Fmt.path(w.path), repo: w.repo, branch: w.branch, blockers: w.blockers,
+                        dirty: w.dirtyCount, ahead: w.ahead, secretLike: w.secretLikeIgnored,
+                        liveSession: w.liveSession, size: w.sizeBytes, ageDays: w.ageDays)
+        }
+    }
+
+    public static func folders(_ r: Report) -> [FolderRow] {
+        (r.leftovers?.transcriptFolders ?? []).map { f in
+            FolderRow(id: f.path, title: f.cwd ?? f.name, state: f.cwdState.rawValue, sessions: f.sessionCount,
+                      size: f.sizeBytes, lastModified: f.lastModified)
+        }
+    }
+}
+
+public enum Chips {
+    public static func health(_ rows: [HealthRow]) -> [Chip] {
+        let kinds = Set(rows.flatMap { $0.flags.map(\.kind) }).sorted()
+        return [Chip(id: "all", title: "All", count: rows.count)]
+            + kinds.map { k in Chip(id: k, title: kindTitle(k), count: rows.filter { $0.inChip(k) }.count) }
+    }
+
+    public static func worktrees(_ rows: [WorktreeRow]) -> [Chip] {
+        [Chip(id: "all", title: "All", count: rows.count),
+         Chip(id: "safe", title: "Safe", count: rows.filter(\.isSafe).count),
+         Chip(id: "blocked", title: "Blocked", count: rows.filter { !$0.isSafe }.count)]
+    }
+
+    public static func folders(_ rows: [FolderRow]) -> [Chip] {
+        let undetermined = rows.filter { $0.state == "undetermined" }.count
+        return [Chip(id: "all", title: "All", count: rows.count),
+                Chip(id: "gone", title: "Gone", count: rows.filter { $0.state == "gone" }.count)]
+            + (undetermined > 0 ? [Chip(id: "undetermined", title: "Undetermined", count: undetermined)] : [])
+    }
+}
