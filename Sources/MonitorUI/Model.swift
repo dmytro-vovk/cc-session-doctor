@@ -30,15 +30,45 @@ public enum Merge {
         guard let full else { return r }
         let liveIds = Set(fast.live.map(\.sessionId))
         let fastIds = Set(fast.health.map(\.sessionId))
+        // Sessions no longer live: their tasks are not tracked any more, so drop stuck_task.
         let past = full.health
             .filter { !liveIds.contains($0.sessionId) && !fastIds.contains($0.sessionId) }
-            .map { h -> SessionHealth in var h = h; h.live = false; return h }
+            .map { h -> SessionHealth in
+                var h = h
+                h.live = false
+                h.flags.removeAll { $0.kind == "stuck_task" }
+                return h
+            }
+            .filter { !$0.flags.isEmpty }
         r.health = (fast.health + past).sorted {
             ($0.live ? 1 : 0, $0.lastActivity ?? 0) > ($1.live ? 1 : 0, $1.lastActivity ?? 0)
         }
-        r.leftovers = full.leftovers
+        r.leftovers = full.leftovers.map { relabel($0, liveCwds: fast.live.compactMap(\.cwd)) }
         r.windowDays = full.windowDays
+        // Fast scans only read live transcripts, so this count only exists in the full scan.
+        r.stats.openTasksInEndedSessions = full.stats.openTasksInEndedSessions
         return r
+    }
+
+    /// Re-applies the live-session blocker with the current live sessions, so a worktree
+    /// someone just started working in stops showing as safe before the next full scan.
+    static func relabel(_ l: Leftovers, liveCwds: [String]) -> Leftovers {
+        var l = l
+        l.worktrees = l.worktrees.map { w in
+            var w = w
+            guard !w.blockers.contains("git_error") else { return w }
+            let live = liveCwds.contains { $0 == w.path || $0.hasPrefix(w.path + "/") }
+            w.liveSession = live
+            var b = w.blockers.filter { $0 != "live_session" }
+            if live {
+                let at = b.firstIndex(of: "secret_like_ignored_files") ?? b.endIndex
+                b.insert("live_session", at: at)
+            }
+            w.blockers = b
+            return w
+        }
+        l.safeWorktreeBytes = l.worktrees.filter(\.safeToRemove).reduce(0) { $0 + $1.sizeBytes }
+        return l
     }
 }
 

@@ -18,6 +18,8 @@ public final class Store: ObservableObject {
     public var fullInterval: TimeInterval = 600
 
     private var full: Report?
+    /// Bumped when a full scan starts; a fast scan started before that is discarded.
+    private var generation = 0
     private var fastRunning = false
     private var timer: Timer?
     private var started = false
@@ -56,12 +58,14 @@ public final class Store: ObservableObject {
     public func refreshFast() {
         guard !fastRunning, !fullScanning else { return }
         fastRunning = true
+        let gen = generation
         let opts = ScanOptions(claudeDir: claudeDir, projectsDir: nil, days: 0,
                                now: Date().timeIntervalSince1970, includeLeftovers: false)
         Task.detached(priority: .utility) {
             let r = Scanner.run(opts)
             await MainActor.run {
                 self.fastRunning = false
+                guard gen == self.generation else { return }
                 self.report = Merge.combine(full: self.full, fast: r)
                 self.lastFastScan = Date()
             }
@@ -71,6 +75,7 @@ public final class Store: ObservableObject {
     public func refreshFull() {
         guard !fullScanning else { return }
         fullScanning = true
+        generation += 1
         let opts = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: 14,
                                now: Date().timeIntervalSince1970, includeLeftovers: true)
         Task.detached(priority: .utility) {

@@ -91,3 +91,35 @@ func liveRow(_ id: String) -> LiveSessionReport {
         #expect(Fmt.path(nil, home: "/h") == "?")
     }
 }
+
+@Suite struct MergeReviewFixTests {
+    func wt(_ path: String, blockers: [String] = []) -> WorktreeReport {
+        WorktreeReport(path: path, repo: "/r", branch: nil, headOnBranch: true, dirtyCount: 0, upstream: nil,
+                       ahead: nil, ignoredCount: 0, secretLikeIgnored: [], sizeBytes: 10, ageDays: 1,
+                       liveSession: false, blockers: blockers)
+    }
+
+    @Test func worktreeWithNewLiveSessionIsNoLongerSafe() {
+        let l = Leftovers(worktrees: [wt("/r/.claude/worktrees/a"), wt("/r/.claude/worktrees/b")],
+                          worktreeBytes: 20, safeWorktreeBytes: 20, transcriptFolders: [], goneFolderBytes: 0)
+        let full = report(leftovers: l)
+        var row = liveRow("s1"); row.cwd = "/r/.claude/worktrees/a/sub"
+        let m = Merge.combine(full: full, fast: report(live: [row]))
+        let a = m.leftovers!.worktrees[0], b = m.leftovers!.worktrees[1]
+        #expect(a.liveSession && !a.safeToRemove && a.blockers == ["live_session"])
+        #expect(b.safeToRemove)
+        #expect(m.leftovers!.safeWorktreeBytes == 10)
+    }
+
+    @Test func keepsFullScanCountOfTasksInEndedSessions() {
+        var full = report(); full.stats.openTasksInEndedSessions = 3
+        #expect(Merge.combine(full: full, fast: report()).stats.openTasksInEndedSessions == 3)
+    }
+
+    @Test func endedSessionLosesStuckTaskFlag() {
+        var h = health("gone", live: true, last: 5)
+        h.flags.append(HealthFlag(kind: "stuck_task", detail: "1 stuck"))
+        let m = Merge.combine(full: report(health: [h]), fast: report())
+        #expect(m.health.first?.flags.map(\.kind) == ["long_session"])
+    }
+}

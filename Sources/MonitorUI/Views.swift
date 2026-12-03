@@ -104,6 +104,7 @@ public struct MenuPanel: View {
                 }
                 .help(n.cwd ?? "")
             }
+            if r.needsYou.count > 8 { More(r.needsYou.count - 8, "sessions") }
         }
     }
 
@@ -124,6 +125,7 @@ public struct MenuPanel: View {
                 }
                 .help(t.label)
             }
+            if r.backgroundTasks.count > 10 { More(r.backgroundTasks.count - 10, "tasks") }
             if r.stats.openTasksInEndedSessions > 0 {
                 Text("\(r.stats.openTasksInEndedSessions) never closed in sessions that ended")
                     .font(.caption).foregroundStyle(.secondary)
@@ -238,6 +240,12 @@ struct Pill: View {
             .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
             .frame(minWidth: 64, alignment: .leading)
     }
+}
+
+struct More: View {
+    let text: String
+    init(_ n: Int, _ what: String) { text = "\(n) more \(what) (ccsm --json)" }
+    var body: some View { Text(text).font(.caption).foregroundStyle(.secondary) }
 }
 
 struct Empty: View {
