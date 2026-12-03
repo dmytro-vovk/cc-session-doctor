@@ -76,3 +76,10 @@ private func plainRepo() throws -> (root: URL, wt: URL) {
         #expect(!r.safeToRemove)
     }
 }
+
+@Suite struct R3DevKeyTests {
+    @Test func negativeDeviceDoesNotTrap() {
+        #expect(devKey(-1) == 0xFFFF_FFFF)
+        #expect(devKey(5) == 5)
+    }
+}

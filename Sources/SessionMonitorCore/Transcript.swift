@@ -310,6 +310,9 @@ struct FileCursor: Codable, Equatable {
     var size: Int
 }
 
+/// `dev_t` is Int32 and can be negative: reinterpret the bits instead of converting (which traps).
+func devKey(_ d: dev_t) -> UInt64 { UInt64(UInt32(bitPattern: d)) }
+
 enum Incremental {
     /// Brings `acc` up to date with the file and returns the accumulator to summarise (which
     /// also includes a final unterminated line, without committing it), the file size and the
@@ -319,7 +322,7 @@ enum Incremental {
         -> (view: A, size: Int, read: Int, reset: Bool) {
         var st = stat()
         guard stat(url.path, &st) == 0 else { throw CocoaError(.fileReadNoSuchFile) }
-        let dev = UInt64(st.st_dev), ino = UInt64(st.st_ino), size = Int(st.st_size)
+        let dev = devKey(st.st_dev), ino = UInt64(st.st_ino), size = Int(st.st_size)
         var start = 0, reset = false
         if let c = cursor, c.device == dev, c.inode == ino, c.size <= size, c.committed <= size {
             start = c.committed
