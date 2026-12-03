@@ -2,6 +2,9 @@
 
 ## Observed, not fixed
 
+- Sources/MonitorUI/Model.swift `Merge.carryOver` — a session whose transcript predates a full scan, read clean by it, flagged by a fast scan during it and ended before it finishes loses those flags until the next full scan. Carrying by activity time instead brings back flags the full scan saw cleared (3 reviewers objected); this is the chosen trade-off.
+- Sources/SessionMonitorCore/Leftovers.swift — a change that leaves size, mtime and ctime identical is not detected (git's stat heuristic, as with `git status`); an ignored nested repo's own unpushed work only counts as ignored; a branch with no upstream never gets `unpushed_commits`.
+- Sources/SessionMonitorCore/Leftovers.swift — git output is decoded lossily everywhere: non-UTF-8 paths are mangled in reports and the secret-name match.
 - Sources/SessionMonitorCore/Scanner.swift:170 — a full scan's cache prune uses the set picked at its start, so an entry a concurrent fast scan added for a session that went live meanwhile is dropped and re-read from byte 0 next time (time only; Fable/Gemini P2, 2026-12-03).
 - Sources/SessionMonitorCore/Leftovers.swift — `git status` recurses into submodules; filter drivers configured in a submodule's own config are not neutralised by the per-worktree `-c filter.<name>.clean=` overrides.
 - Sources/SessionMonitorCore/Leftovers.swift:157 — `rev-parse @{u}` failing (incl. timeout) reads as "no upstream", not `git_error` (Gemini, out of scope).
