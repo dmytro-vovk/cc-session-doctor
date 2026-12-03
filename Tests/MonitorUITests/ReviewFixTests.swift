@@ -60,3 +60,28 @@ import Testing
         #expect(!after.health.contains { $0.sessionId == "X" })
     }
 }
+
+@Suite struct R7ResolverTests {
+    @Test func relabelUsesTheInjectedResolver() {
+        let w = WorktreeReport(path: "/link/w", repo: "/link", branch: nil, headOnBranch: true,
+                               dirtyCount: 0, upstream: nil, ahead: nil, ignoredCount: 0, secretLikeIgnored: [],
+                               sizeBytes: 10, ageDays: 1, liveSession: false, blockers: [])
+        let l = Leftovers(worktrees: [w], worktreeBytes: 10, safeWorktreeBytes: 10,
+                          transcriptFolders: [], goneFolderBytes: 0)
+        let map = ["/link/w": "/real/w"]
+        let out = Merge.relabel(l, liveCwds: ["/real/w/sub"], resolve: { map[$0] ?? $0 }).worktrees[0]
+        #expect(out.liveSession)
+        #expect(out.blockers == ["live_session"])
+    }
+
+    @Test func stepPassesTheResolverThrough() {
+        let w = WorktreeReport(path: "/link/w", repo: "/link", branch: nil, headOnBranch: true,
+                               dirtyCount: 0, upstream: nil, ahead: nil, ignoredCount: 0, secretLikeIgnored: [],
+                               sizeBytes: 10, ageDays: 1, liveSession: false, blockers: [])
+        var full: Report? = report(leftovers: Leftovers(worktrees: [w], worktreeBytes: 10, safeWorktreeBytes: 10,
+                                                        transcriptFolders: [], goneFolderBytes: 0))
+        var row = liveRow("s"); row.cwd = "/real/w"
+        let r = Merge.step(full: &full, fast: report(live: [row]), resolve: { $0 == "/link/w" ? "/real/w" : $0 })
+        #expect(r.leftovers!.worktrees[0].blockers == ["live_session"])
+    }
+}

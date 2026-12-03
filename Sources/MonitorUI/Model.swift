@@ -25,7 +25,8 @@ public struct Badge: Equatable {
 public enum Merge {
     /// Combines the last full scan (history, leftovers) with a newer live-only scan.
     /// The fast scan is authoritative for anything about live sessions.
-    public static func combine(full: Report?, fast: Report) -> Report {
+    public static func combine(full: Report?, fast: Report,
+                               resolve: (String) -> String = WorktreeInspector.resolved) -> Report {
         var r = fast
         guard let full else { return r }
         let liveIds = Set(fast.live.map(\.sessionId))
@@ -43,7 +44,7 @@ public enum Merge {
         r.health = (fast.health + past).sorted {
             ($0.live ? 1 : 0, $0.lastActivity ?? 0) > ($1.live ? 1 : 0, $1.lastActivity ?? 0)
         }
-        r.leftovers = full.leftovers.map { relabel($0, liveCwds: fast.live.compactMap(\.cwd)) }
+        r.leftovers = full.leftovers.map { relabel($0, liveCwds: fast.live.compactMap(\.cwd), resolve: resolve) }
         r.windowDays = full.windowDays
         // Fast scans only read live transcripts, so this count only exists in the full scan.
         r.stats.openTasksInEndedSessions = full.stats.openTasksInEndedSessions
@@ -52,8 +53,9 @@ public enum Merge {
 
     /// `combine`, then keeps any live-session blockers it added in `full`, so they survive
     /// later fast scans until the next full scan brings fresh git facts.
-    public static func step(full: inout Report?, fast: Report) -> Report {
-        let r = combine(full: full, fast: fast)
+    public static func step(full: inout Report?, fast: Report,
+                            resolve: (String) -> String = WorktreeInspector.resolved) -> Report {
+        let r = combine(full: full, fast: fast, resolve: resolve)
         if full != nil, let l = r.leftovers { full?.leftovers = l }
         // Sessions that started after the full scan: keep their health, so once they exit `combine`
         // finds it as a past session instead of losing the flags until the next full scan.
@@ -69,13 +71,16 @@ public enum Merge {
     /// Adds the live-session blocker for sessions started since the full scan, so a worktree
     /// someone just started working in stops showing as safe. Never removes it: a session that
     /// ended may have left changes only a new full scan (fresh git facts) can see.
-    static func relabel(_ l: Leftovers, liveCwds: [String]) -> Leftovers {
+    /// `resolve` is `realpath` in production (which can block on a stalled mount); the app passes a
+    /// lookup precomputed off the main actor.
+    static func relabel(_ l: Leftovers, liveCwds: [String],
+                        resolve: (String) -> String = WorktreeInspector.resolved) -> Leftovers {
         var l = l
-        let cwds = liveCwds.map(WorktreeInspector.resolved)
+        let cwds = liveCwds.map(resolve)
         l.worktrees = l.worktrees.map { w in
             var w = w
             guard !w.blockers.contains("git_error"), !w.blockers.contains("live_session") else { return w }
-            let wp = WorktreeInspector.resolved(w.path)
+            let wp = resolve(w.path)
             guard cwds.contains(where: { $0 == wp || $0.hasPrefix(wp + "/") }) else { return w }
             w.liveSession = true
             let at = w.blockers.firstIndex(of: "secret_like_ignored_files") ?? w.blockers.endIndex

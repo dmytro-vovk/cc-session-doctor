@@ -129,12 +129,17 @@ public final class Store: ObservableObject {
         var opts = ScanOptions(claudeDir: claudeDir, projectsDir: nil, days: 0,
                                now: Date().timeIntervalSince1970, includeLeftovers: false)
         opts.cache = cache
+        let worktreePaths = (full?.leftovers?.worktrees ?? []).map(\.path)
         Task.detached(priority: .utility) {
             let r = Scanner.run(opts)
+            // realpath can block on a stalled mount: resolve here, not on the main actor.
+            var resolvedPaths: [String: String] = [:]
+            for p in r.live.compactMap(\.cwd) + worktreePaths { resolvedPaths[p] = WorktreeInspector.resolved(p) }
+            let resolvedMap = resolvedPaths
             await MainActor.run {
                 self.fastRunning = false
                 guard gen == self.generation else { return }
-                self.report = Merge.step(full: &self.full, fast: r)
+                self.report = Merge.step(full: &self.full, fast: r, resolve: { resolvedMap[$0] ?? $0 })
                 self.lastFastScan = Date()
             }
         }
