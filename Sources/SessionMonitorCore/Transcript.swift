@@ -124,6 +124,20 @@ struct TranscriptAccumulator: LineAccumulator {
         }
     }
 
+    /// Measured on real transcripts, genuine notifications are only: `queue-operation` entries; `attachment`
+    /// entries with `attachment.type == "queued_command"` and `commandMode == "task-notification"`; `user`
+    /// entries whose top-level `origin.kind == "task-notification"`.
+    static func isGenuineNotification(_ o: [String: Any]) -> Bool {
+        switch o["type"] as? String {
+        case "queue-operation": return true
+        case "attachment":
+            let a = o["attachment"] as? [String: Any]
+            return a?["type"] as? String == "queued_command" && a?["commandMode"] as? String == "task-notification"
+        case "user": return (o["origin"] as? [String: Any])?["kind"] as? String == "task-notification"
+        default: return false
+        }
+    }
+
     mutating func consume(_ line: LineView) {
         if let raw = line.rawString(after: "\"timestamp\":\""), let t = ISOTime.parse(raw) {
             times.append(t)
@@ -175,7 +189,10 @@ struct TranscriptAccumulator: LineAccumulator {
             order.append(tid)
         }
 
-        if line.contains("<task-notification>") {
+        // Only genuine notification entries close a task. The text also shows up quoted in tool output,
+        // api-request blobs, prompt snapshots and pasted text, so the entry shape is checked (parsing the
+        // line only when it mentions a notification, which is rare).
+        if line.contains("<task-notification>"), let o = line.json(), Self.isGenuineNotification(o) {
             for (id, status) in TranscriptScanner.notifications(in: line.string) { close(id, status: status) }
         }
     }
@@ -370,8 +387,9 @@ public final class TranscriptCache: @unchecked Sendable {
 
     /// Bump when the saved layout or the meaning of a saved field changes.
     /// 2: entries saved before the escaped-cwd fallback have `acc.cwd == nil` for good, so they are
-    /// ignored (the file name embeds the version) and every transcript is rescanned once.
-    static let fileVersion = 2
+    /// ignored and every transcript is rescanned once.
+    /// 3: saved accumulators may hold tasks closed by quoted `<task-notification>` text.
+    static let fileVersion = 3
 
     struct SavedFile: Codable {
         var version: Int

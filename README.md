@@ -78,7 +78,7 @@ own cache file (app always, CLI with `--cache`). Output goes to stdout only; bac
 
 - **needsYou**: live sessions with status `waiting` (first) or `idle`, longest wait first.
 - **backgroundTasks**: open tasks of live sessions. Start = `toolUseResult.backgroundTaskId`;
-  closed by a `<task-notification>` with that id or a KillShell/TaskStop call naming it.
+  closed by a genuine `<task-notification>` entry (queue-operation, queued task-notification command or notification-origin user message; quoted text is ignored) with that id or a KillShell/TaskStop call naming it.
   `state`: `stuck` (older than 30 min and output file unchanged for 30 min), `running`, or
   `unknown` (no output file to judge by; never guessed).
 - **health**: sessions in the window with flags: `long_session` (> 8 h active, gaps of 30

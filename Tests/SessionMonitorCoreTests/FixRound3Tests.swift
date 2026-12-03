@@ -98,3 +98,49 @@ private func plainRepo() throws -> (root: URL, wt: URL) {
         #expect(WorktreeInspector.diskUsage(root.path) > 0)
     }
 }
+
+@Suite struct R3NotificationTests {
+    private static let body = "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status></task-notification>"
+
+    private func status(_ extra: [String: Any]) throws -> String? {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [
+            assistant(0, id: "m1", content: [bashToolUse("tu1", command: "x")]),
+            bgResult(1, toolUseId: "tu1", taskId: "b1"),
+            extra,
+        ])
+        return try TranscriptScanner.scan(url: f).backgroundTasks.first?.endStatus
+    }
+    private func entry(_ type: String, _ more: [String: Any]) -> [String: Any] {
+        var e: [String: Any] = ["type": type, "timestamp": ts(5), "sessionId": "S1"]
+        for (k, v) in more { e[k] = v }
+        return e
+    }
+
+    @Test func queueOperationCloses() throws {
+        #expect(try status(entry("queue-operation", ["operation": "enqueue", "content": Self.body])) == "completed")
+    }
+    @Test func queuedCommandAttachmentCloses() throws {
+        let a: [String: Any] = ["type": "queued_command", "commandMode": "task-notification", "prompt": Self.body]
+        #expect(try status(entry("attachment", ["attachment": a])) == "completed")
+    }
+    @Test func userEntryWithTaskNotificationOriginCloses() throws {
+        let m: [String: Any] = ["role": "user", "content": Self.body]
+        #expect(try status(entry("user", ["origin": ["kind": "task-notification"], "message": m])) == "completed")
+    }
+    @Test func quotedInToolResultDoesNotClose() throws {
+        let m: [String: Any] = ["role": "user", "content": [["type": "tool_result", "tool_use_id": "zz", "content": Self.body]]]
+        #expect(try status(entry("user", ["message": m])) == nil)
+    }
+    @Test func assistantTextDoesNotClose() throws {
+        let m: [String: Any] = ["role": "assistant", "id": "m9", "content": [["type": "text", "text": Self.body]]]
+        #expect(try status(entry("assistant", ["message": m])) == nil)
+    }
+    @Test func apiRequestBlobDoesNotClose() throws {
+        #expect(try status(entry("api-request-blob", ["content": Self.body])) == nil)
+    }
+    @Test func promptSnapshotAttachmentDoesNotClose() throws {
+        let a: [String: Any] = ["type": "prompt_snapshot", "prompt": Self.body]
+        #expect(try status(entry("attachment", ["attachment": a])) == nil)
+    }
+}

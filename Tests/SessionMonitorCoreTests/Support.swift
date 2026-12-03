@@ -69,5 +69,9 @@ func bgResult(_ t: Double, toolUseId: String, taskId: String, outputPath: String
 
 func notification(_ t: Double, taskId: String, status: String, kind: String = "queue-operation") -> [String: Any] {
     let body = "<task-notification>\n<task-id>\(taskId)</task-id>\n<tool-use-id>x</tool-use-id>\n<output-file>/tmp/o</output-file>\n<status>\(status)</status>\n<summary>s</summary></task-notification>"
+    if kind == "attachment" { // the genuine shape: a queued task-notification command
+        return ["type": "attachment", "timestamp": ts(t), "sessionId": "S1",
+                "attachment": ["type": "queued_command", "commandMode": "task-notification", "prompt": body]]
+    }
     return ["type": kind, "operation": "enqueue", "timestamp": ts(t), "sessionId": "S1", "content": body]
 }
