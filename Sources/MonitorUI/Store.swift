@@ -53,9 +53,17 @@ public final class Store: ObservableObject {
             MainActor.assumeIsolated { self?.saveForQuit() }
         }
         refreshFull()
-        timer = Timer.scheduledTimer(withTimeInterval: fastInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick() }
+        timer = Self.makeTimer(interval: fastInterval) { [weak self] in
+            self?.tick()
         }
+    }
+
+    /// A repeating timer in the `.common` modes, so it keeps firing while a menu or popover is tracking
+    /// (`.eventTracking`), which the default mode does not.
+    static func makeTimer(interval: TimeInterval, block: @escaping @MainActor () -> Void) -> Timer {
+        let t = Timer(timeInterval: interval, repeats: true) { _ in MainActor.assumeIsolated { block() } }
+        RunLoop.main.add(t, forMode: .common)
+        return t
     }
 
     /// Saves what was read since the last full scan. Not before the first full scan has

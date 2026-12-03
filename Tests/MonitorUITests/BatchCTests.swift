@@ -16,3 +16,16 @@ import Testing
         }
     }
 }
+
+@Suite struct TimerModeTests {
+    @MainActor @Test func timerFiresWhileATrackingMenuIsOpen() {
+        // AppKit puts .eventTracking into the common modes of the main run loop; a bare test process
+        // has not done that yet.
+        CFRunLoopAddCommonMode(CFRunLoopGetMain(), CFRunLoopMode(RunLoop.Mode.eventTracking.rawValue as CFString))
+        var fired = 0
+        let t = Store.makeTimer(interval: 0.05) { fired += 1 }
+        defer { t.invalidate() }
+        RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(0.4))
+        #expect(fired > 0)
+    }
+}
