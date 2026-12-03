@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import MonitorUI
+@testable import SessionMonitorCore
 
 @Suite struct SelectionKeptTests {
     @Test func keptOnlyWhileShown() {
@@ -47,5 +48,15 @@ import Testing
         #expect(a(now.addingTimeInterval(-9000), false) == .full)
         // Due, but a full scan is already running: keep the fast scans going.
         #expect(a(now.addingTimeInterval(-9000), true) == .fast)
+    }
+}
+
+@Suite struct R4StaleHealthTests {
+    @Test func flagsThatClearedWhileLiveDoNotComeBackAfterExit() {
+        var full: Report? = report(live: [liveRow("X")], health: [health("X", live: true, last: 900)], at: 1000)
+        // X is still live, now without flags: fast.health is empty.
+        _ = Merge.step(full: &full, fast: report(live: [liveRow("X")], at: 2000))
+        let after = Merge.step(full: &full, fast: report(at: 2010)) // X gone
+        #expect(!after.health.contains { $0.sessionId == "X" })
     }
 }

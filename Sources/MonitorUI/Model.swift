@@ -57,8 +57,10 @@ public enum Merge {
         if full != nil, let l = r.leftovers { full?.leftovers = l }
         // Sessions that started after the full scan: keep their health, so once they exit `combine`
         // finds it as a past session instead of losing the flags until the next full scan.
-        if let old = full?.health, !fast.health.isEmpty {
-            let ids = Set(fast.health.map(\.sessionId))
+        // Every live session is re-read by the fast scan, so its old entry goes even when its flags
+        // cleared (`fast.health` has only flagged sessions); a stale one would come back on exit.
+        if let old = full?.health {
+            let ids = Set(fast.live.map(\.sessionId)).union(fast.health.map(\.sessionId))
             full?.health = old.filter { !ids.contains($0.sessionId) } + fast.health
         }
         return r
