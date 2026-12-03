@@ -51,3 +51,19 @@ import Testing
         #expect(TranscriptFolders.firstCwd(u) == "/a")
     }
 }
+
+@Suite struct TranscriptIndexTests {
+    @Test func sizesOnlyFoldersWhoseCwdIsGone() throws {
+        let d = try TempDir()
+        let live = d.path("live-cwd")
+        try FileManager.default.createDirectory(at: live, withIntermediateDirectories: true)
+        let root = d.path("projects")
+        try d.write("projects/-live/a.jsonl", "{\"cwd\":\"\(live.path)\"}\n" + String(repeating: "x", count: 5000) + "\n")
+        try d.write("projects/-gone/a.jsonl", "{\"cwd\":\"\(d.path("no-such").path)\"}\n" + String(repeating: "x", count: 5000) + "\n")
+        let idx = Dictionary(uniqueKeysWithValues: TranscriptFolders.index(projectsRoot: root).map { ($0.name, $0) })
+        #expect(idx["-live"]?.cwdState == .exists)
+        #expect(idx["-live"]?.sizeBytes == 0)
+        #expect(idx["-gone"]?.cwdState == .gone)
+        #expect((idx["-gone"]?.sizeBytes ?? 0) > 0)
+    }
+}

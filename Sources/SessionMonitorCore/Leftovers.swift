@@ -218,7 +218,7 @@ public enum TranscriptFolders {
             let state: CwdState = cwd.map { fm.fileExists(atPath: $0) ? .exists : .gone } ?? .undetermined
             return TranscriptFolder(name: name, path: dir.path, cwd: cwd, cwdState: state,
                                     isWorktree: name.contains("-claude-worktrees-") || (cwd?.contains("/.claude/worktrees/") ?? false),
-                                    sessionCount: files.count, sizeBytes: treeSize(dir),
+                                    sessionCount: files.count, sizeBytes: state == .exists ? 0 : treeSize(dir),
                                     lastModified: files.first.map { $0.1.timeIntervalSince1970 })
         }
     }
