@@ -215,12 +215,29 @@ public enum TranscriptFolders {
                 cwd = firstCwd(f)
                 if cwd != nil { break }
             }
-            let state: CwdState = cwd.map { fm.fileExists(atPath: $0) ? .exists : .gone } ?? .undetermined
+            let state: CwdState = cwd.map(cwdState) ?? .undetermined
             return TranscriptFolder(name: name, path: dir.path, cwd: cwd, cwdState: state,
                                     isWorktree: name.contains("-claude-worktrees-") || (cwd?.contains("/.claude/worktrees/") ?? false),
                                     sessionCount: files.count, sizeBytes: state == .exists ? 0 : treeSize(dir),
                                     lastModified: files.first.map { $0.1.timeIntervalSince1970 })
         }
+    }
+
+    /// `gone` only when the path is really absent: an unmounted `/Volumes/<x>` or an ancestor we
+    /// cannot search says nothing about the path, so it is `undetermined`.
+    static func cwdState(_ path: String) -> CwdState {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: path) { return .exists }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+        if parts.count >= 2, parts[0] == "Volumes", !fm.fileExists(atPath: "/Volumes/" + parts[1]) {
+            return .undetermined
+        }
+        var ancestor = (path as NSString).deletingLastPathComponent
+        while !ancestor.isEmpty, ancestor != "/", !fm.fileExists(atPath: ancestor) {
+            ancestor = (ancestor as NSString).deletingLastPathComponent
+        }
+        if ancestor.isEmpty { ancestor = "/" }
+        return access(ancestor, X_OK) == 0 ? .gone : .undetermined
     }
 
     static func firstCwd(_ url: URL) -> String? {

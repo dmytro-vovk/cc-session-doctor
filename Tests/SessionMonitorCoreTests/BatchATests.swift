@@ -67,3 +67,21 @@ import Testing
         #expect((idx["-gone"]?.sizeBytes ?? 0) > 0)
     }
 }
+
+@Suite struct CwdStateTests {
+    @Test func existingMissingAndUnmounted() throws {
+        let d = try TempDir()
+        #expect(TranscriptFolders.cwdState(d.url.path) == .exists)
+        #expect(TranscriptFolders.cwdState(d.path("nope/x").path) == .gone)
+        #expect(TranscriptFolders.cwdState("/Volumes/NoSuchVol-\(UUID().uuidString)/x") == .undetermined)
+    }
+
+    @Test func unreadableAncestorIsUndetermined() throws {
+        let d = try TempDir()
+        let locked = d.path("locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        #expect(TranscriptFolders.cwdState(locked.appendingPathComponent("sub/x").path) == .undetermined)
+    }
+}
