@@ -1,12 +1,80 @@
 import SessionMonitorCore
 import SwiftUI
 
+/// Facts and read-only actions for the selected row; the section summary when nothing is
+/// selected or the selected row is gone after a refresh.
 struct DetailView: View {
     @ObservedObject var store: Store
     let actions: Actions
     let section: SidebarSection
     let selectedId: String?
+    @State private var note: (action: String, text: String)?
+
+    struct Selected {
+        var title: String
+        var subtitle: String?
+        var facts: [Fact]
+        var actions: [RowAction]
+    }
+
+    func selected(now: Double) -> Selected? {
+        guard let r = store.report, let id = selectedId else { return nil }
+        switch section {
+        case .sessions:
+            return Rows.sessions(r, now: now).first { $0.id == id }
+                .map { Selected(title: $0.title, subtitle: $0.folder, facts: $0.facts, actions: $0.actions) }
+        case .tasks:
+            return Rows.tasks(r, now: now).first { $0.id == id }
+                .map { Selected(title: $0.command, subtitle: $0.session, facts: $0.facts, actions: $0.actions) }
+        case .health:
+            return Rows.health(r, now: now).first { $0.id == id }
+                .map { Selected(title: $0.folder, subtitle: $0.live ? "live" : nil, facts: $0.facts, actions: $0.actions) }
+        case .worktrees:
+            return Rows.worktrees(r).first { $0.id == id }
+                .map { Selected(title: $0.title, subtitle: $0.status, facts: $0.facts, actions: $0.actions) }
+        case .folders:
+            return Rows.folders(r).first { $0.id == id }
+                .map { Selected(title: $0.title, subtitle: $0.state, facts: $0.facts, actions: $0.actions) }
+        }
+    }
+
     var body: some View {
-        Text(Summaries.text(section, store.report) ?? "").foregroundStyle(.secondary)
+        TimelineView(.periodic(from: .now, by: 60)) { ctx in
+            if let s = selected(now: ctx.date.timeIntervalSince1970) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.title).font(.headline).textSelection(.enabled)
+                            if let sub = s.subtitle { Text(sub).foregroundStyle(.secondary) }
+                        }
+                        FactList(facts: s.facts)
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(s.actions) { a in
+                                Button(a.title) { run(a) }
+                                if note?.action == a.id, let text = note?.text {
+                                    Text(text).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                Text(Summaries.text(section, store.report) ?? "")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    func run(_ a: RowAction) {
+        let ok = a.perform(with: actions)
+        if case .copy = a { note = (a.id, "Copied") } else if !ok { note = (a.id, "No longer exists") } else { return }
+        let shown = a.id
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            if note?.action == shown { note = nil }
+        }
     }
 }
