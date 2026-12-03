@@ -33,9 +33,11 @@ public final class Store: ObservableObject {
     /// Bumped when a full scan starts; a fast scan started before that is discarded.
     private var generation = 0
     private var fastRunning = false
-    /// The last fast scan merged into `report`, its start time and its resolved paths: a full scan that
+    /// Bumped when any scan starts; each scan remembers its own value to order results.
+    private var scanSeq = 0
+    /// The last fast scan merged into `report`, its start sequence number and its resolved paths: a full scan that
     /// started before it would otherwise overwrite its newer live state when it completes.
-    private var lastFast: (report: Report, start: Double, resolved: [String: String])?
+    private var lastFast: (report: Report, seq: Int, resolved: [String: String])?
     /// The last full scan's resolved worktree paths: a fast scan that started before that full scan finished
     /// only knew the older worktree list.
     private var fullResolved: [String: String] = [:]
@@ -129,9 +131,10 @@ public final class Store: ObservableObject {
     }
 
     /// True when a fast scan started after the full scan did, so its live state is the newer one.
-    nonisolated static func fastIsNewer(lastFastStart: Double?, fullStart: Double) -> Bool {
-        guard let lastFastStart else { return false }
-        return lastFastStart > fullStart
+    /// Compares scan sequence numbers, not wall-clock times (a clock step or equal timestamps misorder).
+    nonisolated static func fastIsNewer(lastFastSeq: Int?, fullSeq: Int) -> Bool {
+        guard let lastFastSeq else { return false }
+        return lastFastSeq > fullSeq
     }
 
     /// Resolved-path maps layered: `preferred` entries win, `fallback` covers paths only it knows.
@@ -142,6 +145,8 @@ public final class Store: ObservableObject {
     public func refreshFast() {
         guard Self.canRunFast(fastRunning: fastRunning, fullScanning: fullScanning, cacheReady: cacheReady) else { return }
         fastRunning = true
+        scanSeq += 1
+        let seq = scanSeq
         let gen = generation
         var opts = ScanOptions(claudeDir: claudeDir, projectsDir: nil, days: 0,
                                now: Date().timeIntervalSince1970, includeLeftovers: false)
@@ -159,7 +164,7 @@ public final class Store: ObservableObject {
                 let resolvedMap = Self.mergedResolved(preferred: mine, fallback: self.fullResolved)
                 self.report = Merge.step(full: &self.full, fast: r, resolve: { resolvedMap[$0] ?? $0 })
                 self.lastFastScan = Date()
-                self.lastFast = (r, opts.now, resolvedMap)
+                self.lastFast = (r, seq, resolvedMap)
             }
         }
     }
@@ -168,6 +173,8 @@ public final class Store: ObservableObject {
         guard !fullScanning else { return }
         fullScanning = true
         generation += 1
+        scanSeq += 1
+        let fullSeq = scanSeq
         var opts = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: 14,
                                now: Date().timeIntervalSince1970, includeLeftovers: true)
         opts.cache = cache
@@ -188,7 +195,7 @@ public final class Store: ObservableObject {
                 self.fullScanning = false
                 self.cacheReady = true
                 self.full = Merge.carryOver(oldFull: self.full, newFull: r, since: opts.now)
-                if let f = self.lastFast, Self.fastIsNewer(lastFastStart: f.start, fullStart: opts.now) {
+                if let f = self.lastFast, Self.fastIsNewer(lastFastSeq: f.seq, fullSeq: fullSeq) {
                     let map = Self.mergedResolved(preferred: resolvedNow, fallback: f.resolved)
                     self.report = Merge.step(full: &self.full, fast: f.report, resolve: { map[$0] ?? $0 })
                 } else {

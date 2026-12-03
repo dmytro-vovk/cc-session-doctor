@@ -88,10 +88,10 @@ import Testing
 
 @Suite struct R3ReplayFastTests {
     @Test func replayOnlyWhenTheFastScanStartedAfterTheFullScan() {
-        #expect(Store.fastIsNewer(lastFastStart: 200, fullStart: 100))
-        #expect(!Store.fastIsNewer(lastFastStart: 100, fullStart: 100))
-        #expect(!Store.fastIsNewer(lastFastStart: 50, fullStart: 100))
-        #expect(!Store.fastIsNewer(lastFastStart: nil, fullStart: 100))
+        #expect(Store.fastIsNewer(lastFastSeq: 7, fullSeq: 3))
+        #expect(!Store.fastIsNewer(lastFastSeq: 3, fullSeq: 3))
+        #expect(!Store.fastIsNewer(lastFastSeq: 2, fullSeq: 3))
+        #expect(!Store.fastIsNewer(lastFastSeq: nil, fullSeq: 3))
     }
 
     @Test func replayingTheNewerFastReportKeepsItsLiveList() {
