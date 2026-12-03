@@ -129,12 +129,12 @@ public enum WorktreeInspector {
         let containing = g("for-each-ref", "--contains", "HEAD", "--format=%(refname)", "refs/heads", "refs/remotes")?
             .split(separator: "\n").filter { !$0.hasSuffix("/HEAD") } ?? []
         // Every ignored file, not just top-level entries: `--ignored=matching` shows a wholly
-        // ignored directory as `config/` and would hide `config/.env`. Dependency trees are skipped.
+        // ignored directory as `config/` and would hide `config/.env`. No directory is skipped:
+        // a false positive only asks for a human look, a miss loses a secret.
         let allIgnored = (g("ls-files", "--others", "--ignored", "--exclude-standard", "-z") ?? "")
             .split(separator: "\0").map(String.init)
         let secrets = allIgnored.filter { p in
-            !p.hasPrefix("node_modules/") && !p.contains("/node_modules/")
-                && secretish.firstMatch(in: p, range: NSRange(p.startIndex..., in: p)) != nil
+            secretish.firstMatch(in: p, range: NSRange(p.startIndex..., in: p)) != nil
         }.sorted()
         let live = liveCwds.contains { $0 == path || $0.hasPrefix(path + "/") }
         let facts = WorktreeFacts(dirtyCount: status.count, headOnBranch: !containing.isEmpty, upstream: upstream,
