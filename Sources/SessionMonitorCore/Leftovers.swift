@@ -167,7 +167,11 @@ public enum WorktreeInspector {
         let secrets = allIgnored.filter { p in
             secretish.firstMatch(in: p, range: NSRange(p.startIndex..., in: p)) != nil
         }.sorted()
-        let live = liveCwds.contains { $0 == path || $0.hasPrefix(path + "/") }
+        let realPath = resolved(path)
+        let live = liveCwds.contains { c in
+            let rc = resolved(c)
+            return rc == realPath || rc.hasPrefix(realPath + "/")
+        }
         let facts = WorktreeFacts(dirtyCount: status.count, headOnBranch: !containing.isEmpty, upstream: upstream,
                                   ahead: ahead, secretLikeIgnored: secrets, liveSession: live, gitError: gitError)
         let mtime = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)?
@@ -177,6 +181,24 @@ public enum WorktreeInspector {
                               ignoredCount: ignored.count, secretLikeIgnored: secrets,
                               sizeBytes: diskUsage(path), ageDays: max(0, Int((now - mtime) / 86400)),
                               liveSession: live, blockers: WorktreeSafety.blockers(facts))
+    }
+
+    /// `realpath`, resolving the deepest existing ancestor when the path itself is gone
+    /// (a session's cwd may have been deleted); the standardized path if nothing resolves.
+    static func resolved(_ path: String) -> String {
+        let std = URL(fileURLWithPath: path).standardizedFileURL.path
+        var head = std
+        var tail: [String] = []
+        while true {
+            if let r = realpath(head, nil) {
+                defer { free(r) }
+                return ([String(cString: r)] + tail.reversed()).joined(separator: "/")
+                    .replacingOccurrences(of: "//", with: "/")
+            }
+            if head == "/" || head.isEmpty { return std }
+            tail.append((head as NSString).lastPathComponent)
+            head = (head as NSString).deletingLastPathComponent
+        }
     }
 
     static func diskUsage(_ path: String) -> Int64 {

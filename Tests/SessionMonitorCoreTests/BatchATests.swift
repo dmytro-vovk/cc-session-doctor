@@ -114,3 +114,18 @@ import Testing
         #expect(r.ignoredCount == 1)
     }
 }
+
+@Suite struct LiveSessionSymlinkTests {
+    @Test func liveCwdViaSymlinkMatches() throws {
+        let d = try TempDir()
+        let real = d.path("real")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let wt = real.appendingPathComponent("wt")
+        try FileManager.default.createDirectory(at: wt, withIntermediateDirectories: true)
+        try sh(wt, "git", "init", "-q", "-b", "main")
+        try FileManager.default.createSymbolicLink(at: d.path("link"), withDestinationURL: real)
+        let viaLink = d.path("link/wt/sub").path
+        let r = WorktreeInspector.inspect(wt, liveCwds: [viaLink], now: 0)
+        #expect(r.liveSession)
+    }
+}
