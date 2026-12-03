@@ -115,3 +115,89 @@ import Testing
         #expect(try c.saveIfDirty(to: file))
     }
 }
+
+@Suite struct B7BufferedReadTests {
+    /// A file with empty lines, short and long lines and an unterminated last line.
+    static let text: String = {
+        var parts = ["alpha", "", "b", String(repeating: "x", count: 1000), "gamma delta", "", "", "z" + String(repeating: "y", count: 37)]
+        parts.append("no-newline-tail")
+        return parts.joined(separator: "\n")
+    }()
+
+    func collect(_ url: URL, from: Int, chunk: Int) throws -> (lines: [String], offsets: [Int], tail: String?, committed: Int, size: Int) {
+        var lines: [String] = [], offsets: [Int] = []
+        var tail: String?
+        let r = try Lines.read(url, from: from, chunk: chunk, line: { lines.append($0.string); offsets.append($0.offset) },
+                               tail: { tail = $0.string })
+        return (lines, offsets, tail, r.committed, r.size)
+    }
+
+    @Test func readIsIndependentOfChunkSize() throws {
+        let d = try TempDir()
+        let f = try d.write("f.jsonl", Self.text)
+        let bytes = Array(Self.text.utf8)
+        for from in [0, 3, 6, 7, 1006] {
+            let expected = try collect(f, from: from, chunk: 1 << 20)
+            #expect(expected.size == bytes.count)
+            for chunk in [1, 2, 7, 16, 64, 999, 1000, 1001, 4096] {
+                let got = try collect(f, from: from, chunk: chunk)
+                #expect(got.lines == expected.lines && got.offsets == expected.offsets && got.tail == expected.tail
+                        && got.committed == expected.committed && got.size == expected.size, "from \(from) chunk \(chunk)")
+            }
+        }
+        let all = try collect(f, from: 0, chunk: 7)
+        #expect(all.lines.count == 5) // alpha b xxx.. gamma-delta z.. (empty lines skipped; the tail is separate)
+        #expect(all.lines[2].count == 1000)
+        #expect(all.offsets[1] == 7) // "b" follows "alpha\n\n"
+        #expect(all.tail == "no-newline-tail")
+        #expect(all.committed == bytes.count - "no-newline-tail".utf8.count)
+        #expect(try collect(f, from: 10_000, chunk: 7).lines.isEmpty)
+    }
+
+    @Test func forEachLineAndMaxBytesAndEarlyExitIndependentOfChunk() throws {
+        let d = try TempDir()
+        let f = try d.write("f.jsonl", Self.text)
+        func run(_ chunk: Int, max: Int?) throws -> ([String], Int) {
+            var out: [String] = []
+            let n = try Lines.forEachLineWhile(f, maxBytes: max, chunk: chunk) { out.append($0.string); return true }
+            return (out, n)
+        }
+        for max in [nil, 3, 5, 6, 700, 1010, 100_000] as [Int?] {
+            let expected = try run(1 << 20, max: max)
+            for chunk in [1, 7, 64, 1000, 5000] {
+                let got = try run(chunk, max: max)
+                #expect(got.0 == expected.0 && got.1 == expected.1, "max \(String(describing: max)) chunk \(chunk)")
+            }
+        }
+        #expect(try run(1 << 20, max: 3).0 == ["alp"])
+        var seen = 0
+        try Lines.forEachLineWhile(f, chunk: 7) { _ in seen += 1; return seen < 2 }
+        #expect(seen == 2)
+    }
+
+    @Test func lineAtOffsetAcrossChunks() throws {
+        let d = try TempDir()
+        let f = try d.write("f.jsonl", Self.text)
+        for chunk in [1, 7, 64, 5000] {
+            #expect(Lines.line(in: f, at: 7, chunk: chunk) { $0.string } == "b")
+            #expect(Lines.line(in: f, at: 9, chunk: chunk) { $0.string }?.count == 1000)
+            #expect(Lines.line(in: f, at: 9, chunk: chunk) { $0.offset } == 9)
+            #expect(Lines.line(in: f, at: Self.text.utf8.count - 4, chunk: chunk) { $0.string } == "tail")
+            #expect(Lines.line(in: f, at: Self.text.utf8.count, chunk: chunk) { $0.string } == nil)
+        }
+    }
+
+    @Test func fileShrinkingMidReadEndsCleanly() throws {
+        let d = try TempDir()
+        let big = (0..<2000).map { "line-\($0)" }.joined(separator: "\n") + "\n"
+        let f = try d.write("f.jsonl", big)
+        var count = 0
+        let r = try Lines.read(f, from: 0, chunk: 64, line: { _ in
+            count += 1
+            if count == 3 { truncate(f.path, 10) }
+        }, tail: { _ in })
+        #expect(count < 2000)
+        #expect(r.committed <= r.size && r.size <= big.utf8.count)
+        #expect(throws: Error.self) { try Lines.read(d.path("missing"), from: 0, line: { _ in }, tail: { _ in }) }
+    }
+}

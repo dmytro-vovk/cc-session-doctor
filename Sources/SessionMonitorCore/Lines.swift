@@ -1,6 +1,6 @@
 import Foundation
 
-/// A view of one line inside a memory-mapped file. Valid only inside `forEachLine`.
+/// A view of one line inside a read buffer. Valid only inside the callback it is passed to.
 struct LineView {
     let base: UnsafePointer<UInt8>
     let count: Int
@@ -41,68 +41,132 @@ struct LineView {
 }
 
 enum Lines {
-    /// The line starting at `offset`, or nil if the offset is past the end.
-    static func line<T>(in url: URL, at offset: Int, _ body: (LineView) -> T?) -> T? {
-        guard let data = try? Data(contentsOf: url, options: .alwaysMapped), offset >= 0, offset < data.count else {
-            return nil
+    /// Bytes read per `pread` (256 KB: measured as fast as 8 MB on a cold scan with far less memory). Files are read through a buffer, never memory-mapped: a mapped file
+    /// that shrinks (Claude Code may rewrite a transcript) raises SIGBUS on the next page touch.
+    static let defaultChunk = 256 << 10
+
+    private static func openFile(_ url: URL) throws -> Int32 {
+        let fd = open(url.path, O_RDONLY | O_CLOEXEC)
+        guard fd >= 0 else { throw CocoaError(errno == ENOENT ? .fileReadNoSuchFile : .fileReadUnknown) }
+        return fd
+    }
+
+    /// `pread` retrying on EINTR. Returns bytes read, 0 at end of file, nil on an error.
+    private static func readAt(_ fd: Int32, _ buf: UnsafeMutableRawPointer, _ n: Int, _ off: Int) -> Int? {
+        while true {
+            let r = pread(fd, buf, n, off_t(off))
+            if r >= 0 { return r }
+            if errno != EINTR { return nil }
         }
-        return data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> T? in
-            guard let p = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return nil }
-            let rest = data.count - offset
-            let end = memchr(p + offset, 0x0A, rest).map {
-                UnsafePointer<UInt8>($0.assumingMemoryBound(to: UInt8.self)) - p
-            } ?? data.count
-            return body(LineView(base: p + offset, count: end - offset, offset: offset))
+    }
+
+    /// Streams `[from, limit)` of the file (the whole rest when limit is nil, and never past the
+    /// file's end). Every non-empty newline-terminated line goes to `line` (stop by returning false).
+    /// A final line without a newline goes to `tail`. Returns the offset just past the last newline
+    /// seen and the offset reading stopped at (the file size, unless it shrank mid-read or `limit` cut it).
+    @discardableResult
+    private static func stream(_ url: URL, from: Int, limit: Int?, chunk: Int,
+                               line: (LineView) -> Bool, tail: (LineView) -> Void) throws
+        -> (committed: Int, end: Int, size: Int) {
+        let fd = try openFile(url)
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0 else { throw CocoaError(.fileReadUnknown) }
+        let size = Int(st.st_size)
+        var end = min(size, limit ?? size)
+        var pos = min(max(from, 0), end)
+        var committed = pos
+        var cap = max(chunk, 1)
+        var buf = UnsafeMutableRawPointer.allocate(byteCount: cap, alignment: 16)
+        defer { buf.deallocate() }
+        var filled = 0
+        var bufStart = pos // file offset of buf[0]
+        var readAny = false
+        while pos < end {
+            if filled == cap { // one line fills the buffer: grow it
+                let bigger = UnsafeMutableRawPointer.allocate(byteCount: cap * 2, alignment: 16)
+                bigger.copyMemory(from: buf, byteCount: filled)
+                buf.deallocate(); buf = bigger; cap *= 2
+            }
+            let want = min(cap - filled, end - pos)
+            guard let n = readAt(fd, buf + filled, want, pos) else {
+                if !readAny { throw CocoaError(.fileReadUnknown) }
+                end = pos; break
+            }
+            if n == 0 { end = pos; break } // shorter than it was: stop at what is there
+            readAny = true
+            filled += n; pos += n
+            let p = UnsafePointer(buf.assumingMemoryBound(to: UInt8.self))
+            var start = 0
+            while start < filled, let nl = memchr(p + start, 0x0A, filled - start) {
+                let e = UnsafePointer<UInt8>(nl.assumingMemoryBound(to: UInt8.self)) - p
+                if e > start, !line(LineView(base: p + start, count: e - start, offset: bufStart + start)) {
+                    return (bufStart + e + 1, pos, size)
+                }
+                start = e + 1
+                committed = bufStart + start
+            }
+            if start > 0 {
+                memmove(buf, buf + start, filled - start)
+                filled -= start; bufStart += start
+            }
+        }
+        if filled > 0 {
+            tail(LineView(base: UnsafePointer(buf.assumingMemoryBound(to: UInt8.self)), count: filled, offset: bufStart))
+        }
+        return (committed, end, size)
+    }
+
+    /// The line starting at `offset`, or nil if the offset is past the end.
+    static func line<T>(in url: URL, at offset: Int, chunk: Int = defaultChunk, _ body: (LineView) -> T?) -> T? {
+        guard offset >= 0, let fd = try? openFile(url) else { return nil }
+        defer { close(fd) }
+        var cap = max(chunk, 1)
+        var buf = UnsafeMutableRawPointer.allocate(byteCount: cap, alignment: 16)
+        defer { buf.deallocate() }
+        var filled = 0
+        var pos = offset
+        while true {
+            if filled == cap {
+                let bigger = UnsafeMutableRawPointer.allocate(byteCount: cap * 2, alignment: 16)
+                bigger.copyMemory(from: buf, byteCount: filled)
+                buf.deallocate(); buf = bigger; cap *= 2
+            }
+            let n = readAt(fd, buf + filled, cap - filled, pos) ?? 0
+            let p = UnsafePointer(buf.assumingMemoryBound(to: UInt8.self))
+            if n > 0, let nl = memchr(p + filled, 0x0A, n) {
+                let e = UnsafePointer<UInt8>(nl.assumingMemoryBound(to: UInt8.self)) - p
+                return body(LineView(base: p, count: e, offset: offset))
+            }
+            filled += n; pos += n
+            if n == 0 { // end of file: the rest is the line, if there is any
+                return filled > 0 ? body(LineView(base: p, count: filled, offset: offset)) : nil
+            }
         }
     }
 
     /// Reads from byte `from` to the end. Every newline-terminated line goes to `line`; a final
     /// line without a newline (possibly still being written) goes to `tail`. Returns the offset
-    /// just past the last newline (where the next read should start) and the file size.
-    static func read(_ url: URL, from: Int, line: (LineView) -> Void, tail: (LineView) -> Void) throws
-        -> (committed: Int, size: Int) {
-        let data = try Data(contentsOf: url, options: .alwaysMapped)
-        let total = data.count
-        var committed = min(from, total)
-        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            guard let p = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
-            var start = committed
-            while start < total {
-                guard let nl = memchr(p + start, 0x0A, total - start) else {
-                    tail(LineView(base: p + start, count: total - start, offset: start))
-                    return
-                }
-                let end = UnsafePointer<UInt8>(nl.assumingMemoryBound(to: UInt8.self)) - p
-                if end > start { line(LineView(base: p + start, count: end - start, offset: start)) }
-                start = end + 1
-                committed = start
-            }
-        }
-        return (committed, total)
+    /// just past the last newline (where the next read should start) and the file size
+    /// (the bytes actually reached, if the file shrank while being read).
+    static func read(_ url: URL, from: Int, chunk: Int = defaultChunk, line: (LineView) -> Void,
+                     tail: (LineView) -> Void) throws -> (committed: Int, size: Int) {
+        let r = try stream(url, from: from, limit: nil, chunk: chunk, line: { line($0); return true }, tail: tail)
+        return (r.committed, r.end)
     }
 
     /// Calls `body` for every non-empty line of the file. Returns the byte count read.
     @discardableResult
-    static func forEachLine(_ url: URL, maxBytes: Int? = nil, _ body: (LineView) -> Void) throws -> Int {
-        try forEachLineWhile(url, maxBytes: maxBytes) { body($0); return true }
+    static func forEachLine(_ url: URL, maxBytes: Int? = nil, chunk: Int = defaultChunk,
+                            _ body: (LineView) -> Void) throws -> Int {
+        try forEachLineWhile(url, maxBytes: maxBytes, chunk: chunk) { body($0); return true }
     }
 
-    /// Like `forEachLine`, but stops as soon as `body` returns false.
+    /// Like `forEachLine`, but stops as soon as `body` returns false. A final line without a
+    /// newline (or cut by `maxBytes`) counts as a line.
     @discardableResult
-    static func forEachLineWhile(_ url: URL, maxBytes: Int? = nil, _ body: (LineView) -> Bool) throws -> Int {
-        let data = try Data(contentsOf: url, options: .alwaysMapped)
-        let total = min(data.count, maxBytes ?? data.count)
-        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            guard let p = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
-            var start = 0
-            while start < total {
-                let rest = total - start
-                let nl = memchr(p + start, 0x0A, rest)
-                let end = nl.map { UnsafePointer<UInt8>($0.assumingMemoryBound(to: UInt8.self)) - p } ?? total
-                if end > start, !body(LineView(base: p + start, count: end - start, offset: start)) { return }
-                start = end + 1
-            }
-        }
-        return total
+    static func forEachLineWhile(_ url: URL, maxBytes: Int? = nil, chunk: Int = defaultChunk,
+                                 _ body: (LineView) -> Bool) throws -> Int {
+        try stream(url, from: 0, limit: maxBytes, chunk: chunk, line: body, tail: { _ = body($0) }).end
     }
 }
