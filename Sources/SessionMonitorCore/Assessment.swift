@@ -69,7 +69,7 @@ public enum Health {
             f.append(.init(kind: "subagent_heavy", detail: "\(s.subagentCount) subagents, \(s.subagentTokens / 1_000_000)M tokens"))
         }
         if stuckTasks > 0 {
-            f.append(.init(kind: "stuck_task", detail: "\(stuckTasks) stuck background task(s)"))
+            f.append(.init(kind: "stuck_task", detail: "\(stuckTasks) stuck background task\(stuckTasks == 1 ? "" : "s")"))
         }
         return f
     }

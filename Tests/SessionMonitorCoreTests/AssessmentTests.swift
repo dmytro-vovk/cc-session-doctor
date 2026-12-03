@@ -95,6 +95,15 @@ import Testing
         #expect(detail() == "2 requests re-cached > 200K, max 208K")
     }
 
+    @Test func stuckTaskDetailIsSingularForOne() {
+        let s = TranscriptSummary(sessionId: "S", path: "/p")
+        func detail(_ n: Int) -> String? {
+            Health.flags(for: s, stuckTasks: n, thresholds: Thresholds()).first { $0.kind == "stuck_task" }?.detail
+        }
+        #expect(detail(1) == "1 stuck background task")
+        #expect(detail(2) == "2 stuck background tasks")
+    }
+
     @Test func flagsAtThresholds() {
         var s = TranscriptSummary(sessionId: "S", path: "/p")
         #expect(Health.flags(for: s, stuckTasks: 0, thresholds: Thresholds()).isEmpty)
