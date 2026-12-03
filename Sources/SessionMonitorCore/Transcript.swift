@@ -469,7 +469,7 @@ public final class TranscriptCache: @unchecked Sendable {
         lock.unlock()
         let s = try TranscriptScanner.summarise(url: url, entry: &e, thresholds: thresholds)
         lock.lock()
-        if old == nil || s.bytesRead > 0 || old?.cursor != e.cursor || Set(old?.subs.keys ?? [:].keys) != Set(e.subs.keys) {
+        if old == nil || s.bytesRead > 0 || old?.cursor != e.cursor || old?.subs.mapValues(\.cursor) != e.subs.mapValues(\.cursor) {
             dirty = true
         }
         entries[key] = e

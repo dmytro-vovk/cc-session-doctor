@@ -68,3 +68,18 @@ import Testing
         #expect(gone)
     }
 }
+
+@Suite struct R8ShrunkSubagentTests {
+    @Test func truncatedSubagentMakesItDirty() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [assistant(0, id: "m1", input: 1, output: 1)])
+        let sub = try d.writeJSONL("p/S1/subagents/a1.jsonl", [assistant(1, id: "x1", input: 10, output: 40)])
+        let file = d.path("cache/t.plist")
+        let c = TranscriptCache()
+        _ = try c.summary(url: f)
+        try c.save(to: file)
+        try Data().write(to: sub) // the subagent file shrank to empty: bytes read 0, cursor reset
+        _ = try c.summary(url: f)
+        #expect(try c.saveIfDirty(to: file))
+    }
+}
