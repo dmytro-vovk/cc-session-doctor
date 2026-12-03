@@ -8,7 +8,7 @@ struct DetailView: View {
     let actions: Actions
     let section: SidebarSection
     let selectedId: String?
-    @State private var note: (action: String, text: String)?
+    @State private var note: ActionNote?
 
     struct Selected {
         var title: String
@@ -51,8 +51,8 @@ struct DetailView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(s.actions) { a in
                                 Button(a.title) { run(a) }
-                                if note?.action == a.id, let text = note?.text {
-                                    Text(text).font(.caption).foregroundStyle(.secondary)
+                                if let n = note, n.matches(section: section, rowId: selectedId, actionId: a.id) {
+                                    Text(n.text).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -66,15 +66,20 @@ struct DetailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .onChange(of: selectedId) { note = nil }
+        .onChange(of: section) { note = nil }
     }
 
     func run(_ a: RowAction) {
         let ok = a.perform(with: actions)
-        if case .copy = a { note = (a.id, "Copied") } else if !ok { note = (a.id, "No longer exists") } else { return }
-        let shown = a.id
+        guard let id = selectedId else { return }
+        let text: String
+        if case .copy = a { text = "Copied" } else if !ok { text = "No longer exists" } else { return }
+        let n = ActionNote(section: section, rowId: id, actionId: a.id, text: text)
+        note = n
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
-            if note?.action == shown { note = nil }
+            if note?.token == n.token { note = nil } // a newer note keeps its own full 3 s
         }
     }
 }

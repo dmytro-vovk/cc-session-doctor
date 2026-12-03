@@ -35,21 +35,22 @@ public struct MainWindow: View {
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter")
         .onAppear { if let initial { apply(initial) } else if let r = store.takeRoute() { apply(r) } }
         .onChange(of: store.routeID) { if let r = store.takeRoute() { apply(r) } }
-        .onChange(of: section) { filter = ""; chip = "all"; selection = nil }
     }
 
     func apply(_ r: Route) {
         section = r.section
-        // onChange(of: section) clears filter, chip and selection; set them after it runs.
-        DispatchQueue.main.async {
-            filter = ""
-            chip = r.chip ?? "all"
-            selection = r.selectedId
-        }
+        filter = ""
+        chip = r.chip ?? "all"
+        selection = r.selectedId
     }
 
     var sidebar: some View {
-        List(selection: Binding(get: { section }, set: { if let s = $0 { section = s } })) {
+        List(selection: Binding(get: { section }, set: { s in
+            // Only a real change of section resets the view state.
+            guard let s, s != section else { return }
+            filter = ""; chip = "all"; selection = nil
+            section = s
+        })) {
             ForEach(["Now", "History", "Cleanup"], id: \.self) { group in
                 SwiftUI.Section(header: Text(group)) {
                     ForEach(SidebarSection.allCases.filter { $0.group == group }, id: \.self) { s in
@@ -69,7 +70,9 @@ public struct MainWindow: View {
             HStack(spacing: 6) {
                 Text(Summaries.text(section, store.report) ?? "").foregroundStyle(.secondary)
                 if store.fullScanning, [.worktrees, .folders].contains(section), let at = store.lastFullScan {
-                    Text("· as of \(Fmt.duration(Date().timeIntervalSince(at))) ago").foregroundStyle(.tertiary)
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Text("· as of \(Fmt.duration(ctx.date.timeIntervalSince(at))) ago").foregroundStyle(.tertiary)
+                    }
                 }
             }
         }
@@ -116,16 +119,26 @@ public struct MainWindow: View {
     }
 
     /// Chips, then the table of rows that pass filter and chip, or an empty state.
-    @ViewBuilder func table<Row: FilterableRow, T: View>(_ rows: [Row], chips: [Chip],
-                                                         @ViewBuilder _ make: ([Row]) -> T) -> some View {
-        let shown = rows.filter { $0.matches(filter) && ((($0 as? any ChipRow)?.shown(in: chip)) ?? true) }
+    @ViewBuilder func table<Row: FilterableRow & Identifiable, T: View>(_ rows: [Row], chips: [Chip],
+                                                                        @ViewBuilder _ make: ([Row]) -> T) -> some View
+    where Row.ID == String {
+        // A dynamic chip that vanished after a refresh falls back to "all".
+        let active = Chip.active(chip, in: chips)
+        let shown = rows.filter { $0.matches(filter) && ((($0 as? any ChipRow)?.shown(in: active)) ?? true) }
+        let shownIds = shown.map(\.id)
         VStack(spacing: 0) {
-            ChipBar(chips: chips, selected: $chip)
-            if let empty = emptyState(total: rows.count, shown: shown.count, filter: filter, section: section) {
-                ContentUnavailableView(empty, systemImage: section.systemImage)
-            } else {
-                make(shown)
-            }
+            ChipBar(chips: chips, selected: Binding(get: { active }, set: { chip = $0 }))
+            // The table stays mounted so its sort order survives an empty filter result.
+            make(shown)
+                .overlay {
+                    if let empty = emptyState(total: rows.count, shown: shown.count, filter: filter, section: section) {
+                        ContentUnavailableView(empty, systemImage: section.systemImage)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color(nsColor: .windowBackgroundColor))
+                    }
+                }
         }
+        .onChange(of: active) { chip = active }
+        .onChange(of: shownIds) { selection = Selection.kept(selection, shownIds: shownIds) }
     }
 }

@@ -20,6 +20,7 @@ struct CCSessionMonitorApp: App {
         }
         .defaultSize(width: 1100, height: 640)
         .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
     }
 }
 
@@ -29,6 +30,10 @@ struct CCSessionMonitorApp: App {
     func value(_ flag: String) -> String? {
         args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
     }
+    // Snapshots must not touch the real preferences (window.section): use a throwaway suite.
+    let suite = "local.cc-session-monitor.snapshot"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
     let now = Date().timeIntervalSince1970
     let store = Store()
     var data: Data?
@@ -37,11 +42,13 @@ struct CCSessionMonitorApp: App {
         let prefs = AttentionPrefs(flagged: AttentionMode(rawValue: value("--flagged") ?? "hidden") ?? .hidden,
                                    safe: AttentionMode(rawValue: value("--safe") ?? "hidden") ?? .hidden)
         data = Snapshot.png(PopoverView(store: store, prefsOverride: prefs)
+                                .defaultAppStorage(defaults)
                                 .background(Color(nsColor: .windowBackgroundColor)), width: 320)
     } else if let name = value("--window"), let section = SidebarSection(rawValue: name) {
         store.show(SampleReports.attention(now: now))
         data = Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: section,
                                        selectedId: value("--select"))
+                                .defaultAppStorage(defaults)
                                 .background(Color(nsColor: .windowBackgroundColor)),
                             width: 1100, height: 640, chrome: true)
     } else {
