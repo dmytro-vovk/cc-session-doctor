@@ -129,7 +129,14 @@ struct TranscriptAccumulator: LineAccumulator {
             times.append(t)
             lastTs = t
         }
-        if cwd == nil, let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty { cwd = c }
+        if cwd == nil {
+            if let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty {
+                cwd = c
+            } else if line.contains("\"cwd\""), let c = line.json()?["cwd"] as? String, !c.isEmpty {
+                // Escapes (a quote or backslash in the path) defeat the raw scan.
+                cwd = c
+            }
+        }
         if line.contains("\"subtype\":\"compact_boundary\"") { compactions += 1 }
 
         if line.contains("\"assistant\""), line.contains("\"usage\"") || line.contains("\"tool_use\""),

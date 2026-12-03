@@ -217,3 +217,12 @@ import Testing
         #expect(throws: Error.self) { try Lines.read(d.path("missing"), from: 0, line: { _ in }, tail: { _ in }) }
     }
 }
+
+@Suite struct EscapedCwdTests {
+    /// A cwd that needs JSON escaping defeats the raw scan; the summary must still have it.
+    @Test func escapedCwdIsDecoded() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [["type": "user", "cwd": "/a\"b\\c", "timestamp": "2026-12-01T10:00:00.000Z"]])
+        #expect(try TranscriptScanner.scan(url: f).cwd == "/a\"b\\c")
+    }
+}
