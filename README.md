@@ -25,7 +25,7 @@ and prints timings and memory footprint.
 
 ### Transcript cache
 
-`~/Library/Caches/cc-session-monitor/transcripts-v1.plist` (directory created `0700`, file `0600`,
+`~/Library/Caches/cc-session-monitor/transcripts-v2.plist` (directory created `0700`, file `0600`,
 about 35 MB for 733 transcripts). It holds per-file read offsets, device/inode/size, counters,
 timestamps, token counts, message/tool/task ids, byte offsets of tool-call lines, tool names,
 task end statuses (keywords such as `completed`; anything else is stored as `other`) and
