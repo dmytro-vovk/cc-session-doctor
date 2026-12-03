@@ -395,26 +395,32 @@ extension Route {
     /// is while the data it needs is not scanned yet.
     public func resolved(in report: Report?, now: Double) -> Route {
         guard let r = report else { return self }
-        let ids: [String]
+        // Row ids with their chip membership (nil for sections without chips).
+        let rows: [(id: String, row: (any ChipRow)?)]
         let chips: [Chip]
         switch section {
-        case .sessions: ids = Rows.sessions(r, now: now).map(\.id); chips = []
-        case .tasks: ids = Rows.tasks(r, now: now).map(\.id); chips = []
+        case .sessions: rows = Rows.sessions(r, now: now).map { ($0.id, nil) }; chips = []
+        case .tasks: rows = Rows.tasks(r, now: now).map { ($0.id, nil) }; chips = []
         case .health:
-            let rows = Rows.health(r, now: now)
-            ids = rows.map(\.id); chips = Chips.health(rows)
+            let h = Rows.health(r, now: now)
+            rows = h.map { ($0.id, $0) }; chips = Chips.health(h)
         case .worktrees:
             guard r.leftovers != nil else { return self }
-            let rows = Rows.worktrees(r)
-            ids = rows.map(\.id); chips = Chips.worktrees(rows)
+            let w = Rows.worktrees(r)
+            rows = w.map { ($0.id, $0) }; chips = Chips.worktrees(w)
         case .folders:
             guard r.leftovers != nil else { return self }
-            let rows = Rows.folders(r)
-            ids = rows.map(\.id); chips = Chips.folders(rows)
+            let f = Rows.folders(r)
+            rows = f.map { ($0.id, $0) }; chips = Chips.folders(f)
         }
         var out = self
-        if let s = selectedId, !ids.contains(s) { out.selectedId = nil }
         if let c = chip, c != "all", !chips.contains(where: { $0.id == c }) { out.chip = nil }
+        // The row must be in the section and shown under the (resolved) chip.
+        let active = out.chip ?? "all"
+        if let s = selectedId,
+           !rows.contains(where: { $0.id == s && ($0.row?.shown(in: active) ?? true) }) {
+            out.selectedId = nil
+        }
         return out
     }
 }

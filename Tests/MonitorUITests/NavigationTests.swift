@@ -99,6 +99,28 @@ import Testing
         #expect(Route(.folders, chip: "nope").resolved(in: r, now: 10_000) == Route(.folders))
     }
 
+    @Test func aRowOutsideTheRoutesChipIsDropped() {
+        let blocked = "/Users/me/Projects/shop/.claude/worktrees/numbers"
+        let safe = "/Users/me/Projects/admin/.claude/worktrees/gentle-hopper"
+        #expect(Route(.worktrees, selectedId: blocked, chip: "safe").resolved(in: r, now: 10_000)
+                == Route(.worktrees, chip: "safe"))
+        #expect(Route(.worktrees, selectedId: safe, chip: "safe").resolved(in: r, now: 10_000)
+                == Route(.worktrees, selectedId: safe, chip: "safe"))
+    }
+
+    @Test func aPresentDynamicChipAndAllAreKept() {
+        #expect(Route(.health, chip: "compaction_churn").resolved(in: r, now: 10_000) == Route(.health, chip: "compaction_churn"))
+        #expect(Route(.sessions, chip: "all").resolved(in: r, now: 10_000) == Route(.sessions, chip: "all"))
+    }
+
+    @Test func leftoversNotScannedYetKeepsTheRoute() {
+        var noLeftovers = r
+        noLeftovers.leftovers = nil
+        let route = Route(.folders, selectedId: "x", chip: "undetermined")
+        #expect(route.resolved(in: noLeftovers, now: 10_000) == route)
+        #expect(Route(.worktrees, selectedId: "x").resolved(in: noLeftovers, now: 10_000) == Route(.worktrees, selectedId: "x"))
+    }
+
     @Test func noReportYetKeepsTheRoute() {
         let route = Route(.sessions, selectedId: "101", chip: "x")
         #expect(route.resolved(in: nil, now: 10_000) == route)
