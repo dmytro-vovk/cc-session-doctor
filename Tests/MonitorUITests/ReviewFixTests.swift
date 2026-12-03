@@ -119,3 +119,10 @@ import Testing
         #expect(Merge.carryOver(oldFull: nil, newFull: new, since: 0).health.map(\.sessionId) == ["a"])
     }
 }
+
+@Suite struct R2ResolvedMapTests {
+    @Test func preferredWinsAndFallbackFillsGaps() {
+        let m = Store.mergedResolved(preferred: ["/a": "/ra", "/b": "/rb2"], fallback: ["/b": "/rb", "/c": "/rc"])
+        #expect(m == ["/a": "/ra", "/b": "/rb2", "/c": "/rc"])
+    }
+}

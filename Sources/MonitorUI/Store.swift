@@ -36,6 +36,9 @@ public final class Store: ObservableObject {
     /// The last fast scan merged into `report`, its start time and its resolved paths: a full scan that
     /// started before it would otherwise overwrite its newer live state when it completes.
     private var lastFast: (report: Report, start: Double, resolved: [String: String])?
+    /// The last full scan's resolved worktree paths: a fast scan that started before that full scan finished
+    /// only knew the older worktree list.
+    private var fullResolved: [String: String] = [:]
     private var timer: Timer?
     private var started = false
 
@@ -131,6 +134,11 @@ public final class Store: ObservableObject {
         return lastFastStart > fullStart
     }
 
+    /// Resolved-path maps layered: `preferred` entries win, `fallback` covers paths only it knows.
+    nonisolated static func mergedResolved(preferred: [String: String], fallback: [String: String]) -> [String: String] {
+        fallback.merging(preferred) { _, p in p }
+    }
+
     public func refreshFast() {
         guard Self.canRunFast(fastRunning: fastRunning, fullScanning: fullScanning, cacheReady: cacheReady) else { return }
         fastRunning = true
@@ -144,10 +152,11 @@ public final class Store: ObservableObject {
             // realpath can block on a stalled mount: resolve here, not on the main actor.
             var resolvedPaths: [String: String] = [:]
             for p in r.live.compactMap(\.cwd) + worktreePaths { resolvedPaths[p] = WorktreeInspector.resolved(p) }
-            let resolvedMap = resolvedPaths
+            let mine = resolvedPaths
             await MainActor.run {
                 self.fastRunning = false
                 guard gen == self.generation else { return }
+                let resolvedMap = Self.mergedResolved(preferred: mine, fallback: self.fullResolved)
                 self.report = Merge.step(full: &self.full, fast: r, resolve: { resolvedMap[$0] ?? $0 })
                 self.lastFastScan = Date()
                 self.lastFast = (r, opts.now, resolvedMap)
@@ -170,12 +179,17 @@ public final class Store: ObservableObject {
             if loadFirst { cache.load(from: cacheURL) }
             let r = Scanner.run(opts)
             try? cache.saveIfDirty(to: cacheURL)
+            // realpath can block on a stalled mount: resolve the new worktrees off the main actor.
+            var fullMap: [String: String] = [:]
+            for w in r.leftovers?.worktrees ?? [] { fullMap[w.path] = WorktreeInspector.resolved(w.path) }
+            let resolvedNow = fullMap
             await MainActor.run {
+                self.fullResolved = resolvedNow
                 self.fullScanning = false
                 self.cacheReady = true
                 self.full = Merge.carryOver(oldFull: self.full, newFull: r, since: opts.now)
                 if let f = self.lastFast, Self.fastIsNewer(lastFastStart: f.start, fullStart: opts.now) {
-                    let map = f.resolved
+                    let map = Self.mergedResolved(preferred: resolvedNow, fallback: f.resolved)
                     self.report = Merge.step(full: &self.full, fast: f.report, resolve: { map[$0] ?? $0 })
                 } else {
                     self.report = self.full ?? r
