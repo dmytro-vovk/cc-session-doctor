@@ -36,7 +36,8 @@ import Testing
         #expect(resumed.bytesRead == after - before)
         #expect(try comparable(resumed) == comparable(TranscriptScanner.scan(url: f)))
         // The pending tool use from before the restart still labels the task started after it.
-        #expect(resumed.backgroundTasks.map(\.label) == ["curl -H 'Authorization: SECRET_TOKEN_abc' x", "echo PENDING_SECRET_def"])
+        // b1 was closed by the appended notification, and closed tasks' labels are not read.
+        #expect(resumed.backgroundTasks.map(\.label) == ["", "echo PENDING_SECRET_def"])
     }
 
     @Test func savedFileHoldsNoTranscriptContentAndIsPrivate() throws {
