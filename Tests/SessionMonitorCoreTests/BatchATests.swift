@@ -85,3 +85,13 @@ import Testing
         #expect(TranscriptFolders.cwdState(locked.appendingPathComponent("sub/x").path) == .undetermined)
     }
 }
+
+@Suite struct FirstCwdParsingTests {
+    @Test func cwdWithEscapesOrSpacing() throws {
+        let d = try TempDir()
+        let a = try d.write("a.jsonl", "{\"cwd\": \"/a b\"}\n")
+        let b = try d.write("b.jsonl", "{\"cwd\":\"/x\\\"y\"}\n")
+        #expect(TranscriptFolders.firstCwd(a) == "/a b")
+        #expect(TranscriptFolders.firstCwd(b) == "/x\"y")
+    }
+}
