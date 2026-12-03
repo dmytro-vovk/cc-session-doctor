@@ -387,7 +387,7 @@ public final class TranscriptCache: @unchecked Sendable {
 
     /// Bump when the saved layout or the meaning of a saved field changes.
     /// 2: entries saved before the escaped-cwd fallback have `acc.cwd == nil` for good, so they are
-    /// ignored and every transcript is rescanned once.
+    /// ignored (version mismatch) and every transcript is rescanned once.
     /// 3: saved accumulators may hold tasks closed by quoted `<task-notification>` text.
     static let fileVersion = 3
 
@@ -396,11 +396,13 @@ public final class TranscriptCache: @unchecked Sendable {
         var entries: [String: Entry]
     }
 
-    /// `~/Library/Caches/cc-session-monitor/transcripts-v2.plist`
+    /// `~/Library/Caches/cc-session-monitor/transcripts-v1.plist`. The name is fixed (it is the name the app
+    /// has always used, not `fileVersion`): the version inside the file rejects an old layout and the next
+    /// save overwrites it in place, so a bump never orphans a ~35 MB file (the tool deletes nothing).
     public static var defaultURL: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("cc-session-monitor", isDirectory: true)
-            .appendingPathComponent("transcripts-v\(fileVersion).plist")
+            .appendingPathComponent("transcripts-v1.plist")
     }
 
     private var entries: [String: Entry] = [:]

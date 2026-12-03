@@ -144,3 +144,23 @@ private func plainRepo() throws -> (root: URL, wt: URL) {
         #expect(try status(entry("attachment", ["attachment": a])) == nil)
     }
 }
+
+@Suite struct R3CacheNameTests {
+    @Test func defaultNameIsFixed() {
+        #expect(TranscriptCache.defaultURL.lastPathComponent == "transcripts-v1.plist")
+    }
+
+    @Test func olderVersionFileIsNotLoadedAndIsOverwrittenInPlace() throws {
+        let d = try TempDir()
+        let file = d.path("transcripts-v1.plist")
+        let enc = PropertyListEncoder()
+        enc.outputFormat = .binary
+        try enc.encode(TranscriptCache.SavedFile(version: TranscriptCache.fileVersion - 1, entries: [:])).write(to: file)
+        let c = TranscriptCache()
+        #expect(!c.load(from: file))
+        try c.save(to: file)
+        let saved = try PropertyListDecoder().decode(TranscriptCache.SavedFile.self, from: Data(contentsOf: file))
+        #expect(saved.version == TranscriptCache.fileVersion)
+        #expect(TranscriptCache().load(from: file))
+    }
+}
