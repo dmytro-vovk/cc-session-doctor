@@ -173,7 +173,7 @@ public final class Store: ObservableObject {
             await MainActor.run {
                 self.fullScanning = false
                 self.cacheReady = true
-                self.full = r
+                self.full = Merge.carryOver(oldFull: self.full, newFull: r, since: opts.now)
                 if let f = self.lastFast, Self.fastIsNewer(lastFastStart: f.start, fullStart: opts.now) {
                     let map = f.resolved
                     self.report = Merge.step(full: &self.full, fast: f.report, resolve: { map[$0] ?? $0 })

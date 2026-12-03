@@ -68,6 +68,17 @@ public enum Merge {
         return r
     }
 
+    /// A full scan that just finished may not have seen a session that started (and exited) after the scan
+    /// began; `Merge.step` had folded its health into the old `full`. Keeps the new report plus every old
+    /// health entry with activity after `since` (the scan start) whose session the new report lacks.
+    public static func carryOver(oldFull: Report?, newFull: Report, since: Double) -> Report {
+        guard let old = oldFull?.health else { return newFull }
+        var r = newFull
+        let have = Set(newFull.health.map(\.sessionId))
+        r.health += old.filter { ($0.lastActivity ?? 0) > since && !have.contains($0.sessionId) }
+        return r
+    }
+
     /// Adds the live-session blocker for sessions started since the full scan, so a worktree
     /// someone just started working in stops showing as safe. Never removes it: a session that
     /// ended may have left changes only a new full scan (fresh git facts) can see.

@@ -103,3 +103,19 @@ import Testing
         #expect(full?.live.map(\.sessionId) == ["old"]) // the base stays the full scan's
     }
 }
+
+@Suite struct R2CarryOverTests {
+    @Test func keepsHealthOfSessionsNewerThanTheScanStartAndMissingFromIt() {
+        let old: Report? = report(health: [health("late", live: false, last: 1500), health("early", live: false, last: 900),
+                                          health("seen", live: false, last: 1600)], at: 1000)
+        let new = report(health: [health("seen", live: false, last: 1100)], at: 1200)
+        let out = Merge.carryOver(oldFull: old, newFull: new, since: 1000)
+        #expect(Set(out.health.map(\.sessionId)) == ["late", "seen"])
+        #expect(out.health.first { $0.sessionId == "seen" }?.lastActivity == 1100) // the new scan's entry wins
+    }
+
+    @Test func noOldFullReturnsTheNewOne() {
+        let new = report(health: [health("a", live: false, last: 1)], at: 1)
+        #expect(Merge.carryOver(oldFull: nil, newFull: new, since: 0).health.map(\.sessionId) == ["a"])
+    }
+}
