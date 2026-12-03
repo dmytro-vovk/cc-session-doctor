@@ -18,13 +18,14 @@ swift build -c release
 ```
 
 `--cache` reuses and updates the app's transcript cache (see below), so the CLI reads only
-new bytes too. Like the app's full scan it drops cache entries for transcripts outside the
-scan window, so `--cache --days 1` leaves the app to reread older transcripts once. `--bench` runs a cold scan, a warm scan, a save, a reload and a scan after it,
+new bytes too. Like the app's full scan it drops cache entries for transcripts of the scanned
+claude dir that are outside the scan window, so `--cache --days 1` leaves the app to reread
+older transcripts once; entries from other claude dirs are kept. `--bench` runs a cold scan, a warm scan, a save, a reload and a scan after it,
 and prints timings and memory footprint.
 
 ### Transcript cache
 
-`~/Library/Caches/cc-session-monitor/transcripts-v1.plist` (directory `0700`, file `0600`,
+`~/Library/Caches/cc-session-monitor/transcripts-v1.plist` (directory created `0700`, file `0600`,
 about 35 MB for 733 transcripts). It holds per-file read offsets, device/inode/size, counters,
 timestamps, token counts, message/tool/task ids, byte offsets of tool-call lines, tool names,
 task end statuses (keywords such as `completed`; anything else is stored as `other`) and

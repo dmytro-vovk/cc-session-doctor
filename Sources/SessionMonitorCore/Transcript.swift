@@ -213,6 +213,8 @@ struct TranscriptAccumulator: LineAccumulator {
         toolUses = try c.decode([String: ToolRef].self, forKey: .toolUses)
         toolUseOrder = try c.decode([String].self, forKey: .toolUseOrder)
         tasks = try c.decode([String: BackgroundTask].self, forKey: .tasks)
+        // Saves from before statuses were restricted to keywords may hold other text.
+        for (id, t) in tasks { if let st = t.endStatus { tasks[id]?.endStatus = TranscriptScanner.keyword(st) } }
         taskRefs = try c.decode([String: ToolRef].self, forKey: .taskRefs)
         order = try c.decode([String].self, forKey: .order)
     }
@@ -380,10 +382,15 @@ public final class TranscriptCache: @unchecked Sendable {
 
     public var count: Int { lock.lock(); defer { lock.unlock() }; return entries.count }
 
-    /// Drops files not in `keep` (e.g. transcripts that left the scan window).
-    public func retain(only keep: Set<String>) {
+    /// Drops files under any of `roots` (all files when nil) that are not in `keep`, e.g.
+    /// transcripts that left the scan window. Files elsewhere (another claude dir) are kept.
+    public func retain(only keep: Set<String>, under roots: [String]? = nil) {
         lock.lock(); defer { lock.unlock() }
-        entries = entries.filter { keep.contains($0.key) }
+        entries = entries.filter { e in
+            if keep.contains(e.key) { return true }
+            guard let roots else { return false }
+            return !roots.contains { e.key.hasPrefix($0) }
+        }
     }
 
     /// Writes the cache (offsets, counters, ids, timestamps: no transcript text) to `url`,
@@ -401,8 +408,6 @@ public final class TranscriptCache: @unchecked Sendable {
         let dir = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        // Best effort: an existing directory may not be ours to change.
-        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
         let tmp = dir.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
         // Created owner-only before any byte is written.
         let fd = open(tmp.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)

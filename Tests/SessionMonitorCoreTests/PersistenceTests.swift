@@ -137,12 +137,59 @@ import Testing
         #expect(c.count == 1)
     }
 
-    @Test func saveTightensAnExistingCacheDirectory() throws {
+    @Test func saveLeavesAnExistingDirectoryAlone() throws {
         let d = try TempDir()
-        let dir = d.path("cache")
+        let dir = d.path("shared")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o755])
         try TranscriptCache().save(to: dir.appendingPathComponent("t.plist"))
-        #expect(try FileManager.default.attributesOfItem(atPath: dir.path)[.posixPermissions] as! Int == 0o700)
+        #expect(try FileManager.default.attributesOfItem(atPath: dir.path)[.posixPermissions] as! Int == 0o755)
+        try TranscriptCache().save(to: d.path("new/t.plist"))
+        #expect(try FileManager.default.attributesOfItem(atPath: d.path("new").path)[.posixPermissions] as! Int == 0o700)
+    }
+}
+
+@Suite struct LoadedStatusTests {
+    /// A cache saved before statuses were restricted to keywords is cleaned when loaded.
+    @Test func freeFormStatusFromAnOlderSaveIsReplacedOnLoad() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [
+            userPrompt(0), assistant(1, id: "m1", content: [bashToolUse("tu1", command: "x")]),
+            bgResult(2, toolUseId: "tu1", taskId: "b1"),
+        ])
+        var e = TranscriptCache.Entry()
+        _ = try TranscriptScanner.summarise(url: f, entry: &e, thresholds: Thresholds())
+        e.acc.tasks["b1"]?.endStatus = "old SECRET_OLD_status"
+        let old = TranscriptCache.SavedFile(version: TranscriptCache.fileVersion, entries: [f.path: e])
+        let enc = PropertyListEncoder()
+        enc.outputFormat = .binary
+        let file = d.path("c.plist")
+        try enc.encode(old).write(to: file)
+
+        let c = TranscriptCache()
+        #expect(c.load(from: file))
+        #expect(try c.summary(url: f).backgroundTasks.first?.endStatus == "other")
+        try c.save(to: file)
+        #expect(!String(decoding: try Data(contentsOf: file), as: UTF8.self).contains("SECRET_OLD_status"))
+    }
+}
+
+@Suite struct PruneScopeTests {
+    /// Pruning drops only files under the scanned claude dir, so a scan of another dir does
+    /// not empty a cache shared with the app.
+    @Test func pruningKeepsEntriesFromOtherClaudeDirs() throws {
+        let d = try TempDir()
+        let a = try d.writeJSONL("a/projects/-r/S1.jsonl", [userPrompt(0)])
+        try d.writeJSONL("b/projects/-r/S2.jsonl", [userPrompt(0)])
+        let c = TranscriptCache()
+        _ = try c.summary(url: a)
+        var o = ScanOptions(claudeDir: d.path("b"), projectsDir: nil, days: 14, now: base + 60, includeLeftovers: false)
+        o.cache = c
+        o.pruneCache = true
+        _ = Scanner.run(o)
+        #expect(c.count == 2)
+        try FileManager.default.removeItem(at: d.path("b/projects/-r/S2.jsonl"))
+        _ = Scanner.run(o)
+        #expect(c.count == 1)
     }
 }

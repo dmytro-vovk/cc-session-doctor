@@ -164,7 +164,12 @@ public enum Scanner {
                 }
             }
         }
-        if o.pruneCache { o.cache?.retain(only: Set(urls.map(\.path))) }
+        if o.pruneCache {
+            // Listed paths may come back resolved (/var → /private/var), so match both forms.
+            let real = realpath(projects.path, nil).map { p in defer { free(p) }; return String(cString: p) }
+            let roots = Set([projects.path, real].compactMap { $0 }.map { $0 + "/" })
+            o.cache?.retain(only: Set(urls.map(\.path)), under: Array(roots))
+        }
         let summaries = Dictionary(results.get.map { ($0.sessionId, $0) }, uniquingKeysWith: { a, _ in a })
 
         // Background tasks of live sessions.
