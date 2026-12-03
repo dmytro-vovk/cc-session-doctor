@@ -162,3 +162,17 @@ func liveRow(_ id: String) -> LiveSessionReport {
         #expect(after.leftovers!.safeWorktreeBytes == 0)
     }
 }
+
+@Suite struct QuitSaveTests {
+    @MainActor @Test func quitBeforeTheFirstFullScanKeepsTheSavedCache() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-quit-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("t.plist")
+        let saved = Data("previous cache".utf8)
+        try saved.write(to: file)
+        let store = Store(claudeDir: dir, projectsDir: dir, cacheURL: file)
+        store.saveForQuit()
+        #expect(try Data(contentsOf: file) == saved)
+    }
+}

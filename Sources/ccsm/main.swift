@@ -77,18 +77,21 @@ if bench {
     o.cache = cache
     run("cold")
     run("warm")
-    let file = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-bench-\(getpid()).plist")
-    defer { try? FileManager.default.removeItem(at: file) }
+    let benchDir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-bench-\(getpid())")
+    let file = benchDir.appendingPathComponent("transcripts.plist")
+    // Not `defer`: exit() and fail() below would skip it.
+    func cleanUp() { try? FileManager.default.removeItem(at: benchDir) }
     var t = Date()
-    do { try cache.save(to: file) } catch { fail("save failed: \(error)") }
+    do { try cache.save(to: file) } catch { cleanUp(); fail("save failed: \(error)") }
     let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
     print("save: \(size / 1024) KB in \(Int(Date().timeIntervalSince(t) * 1000)) ms")
     let reloaded = TranscriptCache()
     t = Date()
-    guard reloaded.load(from: file) else { fail("load failed") }
+    guard reloaded.load(from: file) else { cleanUp(); fail("load failed") }
     print("load: \(reloaded.count) files in \(Int(Date().timeIntervalSince(t) * 1000)) ms")
     o.cache = reloaded
     run("after reload")
+    cleanUp()
     exit(0)
 }
 
@@ -99,6 +102,8 @@ if useCache {
     let cache = TranscriptCache()
     cache.load(from: TranscriptCache.defaultURL)
     options.cache = cache
+    // Same as the app's full scan: drop files that left the window, or the file only grows.
+    options.pruneCache = true
 }
 let report = Scanner.run(options)
 if useCache, let cache = options.cache {

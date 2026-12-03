@@ -23,6 +23,8 @@ public final class Store: ObservableObject {
     private let cache = TranscriptCache()
     private let cacheURL: URL
     private var cacheLoaded = false
+    /// True once a full scan (which loads the saved cache first) has finished.
+    private var cacheReady = false
     private var quitObserver: NSObjectProtocol?
     /// Bumped when a full scan starts; a fast scan started before that is discarded.
     private var generation = 0
@@ -43,13 +45,21 @@ public final class Store: ObservableObject {
         started = true
         // Keep what was read since the last full scan for the next launch.
         quitObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [cache, cacheURL] _ in
-            try? cache.save(to: cacheURL)
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveForQuit() }
         }
         refreshFull()
         timer = Timer.scheduledTimer(withTimeInterval: fastInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
+    }
+
+    /// Saves what was read since the last full scan. Not before the first full scan has
+    /// finished: until then the cache may not be loaded yet, and saving would replace the file
+    /// with an empty cache (the first full scan saves on its own).
+    func saveForQuit() {
+        guard cacheReady else { return }
+        try? cache.save(to: cacheURL)
     }
 
     private func tick() {
@@ -103,6 +113,7 @@ public final class Store: ObservableObject {
             try? cache.save(to: cacheURL)
             await MainActor.run {
                 self.fullScanning = false
+                self.cacheReady = true
                 self.full = r
                 self.report = r
                 self.lastFullScan = Date()

@@ -86,3 +86,63 @@ import Testing
         #expect(s.backgroundTasks.first?.label == "")
     }
 }
+
+@Suite struct LabelMemoResetTests {
+    @Test func replacedTranscriptGetsTheNewCommandLabel() throws {
+        let d = try TempDir()
+        func entries(_ cmd: String) -> [[String: Any]] {
+            [userPrompt(0), assistant(1, id: "m1", content: [bashToolUse("tu1", command: cmd)]),
+             bgResult(2, toolUseId: "tu1", taskId: "b1")]
+        }
+        let f = try d.writeJSONL("p/S1.jsonl", entries("make old"))
+        let c = TranscriptCache()
+        #expect(try c.summary(url: f).backgroundTasks.first?.label == "make old")
+        let tmp = try d.writeJSONL("p/x.tmp", entries("make new")) // same offsets, new inode
+        _ = try FileManager.default.replaceItemAt(f, withItemAt: tmp)
+        #expect(try c.summary(url: f).backgroundTasks.first?.label == "make new")
+    }
+}
+
+@Suite struct SavedStatusTests {
+    @Test func freeFormNotificationStatusIsNotSavedVerbatim() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [
+            userPrompt(0), assistant(1, id: "m1", content: [bashToolUse("tu1", command: "x")]),
+            bgResult(2, toolUseId: "tu1", taskId: "b1"),
+            notification(3, taskId: "b1", status: "pasted SECRET_STATUS_xyz text"),
+        ])
+        let c = TranscriptCache()
+        #expect(try c.summary(url: f).backgroundTasks.first?.endStatus == "other")
+        let file = d.path("c.plist")
+        try c.save(to: file)
+        #expect(!String(decoding: try Data(contentsOf: file), as: UTF8.self).contains("SECRET_STATUS_xyz"))
+    }
+
+    @Test func ordinaryStatusesAreKept() {
+        let n = TranscriptScanner.notifications(in: "<task-notification><task-id>b1</task-id><status>completed</status></task-notification>")
+        #expect(n.first?.1 == "completed")
+    }
+}
+
+@Suite struct CheckoutTests {
+    /// A file being scanned stays in the cache (so a save taken meanwhile still has it); a
+    /// failed read leaves the old entry in place.
+    @Test func entryStaysInCacheWhileAndAfterAFailedRead() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [userPrompt(0)])
+        let c = TranscriptCache()
+        _ = try c.summary(url: f)
+        try FileManager.default.removeItem(at: f)
+        #expect(throws: (any Error).self) { try c.summary(url: f) }
+        #expect(c.count == 1)
+    }
+
+    @Test func saveTightensAnExistingCacheDirectory() throws {
+        let d = try TempDir()
+        let dir = d.path("cache")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o755])
+        try TranscriptCache().save(to: dir.appendingPathComponent("t.plist"))
+        #expect(try FileManager.default.attributesOfItem(atPath: dir.path)[.posixPermissions] as! Int == 0o700)
+    }
+}

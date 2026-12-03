@@ -8,3 +8,7 @@
 - A task that finished while its session was busy shows `running` until the session takes in the completion notice (notification is written to the transcript on delivery).
 - Sources/SessionMonitorCore/Transcript.swift — TranscriptCache assumes transcripts are append-only: a file rewritten in place to the same or a larger size (same inode) is not detected (needs same inode and a size no smaller than before). Smaller or replaced files are rescanned.
 - Sources/SessionMonitorCore/Transcript.swift — cache file is ~35 MB, save ~1.2 s, load ~0.7 s; most of it is per-message usage ids kept for dedupe. Streamed updates of one message id are adjacent, so a bounded id window (with running totals) would shrink it a lot. App footprint after loading the cache is ~230 MB vs ~130-160 MB without.
+- Sources/SessionMonitorCore/Transcript.swift — TranscriptCache.save: a process killed mid-save leaves a `.transcripts-v1.plist.<UUID>.tmp` (~35 MB) that nothing removes.
+- Sources/MonitorUI/Store.swift — the quit save runs synchronously on the main thread (~1.2 s) even when nothing changed since the last full-scan save.
+- Sources/SessionMonitorCore/Transcript.swift — `UInt64(st.st_dev)` in Incremental.advance traps if st_dev is negative (dev_t is Int32).
+- ccsm --cache and the app write the same cache file; last writer wins (atomic, no corruption).

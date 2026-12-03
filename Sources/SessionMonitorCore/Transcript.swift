@@ -307,15 +307,16 @@ enum Incremental {
     /// number of bytes read. Starts over when the file was replaced or got smaller than at the
     /// last read (append-only files only grow).
     static func advance<A: LineAccumulator>(_ url: URL, cursor: inout FileCursor?, acc: inout A) throws
-        -> (view: A, size: Int, read: Int) {
+        -> (view: A, size: Int, read: Int, reset: Bool) {
         var st = stat()
         guard stat(url.path, &st) == 0 else { throw CocoaError(.fileReadNoSuchFile) }
         let dev = UInt64(st.st_dev), ino = UInt64(st.st_ino), size = Int(st.st_size)
-        var start = 0
+        var start = 0, reset = false
         if let c = cursor, c.device == dev, c.inode == ino, c.size <= size, c.committed <= size {
             start = c.committed
         } else {
             acc = A()
+            reset = cursor != nil
         }
         var view: A?
         var committed = start, total = size
@@ -331,12 +332,13 @@ enum Incremental {
             total = r.size
         }
         cursor = FileCursor(device: dev, inode: ino, committed: committed, size: total)
-        return (view ?? acc, total, max(0, total - start))
+        return (view ?? acc, total, max(0, total - start), reset)
     }
 }
 
 /// Per-file scan state kept between scans, so later scans read only appended bytes.
-/// Thread-safe; a file being scanned by another thread is scanned from the start instead.
+/// Thread-safe. A scan works on a copy of the file's entry, so the entry stays in the cache
+/// (and in any save taken meanwhile) until the scan writes the new state back.
 public final class TranscriptCache: @unchecked Sendable {
     struct SubEntry: Codable {
         var cursor: FileCursor?
@@ -371,6 +373,8 @@ public final class TranscriptCache: @unchecked Sendable {
 
     private var entries: [String: Entry] = [:]
     private let lock = NSLock()
+    /// Serialises saves, so the file on disk is always the last snapshot taken.
+    private let saveLock = NSLock()
 
     public init() {}
 
@@ -385,6 +389,7 @@ public final class TranscriptCache: @unchecked Sendable {
     /// Writes the cache (offsets, counters, ids, timestamps: no transcript text) to `url`,
     /// owner-only, replacing the old file atomically.
     public func save(to url: URL) throws {
+        saveLock.lock(); defer { saveLock.unlock() }
         lock.lock()
         let file = SavedFile(version: Self.fileVersion, entries: entries)
         lock.unlock()
@@ -396,10 +401,16 @@ public final class TranscriptCache: @unchecked Sendable {
         let dir = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
+        // Best effort: an existing directory may not be ours to change.
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
         let tmp = dir.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
-        guard FileManager.default.createFile(atPath: tmp.path, contents: data,
-                                             attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
+        // Created owner-only before any byte is written.
+        let fd = open(tmp.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let h = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        do { try h.write(contentsOf: data); try h.close() } catch {
+            try? FileManager.default.removeItem(at: tmp)
+            throw error
         }
         guard rename(tmp.path, url.path) == 0 else {
             try? FileManager.default.removeItem(at: tmp)
@@ -425,7 +436,7 @@ public final class TranscriptCache: @unchecked Sendable {
     public func summary(url: URL, thresholds: Thresholds = Thresholds()) throws -> TranscriptSummary {
         let key = url.path
         lock.lock()
-        var e = entries.removeValue(forKey: key) ?? Entry()
+        var e = entries[key] ?? Entry()
         lock.unlock()
         let s = try TranscriptScanner.summarise(url: url, entry: &e, thresholds: thresholds)
         lock.lock()
@@ -445,6 +456,8 @@ public enum TranscriptScanner {
     static func summarise(url: URL, entry e: inout TranscriptCache.Entry, thresholds: Thresholds) throws
         -> TranscriptSummary {
         let main = try Incremental.advance(url, cursor: &e.cursor, acc: &e.acc)
+        // Remembered labels describe the old file's lines.
+        if main.reset { e.labels = [:] }
         var s = main.view.summary(sessionId: url.deletingPathExtension().lastPathComponent, path: url.path,
                                   thresholds: thresholds)
         s.bytes = main.size
@@ -511,10 +524,19 @@ public enum TranscriptScanner {
             let after = rest[open.upperBound...]
             let end = after.range(of: "</task-notification>")?.lowerBound ?? after.endIndex
             let block = after[..<end]
-            if let id = tag("task-id", in: block), let st = tag("status", in: block) { out.append((id, st)) }
+            if let id = tag("task-id", in: block), let st = tag("status", in: block) { out.append((id, keyword(st))) }
             rest = after[end...]
         }
         return out
+    }
+
+    /// Statuses are short keywords (completed, failed, killed...). Anything else is someone's
+    /// text quoting a notification, which must not reach the report or the saved cache.
+    static func keyword(_ s: String) -> String {
+        let ok = s.count <= 32 && s.unicodeScalars.allSatisfy {
+            ("a"..."z").contains($0) || ("A"..."Z").contains($0) || $0 == "_" || $0 == "-"
+        }
+        return ok ? s : "other"
     }
 
     static func tag(_ name: String, in s: Substring) -> String? {

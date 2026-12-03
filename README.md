@@ -18,15 +18,17 @@ swift build -c release
 ```
 
 `--cache` reuses and updates the app's transcript cache (see below), so the CLI reads only
-new bytes too. `--bench` runs a cold scan, a warm scan, a save, a reload and a scan after it,
+new bytes too. Like the app's full scan it drops cache entries for transcripts outside the
+scan window, so `--cache --days 1` leaves the app to reread older transcripts once. `--bench` runs a cold scan, a warm scan, a save, a reload and a scan after it,
 and prints timings and memory footprint.
 
 ### Transcript cache
 
 `~/Library/Caches/cc-session-monitor/transcripts-v1.plist` (directory `0700`, file `0600`,
 about 35 MB for 733 transcripts). It holds per-file read offsets, device/inode/size, counters,
-timestamps, token counts, message/tool/task ids and byte offsets of tool-call lines: no
-transcript text. Background-task labels are read back from the transcript line when needed
+timestamps, token counts, message/tool/task ids, byte offsets of tool-call lines, tool names,
+task end statuses (keywords such as `completed`; anything else is stored as `other`) and
+paths (working directory, task output file): no prompt, command or output text. Background-task labels are read back from the transcript line when needed
 and kept in memory only. Deleting the file is safe; the next scan reads everything again.
 A file from another cache version is ignored.
 
