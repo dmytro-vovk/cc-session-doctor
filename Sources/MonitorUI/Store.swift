@@ -178,7 +178,7 @@ public final class Store: ObservableObject {
                     let map = f.resolved
                     self.report = Merge.step(full: &self.full, fast: f.report, resolve: { map[$0] ?? $0 })
                 } else {
-                    self.report = r
+                    self.report = self.full ?? r
                 }
                 self.lastFullScan = Date()
                 self.lastFastScan = Date()
