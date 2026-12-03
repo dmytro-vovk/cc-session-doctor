@@ -221,6 +221,13 @@ private func appendConfig(_ wt: URL, _ text: String) throws {
         #expect(e["PATH"] == "/usr/bin" && e["HOME"] == "/h" && e["GITHUB_TOKEN"] == "t")
     }
 
+    @Test func scrubKeepsTheUsersOwnConfigLocation() {
+        let e = Run.environment(inherited: ["GIT_CONFIG_GLOBAL": "/u/gc", "GIT_CONFIG_SYSTEM": "/u/sc", "GIT_CONFIG_NOSYSTEM": "1",
+                                            "GIT_CONFIG_PARAMETERS": "'x=y'", "GIT_EXEC_PATH": "/evil"], extra: [:], scrubGit: true)
+        #expect(e["GIT_CONFIG_GLOBAL"] == "/u/gc" && e["GIT_CONFIG_SYSTEM"] == "/u/sc" && e["GIT_CONFIG_NOSYSTEM"] == "1")
+        #expect(e["GIT_CONFIG_PARAMETERS"] == nil && e["GIT_EXEC_PATH"] == nil)
+    }
+
     @Test func withoutScrubInheritedVariablesStay() {
         let e = Run.environment(inherited: inherited, extra: [:], scrubGit: false)
         #expect(e["GIT_DIR"] == "/evil" && e["GIT_CONFIG_COUNT"] == "1")

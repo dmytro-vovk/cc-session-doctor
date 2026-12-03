@@ -121,10 +121,13 @@ enum Run {
         return (acceptFailure || p.terminationStatus == 0) ? String(decoding: sink.snapshot, as: UTF8.self) : nil
     }
 
-    /// The child's environment. With `scrubGit`, every inherited `GIT_*` variable is dropped first (ccsm may
+    /// The user's own config location (not repo-controlled; dropping it would change e.g. `core.excludesFile`).
+    private static let userConfigLocation: Set<String> = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"]
+
+    /// The child's environment. With `scrubGit`, every inherited `GIT_*` variable except the user's own config location is dropped first (ccsm may
     /// run from a shell or a git hook with `GIT_DIR`, `GIT_CONFIG*`, `GIT_INDEX_FILE` ... set), then ours apply.
     static func environment(inherited: [String: String], extra: [String: String], scrubGit: Bool) -> [String: String] {
-        var env = scrubGit ? inherited.filter { !$0.key.hasPrefix("GIT_") } : inherited
+        var env = scrubGit ? inherited.filter { !$0.key.hasPrefix("GIT_") || userConfigLocation.contains($0.key) } : inherited
         env["GIT_OPTIONAL_LOCKS"] = "0" // read-only: never take index.lock
         env["LC_ALL"] = "C"
         env.merge(extra) { _, new in new }
