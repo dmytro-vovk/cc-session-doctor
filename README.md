@@ -50,8 +50,18 @@ when sessions are waiting on you or background tasks are stuck. Live data refres
 every 10 min, and from the refresh button. The app keeps a transcript cache, so each scan
 reads only bytes appended since the last one (on the author's machine: first-ever full scan
 ~5 s for 5.5 GB, later scans ~50-130 ms). The cache is saved after each full scan and on
-quit, and loaded at launch (~0.7 s), so a restart does not read everything again. Read-only: the only action is Show in Finder.
-`CCSessionMonitor --snapshot out.png` renders the panel from a full scan to a PNG.
+quit, and loaded at launch (~0.7 s), so a restart does not read everything again. Read-only.
+
+The menu bar popover lists only what needs you: sessions waiting on you and stuck
+background tasks ("All clear" otherwise). Flagged live sessions and safe-to-remove
+worktrees can be shown as rows or as one hint line from the gear menu. "Open window"
+(⌘O) or any row opens the window: a sidebar (Sessions, Background tasks, Health,
+Worktrees, Transcript folders), sortable tables with a filter, and a detail pane whose
+only actions are Reveal in Finder and Copy. Requires macOS 15.
+
+Snapshots from built-in sample data (no scan):
+`CCSessionMonitor --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]`
+and `CCSessionMonitor --snapshot out.png --window sessions|tasks|health|worktrees|folders [--select <row id>]`.
 
 ## What it reads
 

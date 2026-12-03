@@ -14,6 +14,12 @@ struct CCSessionMonitorApp: App {
         }
         // .window keeps the panel live while open (timers, "updated Xs ago").
         .menuBarExtraStyle(.window)
+
+        Window("Claude sessions", id: "main") {
+            MainWindow(store: store, actions: SystemActions())
+        }
+        .defaultSize(width: 1100, height: 640)
+        .defaultLaunchBehavior(.suppressed)
     }
 }
 
