@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SessionMonitorCore
 
@@ -20,6 +21,9 @@ public final class Store: ObservableObject {
     private var full: Report?
     /// Shared by fast and full scans: after the first full scan, each scan reads only new bytes.
     private let cache = TranscriptCache()
+    private let cacheURL: URL
+    private var cacheLoaded = false
+    private var quitObserver: NSObjectProtocol?
     /// Bumped when a full scan starts; a fast scan started before that is discarded.
     private var generation = 0
     private var fastRunning = false
@@ -27,14 +31,21 @@ public final class Store: ObservableObject {
     private var started = false
 
     public init(claudeDir: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude"),
-                projectsDir: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Projects")) {
+                projectsDir: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Projects"),
+                cacheURL: URL = TranscriptCache.defaultURL) {
         self.claudeDir = claudeDir
         self.projectsDir = projectsDir
+        self.cacheURL = cacheURL
     }
 
     public func start() {
         guard !started else { return }
         started = true
+        // Keep what was read since the last full scan for the next launch.
+        quitObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [cache, cacheURL] _ in
+            try? cache.save(to: cacheURL)
+        }
         refreshFull()
         timer = Timer.scheduledTimer(withTimeInterval: fastInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -83,8 +94,13 @@ public final class Store: ObservableObject {
                                now: Date().timeIntervalSince1970, includeLeftovers: true)
         opts.cache = cache
         opts.pruneCache = true
+        let loadFirst = !cacheLoaded
+        cacheLoaded = true
+        let cache = cache, cacheURL = cacheURL
         Task.detached(priority: .utility) {
+            if loadFirst { cache.load(from: cacheURL) }
             let r = Scanner.run(opts)
+            try? cache.save(to: cacheURL)
             await MainActor.run {
                 self.fullScanning = false
                 self.full = r

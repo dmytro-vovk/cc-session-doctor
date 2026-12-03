@@ -71,13 +71,22 @@ public struct TranscriptSummary: Codable, Sendable {
     }
 }
 
-protocol LineAccumulator {
+protocol LineAccumulator: Codable {
     init()
     mutating func consume(_ line: LineView)
 }
 
+/// A tool call, by where it is in the transcript: its text is read back from there when needed,
+/// so the cache never holds command text.
+struct ToolRef: Codable, Equatable {
+    var toolUseId: String
+    var name: String
+    /// Byte offset of the transcript line holding the tool_use.
+    var offset: Int
+}
+
 /// Everything the scanner keeps about one main-thread transcript, resumable at a line boundary.
-/// Holds metadata only, never message content.
+/// Holds metadata only, never message content (it is saved to disk by `TranscriptCache.save`).
 struct TranscriptAccumulator: LineAccumulator {
     static let killTools: Set<String> = ["KillShell", "KillBash", "TaskStop"]
     static let killIdKeys = ["task_id", "shell_id", "bash_id"]
@@ -90,9 +99,11 @@ struct TranscriptAccumulator: LineAccumulator {
     var compactions = 0
     var usageById: [String: TokenTotals] = [:]
     var anonUsage: [TokenTotals] = []
-    var toolUses: [String: (name: String, label: String)] = [:]
+    var toolUses: [String: ToolRef] = [:]
     var toolUseOrder: [String] = []
+    /// Labels are always empty here; see `taskRefs`.
     var tasks: [String: BackgroundTask] = [:]
+    var taskRefs: [String: ToolRef] = [:]
     var order: [String] = []
 
     init() {}
@@ -104,9 +115,10 @@ struct TranscriptAccumulator: LineAccumulator {
         tasks[id] = t
     }
 
-    mutating func remember(toolUse id: String, name: String, label: String) {
+    mutating func remember(_ ref: ToolRef) {
+        let id = ref.toolUseId
         if toolUses[id] == nil { toolUseOrder.append(id) }
-        toolUses[id] = (name, label)
+        toolUses[id] = ref
         if toolUseOrder.count > Self.toolUseWindow {
             toolUses[toolUseOrder.removeFirst()] = nil
         }
@@ -133,7 +145,7 @@ struct TranscriptAccumulator: LineAccumulator {
                 if Self.killTools.contains(name) {
                     for k in Self.killIdKeys { if let id = input[k] as? String { close(id, status: "kill_requested") } }
                 } else if let id = item["id"] as? String {
-                    remember(toolUse: id, name: name, label: TranscriptScanner.label(tool: name, input: input))
+                    remember(ToolRef(toolUseId: id, name: name, offset: line.offset))
                 }
             }
         }
@@ -141,15 +153,16 @@ struct TranscriptAccumulator: LineAccumulator {
         if line.contains("\"backgroundTaskId\""), let o = line.json(),
            let tr = o["toolUseResult"] as? [String: Any], let tid = tr["backgroundTaskId"] as? String,
            tasks[tid] == nil {
-            var tool = "unknown", lbl = ""
+            var tool = "unknown"
             if let msg = o["message"] as? [String: Any], let content = msg["content"] as? [[String: Any]] {
                 for c in content {
                     if let tu = c["tool_use_id"] as? String, let known = toolUses[tu] {
-                        tool = known.name; lbl = known.label
+                        tool = known.name
+                        taskRefs[tid] = known
                     }
                 }
             }
-            tasks[tid] = BackgroundTask(id: tid, label: lbl, tool: tool, startedAt: lastTs, endedAt: nil,
+            tasks[tid] = BackgroundTask(id: tid, label: "", tool: tool, startedAt: lastTs, endedAt: nil,
                                         endStatus: nil, outputPath: tr["backgroundOutputPath"] as? String,
                                         timedOutAfterMs: (tr["timedOutAfterMs"] as? NSNumber)?.intValue)
             order.append(tid)
@@ -158,6 +171,50 @@ struct TranscriptAccumulator: LineAccumulator {
         if line.contains("<task-notification>") {
             for (id, status) in TranscriptScanner.notifications(in: line.string) { close(id, status: status) }
         }
+    }
+
+    // Saved layout: the large arrays are packed into binary blobs (property-list arrays of
+    // numbers are slow and large to encode for ~10^6 timestamps).
+    enum CodingKeys: String, CodingKey {
+        case cwd, times, lastTs, compactions, usageIds, usageValues, anonUsage, toolUses, toolUseOrder,
+             tasks, taskRefs, order
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(cwd, forKey: .cwd)
+        try c.encode(Pack.doubles(times), forKey: .times)
+        try c.encodeIfPresent(lastTs, forKey: .lastTs)
+        try c.encode(compactions, forKey: .compactions)
+        let ids = Array(usageById.keys)
+        try c.encode(ids, forKey: .usageIds)
+        try c.encode(Pack.tokens(ids.map { usageById[$0]! }), forKey: .usageValues)
+        try c.encode(Pack.tokens(anonUsage), forKey: .anonUsage)
+        try c.encode(toolUses, forKey: .toolUses)
+        try c.encode(toolUseOrder, forKey: .toolUseOrder)
+        try c.encode(tasks, forKey: .tasks)
+        try c.encode(taskRefs, forKey: .taskRefs)
+        try c.encode(order, forKey: .order)
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cwd = try c.decodeIfPresent(String.self, forKey: .cwd)
+        times = Pack.doubles(try c.decode(Data.self, forKey: .times))
+        lastTs = try c.decodeIfPresent(Double.self, forKey: .lastTs)
+        compactions = try c.decode(Int.self, forKey: .compactions)
+        let ids = try c.decode([String].self, forKey: .usageIds)
+        let values = Pack.tokens(try c.decode(Data.self, forKey: .usageValues))
+        guard ids.count == values.count else {
+            throw DecodingError.dataCorruptedError(forKey: .usageValues, in: c, debugDescription: "count mismatch")
+        }
+        usageById = Dictionary(zip(ids, values), uniquingKeysWith: { _, b in b })
+        anonUsage = Pack.tokens(try c.decode(Data.self, forKey: .anonUsage))
+        toolUses = try c.decode([String: ToolRef].self, forKey: .toolUses)
+        toolUseOrder = try c.decode([String].self, forKey: .toolUseOrder)
+        tasks = try c.decode([String: BackgroundTask].self, forKey: .tasks)
+        taskRefs = try c.decode([String: ToolRef].self, forKey: .taskRefs)
+        order = try c.decode([String].self, forKey: .order)
     }
 
     func summary(sessionId: String, path: String, thresholds: Thresholds) -> TranscriptSummary {
@@ -186,6 +243,40 @@ struct TranscriptAccumulator: LineAccumulator {
     }
 }
 
+/// Little-endian binary packing for the cache file.
+enum Pack {
+    static func doubles(_ v: [Double]) -> Data {
+        var d = Data(capacity: v.count * 8)
+        for x in v { withUnsafeBytes(of: x.bitPattern.littleEndian) { d.append(contentsOf: $0) } }
+        return d
+    }
+
+    static func doubles(_ d: Data) -> [Double] {
+        stride(from: 0, to: d.count - d.count % 8, by: 8).map { i in
+            Double(bitPattern: UInt64(littleEndian: d.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: i, as: UInt64.self) }))
+        }
+    }
+
+    static func tokens(_ v: [TokenTotals]) -> Data {
+        var d = Data(capacity: v.count * 32)
+        for t in v {
+            for x in [t.input, t.cacheRead, t.cacheCreation, t.output] {
+                withUnsafeBytes(of: Int64(x).littleEndian) { d.append(contentsOf: $0) }
+            }
+        }
+        return d
+    }
+
+    static func tokens(_ d: Data) -> [TokenTotals] {
+        stride(from: 0, to: d.count - d.count % 32, by: 32).map { i in
+            func at(_ k: Int) -> Int {
+                Int(Int64(littleEndian: d.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: i + k * 8, as: Int64.self) }))
+            }
+            return TokenTotals(input: at(0), cacheRead: at(1), cacheCreation: at(2), output: at(3))
+        }
+    }
+}
+
 /// Token total of one subagent transcript (deduped by message.id).
 struct SubagentAccumulator: LineAccumulator {
     var byId: [String: Int] = [:]
@@ -201,7 +292,7 @@ struct SubagentAccumulator: LineAccumulator {
 }
 
 /// Where the last read of a file stopped, and which file that was.
-struct FileCursor {
+struct FileCursor: Codable {
     var device: UInt64
     var inode: UInt64
     /// Offset just past the last newline read; the next read starts here.
@@ -247,10 +338,35 @@ enum Incremental {
 /// Per-file scan state kept between scans, so later scans read only appended bytes.
 /// Thread-safe; a file being scanned by another thread is scanned from the start instead.
 public final class TranscriptCache: @unchecked Sendable {
-    struct Entry {
+    struct SubEntry: Codable {
+        var cursor: FileCursor?
+        var acc = SubagentAccumulator()
+    }
+
+    struct Entry: Codable {
         var cursor: FileCursor?
         var acc = TranscriptAccumulator()
-        var subs: [String: (cursor: FileCursor?, acc: SubagentAccumulator)] = [:]
+        var subs: [String: SubEntry] = [:]
+        /// Task labels read back from the transcript, keyed by "task id@line offset".
+        /// In memory only: never saved, because labels are command text.
+        var labels: [String: String] = [:]
+
+        enum CodingKeys: String, CodingKey { case cursor, acc, subs }
+    }
+
+    /// Bump when the saved layout or the meaning of a saved field changes.
+    static let fileVersion = 1
+
+    struct SavedFile: Codable {
+        var version: Int
+        var entries: [String: Entry]
+    }
+
+    /// `~/Library/Caches/cc-session-monitor/transcripts-v1.plist`
+    public static var defaultURL: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("cc-session-monitor", isDirectory: true)
+            .appendingPathComponent("transcripts-v\(fileVersion).plist")
     }
 
     private var entries: [String: Entry] = [:]
@@ -264,6 +380,46 @@ public final class TranscriptCache: @unchecked Sendable {
     public func retain(only keep: Set<String>) {
         lock.lock(); defer { lock.unlock() }
         entries = entries.filter { keep.contains($0.key) }
+    }
+
+    /// Writes the cache (offsets, counters, ids, timestamps: no transcript text) to `url`,
+    /// owner-only, replacing the old file atomically.
+    public func save(to url: URL) throws {
+        lock.lock()
+        let file = SavedFile(version: Self.fileVersion, entries: entries)
+        lock.unlock()
+        let data = try autoreleasepool { () throws -> Data in
+            let enc = PropertyListEncoder()
+            enc.outputFormat = .binary
+            return try enc.encode(file)
+        }
+        let dir = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let tmp = dir.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        guard FileManager.default.createFile(atPath: tmp.path, contents: data,
+                                             attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        guard rename(tmp.path, url.path) == 0 else {
+            try? FileManager.default.removeItem(at: tmp)
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
+    /// Replaces the in-memory cache with the saved one. False (cache unchanged) when the file
+    /// is missing, unreadable, or from another version.
+    @discardableResult
+    public func load(from url: URL) -> Bool {
+        let decoded: SavedFile? = autoreleasepool {
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return try? PropertyListDecoder().decode(SavedFile.self, from: data)
+        }
+        guard let file = decoded, file.version == Self.fileVersion else { return false }
+        lock.lock()
+        entries = file.entries
+        lock.unlock()
+        return true
     }
 
     public func summary(url: URL, thresholds: Thresholds = Thresholds()) throws -> TranscriptSummary {
@@ -293,13 +449,25 @@ public enum TranscriptScanner {
                                   thresholds: thresholds)
         s.bytes = main.size
         s.bytesRead = main.read
+        for i in s.backgroundTasks.indices {
+            let t = s.backgroundTasks[i]
+            guard let ref = main.view.taskRefs[t.id] else { continue }
+            let key = "\(t.id)@\(ref.offset)"
+            if let known = e.labels[key] {
+                s.backgroundTasks[i].label = known
+            } else {
+                let l = label(of: ref, in: url)
+                e.labels[key] = l
+                s.backgroundTasks[i].label = l
+            }
+        }
 
         let subDir = url.deletingPathExtension().appendingPathComponent("subagents")
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: subDir.path)) ?? [])
             .filter { $0.hasSuffix(".jsonl") }
-        var subs: [String: (cursor: FileCursor?, acc: SubagentAccumulator)] = [:]
+        var subs: [String: TranscriptCache.SubEntry] = [:]
         for name in names {
-            var st = e.subs[name] ?? (nil, SubagentAccumulator())
+            var st = e.subs[name] ?? TranscriptCache.SubEntry()
             guard let r = try? Incremental.advance(subDir.appendingPathComponent(name), cursor: &st.cursor,
                                                    acc: &st.acc) else { continue }
             subs[name] = st
@@ -310,6 +478,21 @@ public enum TranscriptScanner {
         }
         e.subs = subs
         return s
+    }
+
+    /// Reads a background task's label back from the tool_use line it was started by.
+    /// Empty when that line no longer holds that tool call (file rewritten).
+    static func label(of ref: ToolRef, in url: URL) -> String {
+        autoreleasepool {
+            Lines.line(in: url, at: ref.offset) { line -> String? in
+                guard let o = line.json(), let msg = o["message"] as? [String: Any] else { return nil }
+                for item in (msg["content"] as? [[String: Any]]) ?? []
+                where item["type"] as? String == "tool_use" && item["id"] as? String == ref.toolUseId {
+                    return label(tool: ref.name, input: item["input"] as? [String: Any] ?? [:])
+                }
+                return nil
+            } ?? ""
+        }
     }
 
     static func label(tool: String, input: [String: Any]) -> String {

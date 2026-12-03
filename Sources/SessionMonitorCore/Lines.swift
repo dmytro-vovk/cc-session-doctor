@@ -4,6 +4,8 @@ import Foundation
 struct LineView {
     let base: UnsafePointer<UInt8>
     let count: Int
+    /// Byte offset of the line's first byte in its file.
+    var offset = 0
 
     func contains(_ needle: StaticString) -> Bool { find(needle, from: 0) != nil }
 
@@ -39,6 +41,21 @@ struct LineView {
 }
 
 enum Lines {
+    /// The line starting at `offset`, or nil if the offset is past the end.
+    static func line<T>(in url: URL, at offset: Int, _ body: (LineView) -> T?) -> T? {
+        guard let data = try? Data(contentsOf: url, options: .alwaysMapped), offset >= 0, offset < data.count else {
+            return nil
+        }
+        return data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> T? in
+            guard let p = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return nil }
+            let rest = data.count - offset
+            let end = memchr(p + offset, 0x0A, rest).map {
+                UnsafePointer<UInt8>($0.assumingMemoryBound(to: UInt8.self)) - p
+            } ?? data.count
+            return body(LineView(base: p + offset, count: end - offset, offset: offset))
+        }
+    }
+
     /// Reads from byte `from` to the end. Every newline-terminated line goes to `line`; a final
     /// line without a newline (possibly still being written) goes to `tail`. Returns the offset
     /// just past the last newline (where the next read should start) and the file size.
@@ -52,11 +69,11 @@ enum Lines {
             var start = committed
             while start < total {
                 guard let nl = memchr(p + start, 0x0A, total - start) else {
-                    tail(LineView(base: p + start, count: total - start))
+                    tail(LineView(base: p + start, count: total - start, offset: start))
                     return
                 }
                 let end = UnsafePointer<UInt8>(nl.assumingMemoryBound(to: UInt8.self)) - p
-                if end > start { line(LineView(base: p + start, count: end - start)) }
+                if end > start { line(LineView(base: p + start, count: end - start, offset: start)) }
                 start = end + 1
                 committed = start
             }
@@ -76,7 +93,7 @@ enum Lines {
                 let rest = total - start
                 let nl = memchr(p + start, 0x0A, rest)
                 let end = nl.map { UnsafePointer<UInt8>($0.assumingMemoryBound(to: UInt8.self)) - p } ?? total
-                if end > start { body(LineView(base: p + start, count: end - start)) }
+                if end > start { body(LineView(base: p + start, count: end - start, offset: start)) }
                 start = end + 1
             }
         }

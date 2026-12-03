@@ -12,7 +12,9 @@ open background tasks, session health flags, leftover worktrees and transcripts.
   --claude-dir DIR   default ~/.claude
   --projects-dir DIR repos holding .claude/worktrees (default ~/Projects)
   --no-leftovers     skip the worktree and transcript-folder inventory (faster)
-  --bench            scan twice with a transcript cache and print timings
+  --cache            reuse and update the transcript cache the menu bar app keeps
+                     (~/Library/Caches/cc-session-monitor; offsets and counters, no text)
+  --bench            cold scan, warm scan, save, reload and scan again; print timings
 """
 
 func fail(_ msg: String) -> Never {
@@ -27,6 +29,7 @@ var claudeDir = home.appendingPathComponent(".claude")
 var projectsDir = home.appendingPathComponent("Projects")
 var leftovers = true
 var bench = false
+var useCache = false
 var args = CommandLine.arguments.dropFirst()
 @MainActor func value(_ flag: String) -> String {
     guard let v = args.popFirst() else { fail("\(flag) needs a value") }
@@ -43,6 +46,7 @@ while let a = args.popFirst() {
     case "--projects-dir": projectsDir = URL(fileURLWithPath: (value(a) as NSString).expandingTildeInPath)
     case "--no-leftovers": leftovers = false
     case "--bench": bench = true
+    case "--cache": useCache = true
     case "-h", "--help": print(usage); exit(0)
     default: fail("unknown argument \(a)")
     }
@@ -64,18 +68,44 @@ func footprintMB() -> Int {
 if bench {
     var o = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: days,
                         now: Date().timeIntervalSince1970, includeLeftovers: false)
-    o.cache = TranscriptCache()
-    for run in ["cold", "warm"] {
+    func run(_ name: String) {
         o.now = Date().timeIntervalSince1970
         let r = Scanner.run(o)
-        print("\(run): \(r.stats.transcriptsScanned) transcripts, read \(r.stats.bytesRead) of \(r.stats.bytesScanned) bytes in \(r.stats.durationMs) ms, footprint \(footprintMB()) MB")
+        print("\(name): \(r.stats.transcriptsScanned) transcripts, read \(r.stats.bytesRead) of \(r.stats.bytesScanned) bytes in \(r.stats.durationMs) ms, footprint \(footprintMB()) MB")
     }
+    let cache = TranscriptCache()
+    o.cache = cache
+    run("cold")
+    run("warm")
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-bench-\(getpid()).plist")
+    defer { try? FileManager.default.removeItem(at: file) }
+    var t = Date()
+    do { try cache.save(to: file) } catch { fail("save failed: \(error)") }
+    let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+    print("save: \(size / 1024) KB in \(Int(Date().timeIntervalSince(t) * 1000)) ms")
+    let reloaded = TranscriptCache()
+    t = Date()
+    guard reloaded.load(from: file) else { fail("load failed") }
+    print("load: \(reloaded.count) files in \(Int(Date().timeIntervalSince(t) * 1000)) ms")
+    o.cache = reloaded
+    run("after reload")
     exit(0)
 }
 
 let now = Date().timeIntervalSince1970
-let report = Scanner.run(ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: days,
-                                     now: now, includeLeftovers: leftovers))
+var options = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: days,
+                          now: now, includeLeftovers: leftovers)
+if useCache {
+    let cache = TranscriptCache()
+    cache.load(from: TranscriptCache.defaultURL)
+    options.cache = cache
+}
+let report = Scanner.run(options)
+if useCache, let cache = options.cache {
+    do { try cache.save(to: TranscriptCache.defaultURL) } catch {
+        FileHandle.standardError.write(Data("ccsm: could not save cache: \(error)\n".utf8))
+    }
+}
 
 if json {
     do {
