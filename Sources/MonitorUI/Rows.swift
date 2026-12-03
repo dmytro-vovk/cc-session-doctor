@@ -155,7 +155,8 @@ public enum Rows {
     public static func sessions(_ r: Report, now: Double) -> [SessionRow] {
         let dt = Fmt.elapsed(r, now: now)
         return r.live.map { s in
-            let cwd = s.cwd ?? r.health.first { $0.sessionId == s.sessionId }?.cwd
+            let own = s.cwd.flatMap { $0.isEmpty ? nil : $0 }
+            let cwd = own ?? r.health.first { $0.sessionId == s.sessionId }?.cwd
             return SessionRow(id: SessionRow.makeId(pid: s.pid), pid: s.pid, sessionId: s.sessionId,
                        title: s.name ?? s.sessionId, folder: Fmt.path(cwd), status: s.status ?? "?",
                        waitingFor: s.waitingFor, statusAge: s.statusAgeSeconds.map { $0 + dt },
@@ -178,9 +179,10 @@ public enum Rows {
 }
 
 public enum Resume {
-    /// `cd '<cwd>' && claude --resume <id>`, with the folder single-quoted. nil without a folder.
+    /// `cd '<cwd>' && claude --resume <id>`, with the folder single-quoted. nil without a folder,
+    /// or for an empty id or one starting with "-" (claude would read it as an option).
     public static func command(sessionId: String, cwd: String?) -> String? {
-        guard let cwd, !cwd.isEmpty else { return nil }
+        guard let cwd, !cwd.isEmpty, !sessionId.isEmpty, !sessionId.hasPrefix("-") else { return nil }
         let quoted = "'" + cwd.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
         let safe = !sessionId.isEmpty && sessionId.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }
         let id = safe ? sessionId : "'" + sessionId.replacingOccurrences(of: "'", with: #"'\''"#) + "'"

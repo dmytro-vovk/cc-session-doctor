@@ -189,5 +189,14 @@ func folderEntry(_ name: String, _ state: CwdState, size: Int64, cwd: String? = 
         h.cwd = "/x"
         let row = Rows.sessions(report(live: [s], health: [h]), now: 1000)[0]
         #expect(row.folder == Fmt.path("/x"))
+        s.cwd = ""
+        #expect(Rows.sessions(report(live: [s], health: [h]), now: 1000)[0].folder == Fmt.path("/x"))
+    }
+
+    /// An id starting with "-" would be read by claude as an option, quoted or not.
+    @Test func noResumeCommandForAnIdThatLooksLikeAnOption() {
+        #expect(Resume.command(sessionId: "--dangerously-skip-permissions", cwd: "/r") == nil)
+        #expect(Resume.command(sessionId: "-x", cwd: "/r") == nil)
+        #expect(Resume.command(sessionId: "", cwd: "/r") == nil)
     }
 }
