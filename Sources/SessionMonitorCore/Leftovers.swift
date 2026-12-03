@@ -71,9 +71,10 @@ enum Run {
     }
 
     /// Runs a tool and returns stdout, or nil on a non-zero exit, launch failure or timeout.
+    /// With `acceptFailure`, stdout is returned whatever the exit status (nil only on launch failure or timeout).
     /// A child still running after `timeout` seconds is terminated (SIGTERM; it is our own child).
     static func out(_ tool: String, _ args: [String], cwd: URL? = nil, timeout: TimeInterval = 30,
-                    env extra: [String: String] = [:]) -> String? {
+                    env extra: [String: String] = [:], acceptFailure: Bool = false) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = args
@@ -107,7 +108,7 @@ enum Run {
         // The child is gone; drain what is left. A grandchild holding the pipe open must not hang us.
         _ = sink.eof.wait(timeout: .now() + 2)
         o.fileHandleForReading.readabilityHandler = nil
-        return p.terminationStatus == 0 ? String(decoding: sink.snapshot, as: UTF8.self) : nil
+        return (acceptFailure || p.terminationStatus == 0) ? String(decoding: sink.snapshot, as: UTF8.self) : nil
     }
 
     /// Never let an inspected repo's config run a command (`core.fsmonitor` is executed by `git status`).
@@ -267,7 +268,7 @@ public enum WorktreeInspector {
     }
 
     static func diskUsage(_ path: String) -> Int64 {
-        guard let o = Run.out("/usr/bin/du", ["-sk", path], timeout: 300),
+        guard let o = Run.out("/usr/bin/du", ["-sk", path], timeout: 300, acceptFailure: true),
               let kb = Int64(o.split(whereSeparator: { $0 == "\t" || $0 == " " }).first ?? "") else { return 0 }
         return kb * 1024
     }

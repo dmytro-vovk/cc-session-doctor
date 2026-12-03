@@ -83,3 +83,18 @@ private func plainRepo() throws -> (root: URL, wt: URL) {
         #expect(devKey(5) == 5)
     }
 }
+
+@Suite struct R3DiskUsageTests {
+    @Test func unreadableSubdirStillSizesTheTree() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("r3du-\(UUID().uuidString)")
+        let locked = root.appendingPathComponent("locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try Data(count: 8192).write(to: root.appendingPathComponent("a.bin"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        #expect(WorktreeInspector.diskUsage(root.path) > 0)
+    }
+}
