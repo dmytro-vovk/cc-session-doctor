@@ -1,0 +1,87 @@
+import Foundation
+import SessionMonitorCore
+
+/// Runs scans off the main thread and publishes the merged report.
+/// Fast scan (live sessions only, no leftovers) every `fastInterval` (a few seconds of CPU
+/// with large live transcripts until reads are incremental);
+/// full scan (14-day window + leftovers) every `fullInterval` or on demand.
+@MainActor
+public final class Store: ObservableObject {
+    @Published public private(set) var report: Report?
+    @Published public private(set) var fullScanning = false
+    @Published public private(set) var lastFullScan: Date?
+    @Published public private(set) var lastFastScan: Date?
+
+    public let claudeDir: URL
+    public let projectsDir: URL
+    public var fastInterval: TimeInterval = 30
+    public var fullInterval: TimeInterval = 600
+
+    private var full: Report?
+    private var fastRunning = false
+    private var timer: Timer?
+    private var started = false
+
+    public init(claudeDir: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude"),
+                projectsDir: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Projects")) {
+        self.claudeDir = claudeDir
+        self.projectsDir = projectsDir
+    }
+
+    public func start() {
+        guard !started else { return }
+        started = true
+        refreshFull()
+        timer = Timer.scheduledTimer(withTimeInterval: fastInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+    }
+
+    private func tick() {
+        if let last = lastFullScan, Date().timeIntervalSince(last) >= fullInterval {
+            refreshFull()
+        } else {
+            refreshFast()
+        }
+    }
+
+    /// Shows a report without scanning (snapshot rendering, previews).
+    public func show(_ r: Report) {
+        full = r
+        report = r
+        lastFullScan = Date()
+        lastFastScan = Date()
+    }
+
+    public func refreshFast() {
+        guard !fastRunning, !fullScanning else { return }
+        fastRunning = true
+        let opts = ScanOptions(claudeDir: claudeDir, projectsDir: nil, days: 0,
+                               now: Date().timeIntervalSince1970, includeLeftovers: false)
+        Task.detached(priority: .utility) {
+            let r = Scanner.run(opts)
+            await MainActor.run {
+                self.fastRunning = false
+                self.report = Merge.combine(full: self.full, fast: r)
+                self.lastFastScan = Date()
+            }
+        }
+    }
+
+    public func refreshFull() {
+        guard !fullScanning else { return }
+        fullScanning = true
+        let opts = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: 14,
+                               now: Date().timeIntervalSince1970, includeLeftovers: true)
+        Task.detached(priority: .utility) {
+            let r = Scanner.run(opts)
+            await MainActor.run {
+                self.fullScanning = false
+                self.full = r
+                self.report = r
+                self.lastFullScan = Date()
+                self.lastFastScan = Date()
+            }
+        }
+    }
+}

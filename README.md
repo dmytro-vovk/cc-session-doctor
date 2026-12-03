@@ -22,6 +22,18 @@ Options: `--days N` (transcripts modified in the last N days, default 14),
 
 Tests: `swift test`.
 
+### Menu bar app
+
+```bash
+scripts/make-app.sh --open      # builds dist/CCSessionMonitor.app and starts it
+```
+
+A menu bar icon (no Dock icon) with the same sections as the CLI. The icon shows a count
+when sessions are waiting on you or background tasks are stuck. Live data refreshes every
+30 s (live sessions only); the full scan with health history and leftovers runs at start,
+every 10 min, and from the refresh button. Read-only: the only action is Show in Finder.
+`CCSessionMonitor --snapshot out.png` renders the panel from a full scan to a PNG.
+
 ## What it reads
 
 | Source | Used for |
@@ -63,4 +75,4 @@ Thresholds are the starting points from the research and are included in the rep
 ## Not yet
 
 Incremental reads (byte offsets), repeated hook-block detection, hooks-based live events,
-`claude agents --json`, a UI, and any cleanup action.
+`claude agents --json`, and any cleanup action.
