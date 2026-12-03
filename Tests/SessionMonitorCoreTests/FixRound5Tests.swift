@@ -1,0 +1,55 @@
+import Foundation
+import Testing
+@testable import SessionMonitorCore
+
+/// Temp-repo helpers; local config only, never the user's global config.
+func git5(_ args: [String], _ dir: URL) throws {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+    p.arguments = args
+    p.currentDirectoryURL = dir
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    var env = ProcessInfo.processInfo.environment
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"; env["GIT_CONFIG_SYSTEM"] = "/dev/null"
+    p.environment = env
+    try p.run(); p.waitUntilExit()
+}
+
+func newRepo5(_ wt: URL) throws {
+    try FileManager.default.createDirectory(at: wt, withIntermediateDirectories: true)
+    try git5(["init", "-q", "-b", "main"], wt)
+    try git5(["config", "user.email", "a@b"], wt)
+    try git5(["config", "user.name", "t"], wt)
+}
+
+func tmpWorktree5() -> (root: URL, wt: URL) {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("r5-\(UUID().uuidString)")
+    return (root, root.appendingPathComponent("proj/.claude/worktrees/w"))
+}
+
+func write5(_ wt: URL, _ n: String, _ s: String) throws {
+    try s.write(to: wt.appendingPathComponent(n), atomically: true, encoding: .utf8)
+}
+
+func touchFuture5(_ url: URL) throws {
+    try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(100)], ofItemAtPath: url.path)
+}
+
+@Suite struct R5UpstreamTests {
+    @Test func deletedUpstreamIsNotConfusedWithAPrefixSibling() throws {
+        let (root, wt) = tmpWorktree5()
+        try newRepo5(wt)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try write5(wt, "f.txt", "hi\n")
+        try git5(["add", "-A"], wt); try git5(["commit", "-qm", "c"], wt)
+        try git5(["branch", "feat/x"], wt)
+        try git5(["checkout", "-q", "-b", "foo"], wt)
+        try git5(["config", "branch.foo.remote", "."], wt)
+        try git5(["config", "branch.foo.merge", "refs/heads/feat"], wt)
+        let r = WorktreeInspector.inspect(wt, liveCwds: [], now: 0)
+        #expect(!r.blockers.contains("git_error"))
+        #expect(r.blockers.contains("unpushed_commits"))
+        #expect(r.ahead == nil)
+    }
+}

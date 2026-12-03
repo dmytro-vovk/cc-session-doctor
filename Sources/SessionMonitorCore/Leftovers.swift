@@ -251,8 +251,9 @@ public enum WorktreeInspector {
         var ahead: Int?
         // An upstream deleted on the remote leaves its ref missing: ahead stays unknown (blocks as
         // unpushed) without being a git failure. for-each-ref on the ref exits 0 either way.
+        // for-each-ref also lists `<ref>/x`: only a line equal to the ref itself means it exists.
         if let upstreamRef, let found = g("for-each-ref", "--format=%(refname)", upstreamRef),
-           !found.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+           found.split(separator: "\n").contains(where: { $0 == upstreamRef }) {
             ahead = g("rev-list", "--count", "@{u}..HEAD").flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
         let containing = g("for-each-ref", "--contains", "HEAD", "--format=%(refname)", "refs/heads", "refs/remotes")?
