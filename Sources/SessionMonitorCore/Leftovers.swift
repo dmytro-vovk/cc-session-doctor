@@ -218,7 +218,34 @@ public enum WorktreeInspector {
             if !canHash { gitError = true }
             // 1. A gitlink (mode 160000) is an embedded repo: we do not descend into it (every call below
             // passes --ignore-submodules=all), and such a worktree is never reported as safe.
-            if let staged = gz(["ls-files", "--stage", "-z"]), staged.contains(where: { $0.hasPrefix("160000 ") }) { hasSubmodules = true }
+            // `ls-files -v -s`: `<tag> <mode> <sha> <stage>\t<path>`; tag `H` is a plain entry, `S` has the
+            // skip-worktree bit, a lowercase tag the assume-unchanged bit. `diff-files` skips both kinds, so
+            // their content is compared here: hashed without filters against the index sha.
+            if canHash, let entries = gz(["ls-files", "-v", "-s", "-z"]) {
+                var hidden: [(path: String, sha: String)] = []
+                for e in entries {
+                    guard let tab = e.firstIndex(of: "\t") else { gitError = true; continue }
+                    let hdr = e[..<tab].split(separator: " ").map(String.init), file = String(e[e.index(after: tab)...])
+                    guard hdr.count >= 4 else { gitError = true; continue }
+                    if hdr[1] == "160000" { hasSubmodules = true; continue }
+                    let skipWorktree = hdr[0] == "S", assumeUnchanged = hdr[0] != "H" && hdr[0] == hdr[0].lowercased()
+                    guard skipWorktree || assumeUnchanged else { continue }
+                    var st = stat()
+                    let onDisk = lstat(dir.appendingPathComponent(file).path, &st) == 0
+                    if !onDisk {
+                        // Sparse checkout leaves skip-worktree files out; an assume-unchanged one gone is a deletion.
+                        if assumeUnchanged || file.contains("\u{FFFD}") { dirtyPaths.insert(file) }
+                    } else if (st.st_mode & S_IFMT) == S_IFREG, hdr[1] == "100644" || hdr[1] == "100755" {
+                        hidden.append((file, hdr[2]))
+                    } else {
+                        dirtyPaths.insert(file) // symlink, directory or a mode change: not comparable by hashing
+                    }
+                }
+                for v in hashMismatches(hidden) { dirtyPaths.insert(v) }
+            } else if !canHash {
+                // A gitlink is still detected from the index, which hashes nothing.
+                if let staged = gz(["ls-files", "--stage", "-z"]), staged.contains(where: { $0.hasPrefix("160000 ") }) { hasSubmodules = true }
+            }
             // 2. Stat-dirty tracked paths (index not refreshed); verify content of plain M entries by hashing
             // the file without filters and comparing with the index sha.
             if canHash, let tokens = gz(["diff-files", "-z", "--ignore-submodules=all"]) {

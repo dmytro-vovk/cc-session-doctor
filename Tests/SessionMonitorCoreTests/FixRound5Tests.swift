@@ -134,3 +134,57 @@ func touchFuture5(_ url: URL) throws {
         #expect(!r.blockers.contains("git_error"))
     }
 }
+
+@Suite struct R5HiddenBitTests {
+    private func setup(_ body: (URL) throws -> Void) throws -> WorktreeReport {
+        let (root, wt) = tmpWorktree5()
+        try newRepo5(wt)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try write5(wt, "f", "one\n"); try write5(wt, "g", "one\n"); try write5(wt, "h", "one\n")
+        try git5(["add", "-A"], wt); try git5(["commit", "-qm", "c"], wt)
+        try body(wt)
+        return WorktreeInspector.inspect(wt, liveCwds: [], now: 0)
+    }
+
+    @Test func modifiedSkipWorktreeFileIsDirty() throws {
+        let r = try setup { wt in
+            try git5(["update-index", "--skip-worktree", "f"], wt)
+            try write5(wt, "f", "two!\n")
+        }
+        #expect(r.dirtyCount == 1)
+        #expect(!r.blockers.contains("git_error"))
+    }
+
+    @Test func modifiedAssumeUnchangedFileIsDirty() throws {
+        let r = try setup { wt in
+            try git5(["update-index", "--assume-unchanged", "g"], wt)
+            try write5(wt, "g", "two!\n")
+        }
+        #expect(r.dirtyCount == 1)
+    }
+
+    @Test func unmodifiedHiddenFilesAreNotDirty() throws {
+        let r = try setup { wt in
+            try git5(["update-index", "--skip-worktree", "f"], wt)
+            try git5(["update-index", "--assume-unchanged", "g"], wt)
+        }
+        #expect(r.dirtyCount == 0)
+    }
+
+    @Test func skipWorktreeFileAbsentFromDiskIsNotDirty() throws {
+        let r = try setup { wt in
+            try git5(["update-index", "--skip-worktree", "f"], wt)
+            try FileManager.default.removeItem(at: wt.appendingPathComponent("f"))
+        }
+        #expect(r.dirtyCount == 0)
+        #expect(!r.blockers.contains("git_error"))
+    }
+
+    @Test func assumeUnchangedFileAbsentFromDiskIsDirty() throws {
+        let r = try setup { wt in
+            try git5(["update-index", "--assume-unchanged", "g"], wt)
+            try FileManager.default.removeItem(at: wt.appendingPathComponent("g"))
+        }
+        #expect(r.dirtyCount == 1)
+    }
+}
