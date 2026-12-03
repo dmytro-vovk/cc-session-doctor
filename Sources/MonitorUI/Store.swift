@@ -87,6 +87,13 @@ public final class Store: ObservableObject {
         routeID = UUID()
     }
 
+    /// The pending route, cleared so it is applied once (a later plain "Open window" keeps the
+    /// stored section instead of jumping back to an old route).
+    public func takeRoute() -> Route? {
+        defer { route = nil }
+        return route
+    }
+
     public func refreshFast() {
         guard !fastRunning, !fullScanning else { return }
         fastRunning = true

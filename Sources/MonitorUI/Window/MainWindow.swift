@@ -33,8 +33,8 @@ public struct MainWindow: View {
         .navigationTitle(section.title)
         .toolbar { toolbar }
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter")
-        .onAppear { if let initial { apply(initial) } else if let r = store.route { apply(r) } }
-        .onChange(of: store.routeID) { if let r = store.route { apply(r) } }
+        .onAppear { if let initial { apply(initial) } else if let r = store.takeRoute() { apply(r) } }
+        .onChange(of: store.routeID) { if let r = store.takeRoute() { apply(r) } }
         .onChange(of: section) { filter = ""; chip = "all"; selection = nil }
     }
 

@@ -71,4 +71,15 @@ import Testing
         #expect(store.route == r)
         #expect(store.routeID != first)
     }
+
+    /// A route is applied once: a later plain "Open window" must not re-apply it.
+    @MainActor @Test func aRouteIsTakenOnce() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-route-\(UUID().uuidString)")
+        let store = Store(claudeDir: dir, projectsDir: dir, cacheURL: dir.appendingPathComponent("c.plist"))
+        let r = Route(.worktrees, chip: "safe")
+        store.open(r)
+        #expect(store.takeRoute() == r)
+        #expect(store.takeRoute() == nil)
+        #expect(store.route == nil)
+    }
 }
