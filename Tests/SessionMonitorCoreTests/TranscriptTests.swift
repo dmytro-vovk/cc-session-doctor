@@ -68,7 +68,7 @@ import Testing
         #expect(s.backgroundTasks.count == 1)
         let t = try #require(s.backgroundTasks.first)
         #expect(t.id == "b1")
-        #expect(t.label == "make test")
+        #expect(t.label.isEmpty) // closed tasks are never shown, so their label is not read
         #expect(t.tool == "Bash")
         #expect(t.startedAt == base + 1)
         #expect(t.endedAt == base + 100)

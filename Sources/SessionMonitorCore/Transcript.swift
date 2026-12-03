@@ -469,7 +469,8 @@ public enum TranscriptScanner {
         s.bytesRead = main.read
         for i in s.backgroundTasks.indices {
             let t = s.backgroundTasks[i]
-            guard let ref = main.view.taskRefs[t.id] else { continue }
+            // Only open tasks are ever shown, so only they are worth a read back.
+            guard t.isOpen, let ref = main.view.taskRefs[t.id] else { continue }
             let key = "\(t.id)@\(ref.offset)"
             if let known = e.labels[key] {
                 s.backgroundTasks[i].label = known

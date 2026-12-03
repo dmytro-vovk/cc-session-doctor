@@ -48,3 +48,23 @@ import Testing
         #expect(!CLIArgs.shouldPrune(days: 1))
     }
 }
+
+@Suite struct B4LabelTests {
+    @Test func onlyOpenTasksGetTheirLabelRead() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [
+            assistant(0, id: "m1", content: [bashToolUse("tu1", command: "closed cmd"), bashToolUse("tu2", command: "open cmd")]),
+            bgResult(1, toolUseId: "tu1", taskId: "b1"),
+            bgResult(2, toolUseId: "tu2", taskId: "b2"),
+            notification(100, taskId: "b1", status: "completed"),
+        ])
+        var e = TranscriptCache.Entry()
+        let s = try TranscriptScanner.summarise(url: f, entry: &e, thresholds: Thresholds())
+        let open = try #require(s.backgroundTasks.first { $0.id == "b2" })
+        let closed = try #require(s.backgroundTasks.first { $0.id == "b1" })
+        #expect(open.isOpen && open.label == "open cmd")
+        #expect(!closed.isOpen && closed.label.isEmpty)
+        #expect(e.labels.count == 1)
+        #expect(e.labels.keys.first?.hasPrefix("b2@") == true)
+    }
+}
