@@ -39,6 +39,8 @@ public struct LiveSessionReport: Codable, Sendable {
     public var compactions: Int?
     public var openBackgroundTasks: Int
     public var flags: [HealthFlag]
+    /// Main transcript file, when one was found.
+    public var transcriptPath: String? = nil
 }
 
 public struct TaskReport: Codable, Sendable {
@@ -67,6 +69,7 @@ public struct SessionHealth: Codable, Sendable {
     public var compactions: Int
     public var subagentCount: Int
     public var flags: [HealthFlag]
+    public var transcriptPath: String? = nil
 }
 
 public struct Leftovers: Encodable, Sendable {
@@ -202,7 +205,7 @@ public enum Scanner {
             health.append(SessionHealth(sessionId: s.sessionId, cwd: s.cwd, live: liveIds.contains(s.sessionId),
                                         lastActivity: s.lastTimestamp, activeSeconds: s.activeSeconds, tokens: s.tokens,
                                         maxContextTokens: s.maxContextTokens, compactions: s.compactions,
-                                        subagentCount: s.subagentCount, flags: f))
+                                        subagentCount: s.subagentCount, flags: f, transcriptPath: s.path))
         }
         health.sort { ($0.live ? 1 : 0, $0.lastActivity ?? 0) > ($1.live ? 1 : 0, $1.lastActivity ?? 0) }
 
@@ -215,7 +218,7 @@ public enum Scanner {
                                      lastActivity: s?.lastTimestamp, activeSeconds: s?.activeSeconds,
                                      maxContextTokens: s?.maxContextTokens, compactions: s?.compactions,
                                      openBackgroundTasks: s?.backgroundTasks.filter(\.isOpen).count ?? 0,
-                                     flags: flagsById[ls.sessionId] ?? [])
+                                     flags: flagsById[ls.sessionId] ?? [], transcriptPath: s?.path)
         }
 
         var leftovers: Leftovers?

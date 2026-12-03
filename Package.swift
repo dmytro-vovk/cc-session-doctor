@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "cc-session-monitor",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     products: [
         .library(name: "SessionMonitorCore", targets: ["SessionMonitorCore"]),
         .executable(name: "ccsm", targets: ["ccsm"]),
