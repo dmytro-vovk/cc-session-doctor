@@ -113,8 +113,12 @@ enum Run {
     /// Never let an inspected repo's config run a command (`core.fsmonitor` is executed by `git status`).
     static let gitSafety = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"]
 
+    /// Environment for every git call. In a partial clone git would lazy-fetch a missing object over the
+    /// network, running `core.sshCommand`, `remote.*.uploadpack` etc. from the inspected repo's config.
+    static let gitEnv = ["GIT_NO_LAZY_FETCH": "1"]
+
     static func git(_ dir: URL, _ args: String...) -> String? {
-        out("/usr/bin/git", gitSafety + ["-C", dir.path] + args)
+        out("/usr/bin/git", gitSafety + ["-C", dir.path] + args, env: gitEnv)
     }
 }
 
@@ -146,7 +150,7 @@ public enum WorktreeInspector {
         let repo = path.components(separatedBy: "/.claude/worktrees/").first ?? path
         var gitError = false
         func g(_ args: [String]) -> String? {
-            let r = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args)
+            let r = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args, env: Run.gitEnv)
             if r == nil { gitError = true }
             return r
         }
@@ -160,8 +164,8 @@ public enum WorktreeInspector {
         // "not safe". Reading config executes nothing. Fail closed: if the driver list cannot be read,
         // do not run `git status` at all.
         var statusLines: [Substring] = []
-        if let cfg = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "config", "--null", "--list"]) {
-            let env = filterEnv(names: filterDriverNames(fromNullConfig: cfg))
+        if let cfg = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "config", "--null", "--list"], env: Run.gitEnv) {
+            let env = filterEnv(names: filterDriverNames(fromNullConfig: cfg)).merging(Run.gitEnv) { a, _ in a }
             // A `.gitmodules` file means status could descend into submodules and run git under their own
             // configs (not covered by our overrides): skip them and never report such a worktree as safe.
             let hasSubmodules = FileManager.default.fileExists(atPath: path + "/.gitmodules")
