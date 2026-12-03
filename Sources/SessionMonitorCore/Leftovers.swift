@@ -179,8 +179,16 @@ public enum WorktreeInspector {
         let status = statusLines.filter { !$0.hasPrefix("!! ") }
         let head = g("rev-parse", "--abbrev-ref", "HEAD")?.trimmingCharacters(in: .whitespacesAndNewlines)
         let branch = (head == nil || head == "HEAD") ? nil : head
-        // Not an error when there is no upstream.
-        let upstream = Run.git(dir, "rev-parse", "--abbrev-ref", "@{u}")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        // `rev-parse @{u}` exits non-zero both for "no upstream" and for a failure, so ask for-each-ref:
+        // it succeeds with empty output when there is no upstream (and a failure sets gitError).
+        // Detached HEAD has none. A configured upstream whose ref is gone is still reported (ahead is
+        // then unknown, which blocks).
+        var upstream: String?
+        if let branch {
+            let u = g("for-each-ref", "--format=%(upstream:short)", "refs/heads/" + branch)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            upstream = (u?.isEmpty ?? true) ? nil : u
+        }
         var ahead: Int?
         if upstream != nil { ahead = g("rev-list", "--count", "@{u}..HEAD").flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } }
         let containing = g("for-each-ref", "--contains", "HEAD", "--format=%(refname)", "refs/heads", "refs/remotes")?
