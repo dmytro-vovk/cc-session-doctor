@@ -199,13 +199,19 @@ public enum WorktreeInspector {
             return o.split(separator: "\0").map(String.init)
         }
         if let cfg = Run.gitOut(["-C", path, "config", "--null", "--list"], env: Run.gitEnv) {
-            env = filterEnv(names: filterDriverNames(fromNullConfig: cfg)).merging(Run.gitEnv) { a, _ in a }
+            let names = filterDriverNames(fromNullConfig: cfg)
+            env = filterEnv(names: names).merging(Run.gitEnv) { a, _ in a }
+            // Output is decoded lossily: a driver name with an invalid byte becomes U+FFFD and the blanking
+            // above would target a different name. Fail closed: nothing that hashes work-tree content runs
+            // (diff-files, hash-object); calls that only read the index/refs/directory listings still do.
+            let canHash = !names.contains { $0.contains("\u{FFFD}") }
+            if !canHash { gitError = true }
             // 1. A gitlink (mode 160000) is an embedded repo: we do not descend into it (every call below
             // passes --ignore-submodules=all), and such a worktree is never reported as safe.
             if let staged = gz(["ls-files", "--stage", "-z"]), staged.contains(where: { $0.hasPrefix("160000 ") }) { hasSubmodules = true }
             // 2. Stat-dirty tracked paths (index not refreshed); verify content of plain M entries by hashing
             // the file without filters and comparing with the index sha.
-            if let tokens = gz(["diff-files", "-z", "--ignore-submodules=all"]) {
+            if canHash, let tokens = gz(["diff-files", "-z", "--ignore-submodules=all"]) {
                 var toVerify: [(path: String, sha: String)] = []
                 var i = 0
                 while i + 1 < tokens.count {

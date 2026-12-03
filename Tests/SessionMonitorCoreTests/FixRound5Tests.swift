@@ -76,3 +76,22 @@ func touchFuture5(_ url: URL) throws {
         #expect(!r.safeToRemove)
     }
 }
+
+@Suite struct R5DriverNameTests {
+    @Test func nonUTF8DriverNameFailsClosed() throws {
+        let (root, wt) = tmpWorktree5()
+        let probe = root.appendingPathComponent("PWNED").path
+        try newRepo5(wt)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try write5(wt, ".gitattributes", "* filter=x\n"); try write5(wt, "f.txt", "hi\n")
+        try git5(["add", "-A"], wt); try git5(["commit", "-qm", "c"], wt)
+        var bytes = Data("[filter \"".utf8); bytes.append(0xFF)
+        bytes.append(Data("\"]\n\tclean = touch \(probe); cat\n".utf8))
+        let f = try FileHandle(forWritingTo: wt.appendingPathComponent(".git/config"))
+        f.seekToEndOfFile(); f.write(bytes); f.closeFile()
+        try touchFuture5(wt.appendingPathComponent("f.txt"))
+        let r = WorktreeInspector.inspect(wt, liveCwds: [], now: 0)
+        #expect(!FileManager.default.fileExists(atPath: probe))
+        #expect(r.blockers == ["git_error"])
+    }
+}
