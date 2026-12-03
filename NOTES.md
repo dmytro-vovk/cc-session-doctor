@@ -32,10 +32,20 @@
 - Sources/MonitorUI/Rows.swift:185 — `Resume.command` "-" check is grapheme-based; "-" + combining mark passes (quoted; claude gets an arg starting with 0x2D, can't spell a real option). Fix: `sessionId.utf8.first == UInt8(ascii: "-")`.
 - Sources/MonitorUI/Rows.swift:158-159 — live cwd "" and health cwd "" → folder "" instead of "?" (Fmt.path maps only nil to "?"; same at Rows.swift:349 and Scanner.swift:189).
 - Sources/MonitorUI/Rows.swift:189 — `Resume.command` has no `--` before the cwd; a cwd of "-" runs `cd '-'` (previous dir).
-
-## Handoff
-
-Popover and window plan (docs/superpowers/plans/2026-12-03-popover-and-window.md):
-- Phase A (Tasks 1-6, model) is done and merged to main at 894228a. Core 40 + UI 49 tests. Reviewed by Fable, Codex and Gemini through 894228a; logs and verdicts in ~/.claude/review-log/2026-12/ (20261203T2100*–2106*).
-- Deviations from the plan text, already in the code: `Fmt.tokens` rounds half-up; waiting item id is `w:<pid>/<sessionId>`; `Attention.list` clamps `limit` to >= 1; `Resume.command` quotes non-`[A-Za-z0-9._-]` ids and returns nil for empty or "-"-prefixed ids; `Rows.sessions` falls back to the health entry's cwd when the live cwd is nil or empty; `HealthRow` omits an empty Flags fact and clamps last activity; sample reports have `startedAt` now-100_000 and consistent task counts; the scanner test compares `realpath`.
-- Next: Phase B, Tasks 7-11, in a fresh session. Branch from main, write `.claude-scope` (contents in the plan's Global Constraints), run subagent-driven development from Task 7. Task 11 runs all three reviewers on main..branch (the old range 67a038e..HEAD in the plan is out of date: use the Phase B branch base).
+- Sources/SessionMonitorCore/Assessment.swift:66 — cache_rebuild detail says "1 requests re-cached" (no singular).
+- Sources/MonitorUI/Rows.swift (SessionRow facts) — Compactions 0 / Open tasks 0 shown as facts; spec omits absent values, zeros are known values (left as is).
+- Window: `NSApp.activate()` after `openWindow` leaves the previous app frontmost (cooperative activation, macOS 15); the window is shown on top but not key.
+- Sources/MonitorUI/Attention.swift — flagged items not de-duplicated by health session id (duplicate ForEach ids possible). (Fable, Phase B review)
+- Sources/MonitorUI/Summaries.swift — Health badge/summary count `r.health.count` while `Rows.health` de-duplicates. (Fable)
+- Sources/MonitorUI/Rows.swift — `Rows.sessions` / `Rows.tasks` do not de-duplicate ids (Table duplicate ids if a pid or sessionId/taskId repeats). (Fable)
+- Sources/CCSessionMonitor/main.swift — `--snapshot` as the last argument (no path) silently launches the app instead of printing usage. (Gemini)
+- Sources/MonitorUI/Window/Tables.swift — `emptyState` checks `filter.isEmpty` but `matches` trims, so a whitespace-only filter reads "Nothing matches “   ”". (Gemini)
+- Sources/CCSessionMonitor/main.swift — snapshot leaves an empty ~/Library/Preferences/local.cc-session-monitor.snapshot.plist (keys removed, file stays). (Fable)
+- Sources/MonitorUI/Window/MainWindow.swift — empty-state overlay covers a still-mounted empty Table: it stays in the key-view loop and accessibility tree. (Fable)
+- Sources/MonitorUI/Store.swift — `takeRoute()` mutates @Published `route` from inside onAppear/onChange. (Fable)
+- Sources/MonitorUI/Window/DetailView.swift — rebuilds the section's rows on every body evaluation; the 3 s note Task is not cancelled on disappear; a successful reveal does not clear an earlier "No longer exists" note. (Fable, Gemini)
+- Sources/MonitorUI/Window/MainWindow.swift — "updated/as of Xs ago" not clamped if the clock steps back. (Gemini)
+- ~/Library/Preferences/CCSessionMonitor.plist holds a stray `window.section` from early snapshot runs against real defaults (bare binary domain). (Fable)
+- Sources/MonitorUI/Rows.swift (`Route.resolved`) — a route applied before the first full scan (report or leftovers nil) is kept unvalidated, and the table's onChange handlers don't run on mount, so a missing row/chip can stay armed. Unreachable from today's route producers; adding `initial: true` (or `.task(id:)` / `onChange(of: selection)`) broke cross-section routes in snapshots. (Fable, Gemini)
+- Sources/MonitorUI/Attention.swift:90 — waiting item route uses `needsYou` pids without checking `r.live`; such a route now loses its selection. (Fable)
+- Window/Tables.swift — Health chip bar is clipped at 1100 pt wide with all flag kinds present (it scrolls horizontally).
