@@ -1,0 +1,59 @@
+# cc-session-monitor
+
+Read-only scanner for Claude Code sessions (CLI and desktop Code tab): what is live, what
+waits on you, which background tasks are stuck, which sessions are too long or token-heavy,
+and which worktrees and transcript folders are left behind. Research and design notes:
+[HANDOFF.md](HANDOFF.md).
+
+Prototype stage: a headless CLI. A UI (menubar or web) can read its JSON later, and the
+`SessionMonitorCore` library is self-contained so it can move into cc-usage-stats.
+
+## Build and run
+
+```bash
+swift build -c release
+.build/release/ccsm                  # text summary
+.build/release/ccsm --json           # full report, schemaVersion 1
+.build/release/ccsm --no-leftovers   # skip worktree/transcript-folder inventory
+```
+
+Options: `--days N` (transcripts modified in the last N days, default 14),
+`--claude-dir` (default `~/.claude`), `--projects-dir` (default `~/Projects`).
+
+Tests: `swift test`.
+
+## What it reads
+
+| Source | Used for |
+|---|---|
+| `~/.claude/sessions/<pid>.json` + `kill(pid, 0)` | Live sessions. `status` is `idle` / `busy` / `waiting` (with `waitingFor`, e.g. `input needed`) in 2.1.334. Files whose PID is gone are reported as `staleSessionFiles`. |
+| `~/.claude/projects/*/<session>.jsonl` | Timestamps, cwd, token usage, compactions, background tasks. Subagents from `<session>/subagents/*.jsonl`. |
+| `git` in each `<repo>/.claude/worktrees/*` (one nested level too) | Leftover worktrees. Runs with `GIT_OPTIONAL_LOCKS=0`, never writes. |
+
+It never writes, deletes or kills anything, and never stores transcript content. Output
+goes to stdout only; background-task labels are the first line of the command.
+
+## Report sections
+
+- **needsYou**: live sessions with status `waiting` (first) or `idle`, longest wait first.
+- **backgroundTasks**: open tasks of live sessions. Start = `toolUseResult.backgroundTaskId`;
+  closed by a `<task-notification>` with that id or a KillShell/TaskStop call naming it.
+  `state`: `stuck` (older than 30 min and output file unchanged for 30 min), `running`, or
+  `unknown` (no output file to judge by; never guessed).
+- **health**: sessions in the window with flags: `long_session` (> 8 h active, gaps of 30
+  min or more not counted), `context_bloat` (> 800K context in one request),
+  `compaction_churn` (>= 2), `cache_rebuild` (requests writing > 200K to cache),
+  `subagent_heavy` (subagent tokens > main-thread tokens, or > 100 subagents), `stuck_task`.
+  Tokens are deduped by `message.id`.
+- **leftovers.worktrees**: `safeToRemove` when there are no `blockers`:
+  `uncommitted_changes`, `head_not_on_any_branch`, `unpushed_commits`, `live_session`,
+  `secret_like_ignored_files` (e.g. `.env`; listed by path), `git_error`.
+- **leftovers.transcriptFolders**: folders whose recorded `cwd` no longer exists (`gone`) or
+  could not be read (`undetermined`).
+
+Thresholds are the starting points from the research and are included in the report.
+
+## Not yet
+
+Incremental reads (byte offsets), repeated hook-block detection, hooks-based live events,
+`claude agents --json`, a UI, and any cleanup action.

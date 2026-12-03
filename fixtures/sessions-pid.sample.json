@@ -1,0 +1,26 @@
+{
+ "pid": 18421,
+ "sessionId": "<sessionId>",
+ "cwd": "/Users/<user>/Projects/<repo>/.claude/worktrees/<name>",
+ "startedAt": 1796300753376,
+ "procStart": "<str>",
+ "version": "2.1.334",
+ "peerProtocol": 1,
+ "peerFeatures": [
+  "<str>",
+  "<str>",
+  "<str>"
+ ],
+ "kind": "interactive",
+ "entrypoint": "claude-desktop",
+ "hostSessionId": "<str>",
+ "pidDomain": "<str>",
+ "asksForConvertedSkills": null,
+ "messagingSocketPath": "<str>",
+ "name": "Checkout flow",
+ "nameSource": "<str>",
+ "nameSince": 1796300754194,
+ "status": "idle",
+ "updatedAt": 1796300817801,
+ "statusUpdatedAt": 1796300817801
+}

@@ -1,0 +1,230 @@
+import Foundation
+
+public struct ScanOptions: Sendable {
+    public var claudeDir: URL
+    /// Root that holds repos with `.claude/worktrees`. nil skips the worktree inventory.
+    public var projectsDir: URL?
+    /// Transcripts modified in the last `days` days are scanned (plus every live session's).
+    public var days: Double
+    public var now: Double
+    public var includeLeftovers: Bool
+    public var thresholds = Thresholds()
+
+    public init(claudeDir: URL, projectsDir: URL?, days: Double, now: Double, includeLeftovers: Bool) {
+        self.claudeDir = claudeDir; self.projectsDir = projectsDir; self.days = days
+        self.now = now; self.includeLeftovers = includeLeftovers
+    }
+}
+
+public struct LiveSessionReport: Codable, Sendable {
+    public var pid: Int32
+    public var sessionId: String
+    public var name: String?
+    public var cwd: String?
+    public var entrypoint: String?
+    public var status: String?
+    public var waitingFor: String?
+    public var statusAgeSeconds: Double?
+    public var startedAt: Double?
+    public var version: String?
+    public var transcriptFound: Bool
+    public var lastActivity: Double?
+    public var activeSeconds: Double?
+    public var maxContextTokens: Int?
+    public var compactions: Int?
+    public var openBackgroundTasks: Int
+    public var flags: [HealthFlag]
+}
+
+public struct TaskReport: Codable, Sendable {
+    public var id: String
+    public var sessionId: String
+    public var sessionName: String?
+    public var cwd: String?
+    public var tool: String
+    public var label: String
+    public var startedAt: Double?
+    public var ageSeconds: Double?
+    public var state: TaskState
+    public var outputPath: String?
+    public var outputBytes: Int64?
+    public var outputIdleSeconds: Double?
+}
+
+public struct SessionHealth: Codable, Sendable {
+    public var sessionId: String
+    public var cwd: String?
+    public var live: Bool
+    public var lastActivity: Double?
+    public var activeSeconds: Double
+    public var tokens: TokenTotals
+    public var maxContextTokens: Int
+    public var compactions: Int
+    public var subagentCount: Int
+    public var flags: [HealthFlag]
+}
+
+public struct Leftovers: Encodable, Sendable {
+    public var worktrees: [WorktreeReport]
+    public var worktreeBytes: Int64
+    public var safeWorktreeBytes: Int64
+    /// Transcript folders whose recorded cwd no longer exists, or could not be determined.
+    public var transcriptFolders: [TranscriptFolder]
+    public var goneFolderBytes: Int64
+}
+
+public struct ScanStats: Codable, Sendable {
+    public var transcriptsScanned: Int
+    public var bytesScanned: Int
+    public var scanErrors: Int
+    public var openTasksInEndedSessions: Int
+    public var durationMs: Int
+}
+
+public struct Report: Encodable, Sendable {
+    public var schemaVersion = 1
+    public var generatedAt: String
+    public var claudeDir: String
+    public var windowDays: Double
+    public var thresholds: Thresholds
+    public var live: [LiveSessionReport]
+    /// PIDs with a sessions/<pid>.json whose process is gone.
+    public var staleSessionFiles: [Int32]
+    public var needsYou: [NeedsYouItem]
+    public var backgroundTasks: [TaskReport]
+    public var health: [SessionHealth]
+    public var leftovers: Leftovers?
+    public var stats: ScanStats
+}
+
+public enum ReportEncoder {
+    public static func json(_ r: Report) throws -> Data {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return try e.encode(r)
+    }
+}
+
+/// Collects results from concurrent work.
+final class Locked<T>: @unchecked Sendable {
+    private var value: T
+    private let lock = NSLock()
+    init(_ v: T) { value = v }
+    func mutate(_ f: (inout T) -> Void) { lock.lock(); f(&value); lock.unlock() }
+    var get: T { lock.lock(); defer { lock.unlock() }; return value }
+}
+
+public enum Scanner {
+    public static func run(_ o: ScanOptions) -> Report {
+        let started = Date()
+        let th = o.thresholds
+        let fm = FileManager.default
+
+        let sessions = LiveSession.load(sessionsDir: o.claudeDir.appendingPathComponent("sessions"))
+        let alivePids = Set(sessions.filter { ProcessProbe.isAlive(pid: $0.pid) }.map(\.pid))
+        let live = sessions.filter { alivePids.contains($0.pid) }
+        let liveIds = Set(live.map(\.sessionId))
+
+        // Pick transcripts: recent ones plus every live session's.
+        let projects = o.claudeDir.appendingPathComponent("projects")
+        let cutoff = o.now - o.days * 86400
+        var picked: [String: (URL, Double)] = [:]
+        for dir in (try? fm.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil)) ?? [] {
+            let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            for f in files where f.pathExtension == "jsonl" {
+                let sid = f.deletingPathExtension().lastPathComponent
+                let m = (try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?
+                    .timeIntervalSince1970 ?? 0
+                guard m >= cutoff || liveIds.contains(sid) else { continue }
+                if let prev = picked[sid], prev.1 >= m { continue }
+                picked[sid] = (f, m)
+            }
+        }
+        let urls = picked.values.map(\.0)
+        let results = Locked<[TranscriptSummary]>([])
+        let errors = Locked(0)
+        DispatchQueue.concurrentPerform(iterations: urls.count) { i in
+            do {
+                let s = try TranscriptScanner.scan(url: urls[i], thresholds: th)
+                results.mutate { $0.append(s) }
+            } catch {
+                errors.mutate { $0 += 1 }
+            }
+        }
+        let summaries = Dictionary(results.get.map { ($0.sessionId, $0) }, uniquingKeysWith: { a, _ in a })
+
+        // Background tasks of live sessions.
+        let liveById = Dictionary(live.map { ($0.sessionId, $0) }, uniquingKeysWith: { a, _ in a })
+        var tasks: [TaskReport] = []
+        var endedOpen = 0
+        var stuckBySession: [String: Int] = [:]
+        for s in summaries.values {
+            for t in s.backgroundTasks where t.isOpen {
+                guard let ls = liveById[s.sessionId] else { endedOpen += 1; continue }
+                let out = OutputFileState.stat(t.outputPath)
+                let st = TaskAssessment.state(t, sessionAlive: true, output: out, now: o.now, thresholds: th)
+                if st == .stuck { stuckBySession[s.sessionId, default: 0] += 1 }
+                tasks.append(TaskReport(id: t.id, sessionId: s.sessionId, sessionName: ls.name, cwd: ls.cwd ?? s.cwd,
+                                        tool: t.tool, label: t.label, startedAt: t.startedAt,
+                                        ageSeconds: t.startedAt.map { o.now - $0 }, state: st,
+                                        outputPath: t.outputPath, outputBytes: out?.size,
+                                        outputIdleSeconds: out.map { o.now - $0.mtime }))
+            }
+        }
+        let stateRank: [TaskState: Int] = [.stuck: 0, .unknown: 1, .running: 2, .sessionEnded: 3]
+        tasks.sort { (stateRank[$0.state]!, -($0.ageSeconds ?? 0)) < (stateRank[$1.state]!, -($1.ageSeconds ?? 0)) }
+
+        var health: [SessionHealth] = []
+        var flagsById: [String: [HealthFlag]] = [:]
+        for s in summaries.values {
+            let f = Health.flags(for: s, stuckTasks: stuckBySession[s.sessionId] ?? 0, thresholds: th)
+            flagsById[s.sessionId] = f
+            guard !f.isEmpty else { continue }
+            health.append(SessionHealth(sessionId: s.sessionId, cwd: s.cwd, live: liveIds.contains(s.sessionId),
+                                        lastActivity: s.lastTimestamp, activeSeconds: s.activeSeconds, tokens: s.tokens,
+                                        maxContextTokens: s.maxContextTokens, compactions: s.compactions,
+                                        subagentCount: s.subagentCount, flags: f))
+        }
+        health.sort { ($0.live ? 1 : 0, $0.lastActivity ?? 0) > ($1.live ? 1 : 0, $1.lastActivity ?? 0) }
+
+        let liveReports = live.map { ls -> LiveSessionReport in
+            let s = summaries[ls.sessionId]
+            return LiveSessionReport(pid: ls.pid, sessionId: ls.sessionId, name: ls.name, cwd: ls.cwd,
+                                     entrypoint: ls.entrypoint, status: ls.status, waitingFor: ls.waitingFor,
+                                     statusAgeSeconds: ls.statusUpdatedAt.map { max(0, o.now - $0) },
+                                     startedAt: ls.startedAt, version: ls.version, transcriptFound: s != nil,
+                                     lastActivity: s?.lastTimestamp, activeSeconds: s?.activeSeconds,
+                                     maxContextTokens: s?.maxContextTokens, compactions: s?.compactions,
+                                     openBackgroundTasks: s?.backgroundTasks.filter(\.isOpen).count ?? 0,
+                                     flags: flagsById[ls.sessionId] ?? [])
+        }
+
+        var leftovers: Leftovers?
+        if o.includeLeftovers {
+            let liveCwds = live.compactMap(\.cwd).map { URL(fileURLWithPath: $0).standardizedFileURL.path }
+            let wts = o.projectsDir.map { WorktreeInspector.discover(projectsDir: $0) } ?? []
+            let reports = Locked<[WorktreeReport]>([])
+            DispatchQueue.concurrentPerform(iterations: wts.count) { i in
+                let r = WorktreeInspector.inspect(wts[i], liveCwds: liveCwds, now: o.now)
+                reports.mutate { $0.append(r) }
+            }
+            let w = reports.get.sorted { ($0.safeToRemove ? 0 : 1, -$0.sizeBytes) < ($1.safeToRemove ? 0 : 1, -$1.sizeBytes) }
+            let folders = TranscriptFolders.index(projectsRoot: projects).filter { $0.cwdState != .exists }
+                .sorted { ($0.cwdState == .gone ? 0 : 1, -$0.sizeBytes) < ($1.cwdState == .gone ? 0 : 1, -$1.sizeBytes) }
+            leftovers = Leftovers(worktrees: w, worktreeBytes: w.reduce(0) { $0 + $1.sizeBytes },
+                                  safeWorktreeBytes: w.filter(\.safeToRemove).reduce(0) { $0 + $1.sizeBytes },
+                                  transcriptFolders: folders,
+                                  goneFolderBytes: folders.filter { $0.cwdState == .gone }.reduce(0) { $0 + $1.sizeBytes })
+        }
+
+        return Report(generatedAt: ISOTime.format(o.now), claudeDir: o.claudeDir.path, windowDays: o.days,
+                      thresholds: th, live: liveReports,
+                      staleSessionFiles: sessions.filter { !alivePids.contains($0.pid) }.map(\.pid),
+                      needsYou: NeedsYou.items(live: live, isAlive: { alivePids.contains($0) }, now: o.now),
+                      backgroundTasks: tasks, health: health, leftovers: leftovers,
+                      stats: ScanStats(transcriptsScanned: summaries.count,
+                                       bytesScanned: summaries.values.reduce(0) { $0 + $1.bytes },
+                                       scanErrors: errors.get, openTasksInEndedSessions: endedOpen,
+                                       durationMs: Int(Date().timeIntervalSince(started) * 1000)))
+    }
+}

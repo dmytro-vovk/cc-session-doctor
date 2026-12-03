@@ -1,0 +1,209 @@
+import Foundation
+
+/// The facts the "safe to remove" rule looks at, split out so the rule is testable without git.
+public struct WorktreeFacts: Sendable {
+    public var dirtyCount: Int
+    public var headOnBranch: Bool
+    public var upstream: String?
+    public var ahead: Int?
+    public var secretLikeIgnored: [String]
+    public var liveSession: Bool
+    public var gitError: Bool
+}
+
+public enum WorktreeSafety {
+    /// Empty means safe: clean, HEAD reachable from a branch, nothing unpushed, no live session,
+    /// no secret-like ignored files (Claude's own cleanup does not count `.env` as work).
+    public static func blockers(_ f: WorktreeFacts) -> [String] {
+        if f.gitError { return ["git_error"] }
+        var b: [String] = []
+        if f.dirtyCount > 0 { b.append("uncommitted_changes") }
+        if !f.headOnBranch { b.append("head_not_on_any_branch") }
+        if f.upstream != nil, (f.ahead ?? 1) > 0 { b.append("unpushed_commits") }
+        if f.liveSession { b.append("live_session") }
+        if !f.secretLikeIgnored.isEmpty { b.append("secret_like_ignored_files") }
+        return b
+    }
+}
+
+public struct WorktreeReport: Encodable, Sendable {
+    public var path: String
+    public var repo: String
+    /// nil when HEAD is detached.
+    public var branch: String?
+    public var headOnBranch: Bool
+    public var dirtyCount: Int
+    public var upstream: String?
+    public var ahead: Int?
+    public var ignoredCount: Int
+    /// Paths only, never contents.
+    public var secretLikeIgnored: [String]
+    public var sizeBytes: Int64
+    public var ageDays: Int
+    public var liveSession: Bool
+    public var blockers: [String]
+    public var safeToRemove: Bool { blockers.isEmpty }
+
+    enum CodingKeys: String, CodingKey {
+        case path, repo, branch, headOnBranch, dirtyCount, upstream, ahead, ignoredCount, secretLikeIgnored,
+             sizeBytes, ageDays, liveSession, blockers, safeToRemove
+    }
+    public func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(path, forKey: .path); try c.encode(repo, forKey: .repo)
+        try c.encode(branch, forKey: .branch); try c.encode(headOnBranch, forKey: .headOnBranch)
+        try c.encode(dirtyCount, forKey: .dirtyCount); try c.encode(upstream, forKey: .upstream)
+        try c.encode(ahead, forKey: .ahead); try c.encode(ignoredCount, forKey: .ignoredCount)
+        try c.encode(secretLikeIgnored, forKey: .secretLikeIgnored); try c.encode(sizeBytes, forKey: .sizeBytes)
+        try c.encode(ageDays, forKey: .ageDays); try c.encode(liveSession, forKey: .liveSession)
+        try c.encode(blockers, forKey: .blockers); try c.encode(safeToRemove, forKey: .safeToRemove)
+    }
+}
+
+enum Run {
+    /// Runs a tool and returns stdout, or nil on a non-zero exit or launch failure.
+    static func out(_ tool: String, _ args: [String], cwd: URL? = nil) -> String? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: tool)
+        p.arguments = args
+        if let cwd { p.currentDirectoryURL = cwd }
+        var env = ProcessInfo.processInfo.environment
+        env["GIT_OPTIONAL_LOCKS"] = "0" // read-only: never take index.lock
+        env["LC_ALL"] = "C"
+        p.environment = env
+        let o = Pipe()
+        p.standardOutput = o
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return nil }
+        let data = o.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+    }
+
+    static func git(_ dir: URL, _ args: String...) -> String? {
+        out("/usr/bin/git", ["-C", dir.path] + args)
+    }
+}
+
+public enum WorktreeInspector {
+    static let secretish = try! NSRegularExpression(
+        pattern: #"(^|/)\.env|secret|\.pem$|\.key$|credentials|id_rsa|id_ed25519"#, options: [.caseInsensitive])
+
+    /// `<projects>/*/.claude/worktrees/*` and one nested level (`a/b/.claude/worktrees/*`).
+    public static func discover(projectsDir: URL) -> [URL] {
+        let fm = FileManager.default
+        func subdirs(_ u: URL) -> [URL] {
+            ((try? fm.contentsOfDirectory(at: u, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        }
+        var repos = subdirs(projectsDir)
+        repos += repos.flatMap(subdirs)
+        var out: [URL] = []
+        for r in repos {
+            let wtRoot = r.appendingPathComponent(".claude/worktrees")
+            for w in subdirs(wtRoot) where fm.fileExists(atPath: w.appendingPathComponent(".git").path) {
+                out.append(w)
+            }
+        }
+        return out.sorted { $0.path < $1.path }
+    }
+
+    public static func inspect(_ dir: URL, liveCwds: [String], now: Double) -> WorktreeReport {
+        let path = dir.standardizedFileURL.path
+        let repo = path.components(separatedBy: "/.claude/worktrees/").first ?? path
+        var gitError = false
+        func g(_ args: String...) -> String? {
+            let r = Run.out("/usr/bin/git", ["-C", path] + args)
+            if r == nil { gitError = true }
+            return r
+        }
+        let status = g("status", "--porcelain", "-unormal")?.split(separator: "\n") ?? []
+        let ignored = (g("status", "--porcelain", "--ignored=matching", "-unormal") ?? "")
+            .split(separator: "\n").filter { $0.hasPrefix("!! ") }.map { String($0.dropFirst(3)) }
+        let head = g("rev-parse", "--abbrev-ref", "HEAD")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let branch = (head == nil || head == "HEAD") ? nil : head
+        // Not an error when there is no upstream.
+        let upstream = Run.git(dir, "rev-parse", "--abbrev-ref", "@{u}")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var ahead: Int?
+        if upstream != nil { ahead = g("rev-list", "--count", "@{u}..HEAD").flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } }
+        let containing = g("for-each-ref", "--contains", "HEAD", "--format=%(refname)", "refs/heads", "refs/remotes")?
+            .split(separator: "\n").filter { !$0.hasSuffix("/HEAD") } ?? []
+        let secrets = ignored.filter {
+            secretish.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil
+        }
+        let live = liveCwds.contains { $0 == path || $0.hasPrefix(path + "/") }
+        let facts = WorktreeFacts(dirtyCount: status.count, headOnBranch: !containing.isEmpty, upstream: upstream,
+                                  ahead: ahead, secretLikeIgnored: secrets, liveSession: live, gitError: gitError)
+        let mtime = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)?
+            .timeIntervalSince1970 ?? now
+        return WorktreeReport(path: path, repo: repo, branch: branch, headOnBranch: facts.headOnBranch,
+                              dirtyCount: status.count, upstream: upstream, ahead: ahead,
+                              ignoredCount: ignored.count, secretLikeIgnored: secrets,
+                              sizeBytes: diskUsage(path), ageDays: max(0, Int((now - mtime) / 86400)),
+                              liveSession: live, blockers: WorktreeSafety.blockers(facts))
+    }
+
+    static func diskUsage(_ path: String) -> Int64 {
+        guard let o = Run.out("/usr/bin/du", ["-sk", path]),
+              let kb = Int64(o.split(whereSeparator: { $0 == "\t" || $0 == " " }).first ?? "") else { return 0 }
+        return kb * 1024
+    }
+}
+
+public enum CwdState: String, Codable, Sendable { case exists, gone, undetermined }
+
+public struct TranscriptFolder: Codable, Sendable {
+    public var name: String
+    public var path: String
+    /// The cwd recorded inside the transcripts (the folder name encoding is lossy).
+    public var cwd: String?
+    public var cwdState: CwdState
+    public var isWorktree: Bool
+    public var sessionCount: Int
+    public var sizeBytes: Int64
+    public var lastModified: Double?
+}
+
+public enum TranscriptFolders {
+    public static func index(projectsRoot: URL) -> [TranscriptFolder] {
+        let fm = FileManager.default
+        let names = ((try? fm.contentsOfDirectory(atPath: projectsRoot.path)) ?? []).sorted()
+        return names.compactMap { name in
+            let dir = projectsRoot.appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { return nil }
+            let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+                .filter { $0.pathExtension == "jsonl" }
+                .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+                .sorted { $0.1 > $1.1 }
+            var cwd: String?
+            for (f, _) in files.prefix(3) {
+                cwd = firstCwd(f)
+                if cwd != nil { break }
+            }
+            let state: CwdState = cwd.map { fm.fileExists(atPath: $0) ? .exists : .gone } ?? .undetermined
+            return TranscriptFolder(name: name, path: dir.path, cwd: cwd, cwdState: state,
+                                    isWorktree: name.contains("-claude-worktrees-") || (cwd?.contains("/.claude/worktrees/") ?? false),
+                                    sessionCount: files.count, sizeBytes: treeSize(dir),
+                                    lastModified: files.first.map { $0.1.timeIntervalSince1970 })
+        }
+    }
+
+    static func firstCwd(_ url: URL) -> String? {
+        var found: String?
+        _ = try? Lines.forEachLine(url, maxBytes: 4 << 20) { line in
+            if found == nil, let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty { found = c }
+        }
+        return found
+    }
+
+    static func treeSize(_ dir: URL) -> Int64 {
+        var total: Int64 = 0
+        let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.fileAllocatedSizeKey, .isRegularFileKey])
+        while let u = e?.nextObject() as? URL {
+            let v = try? u.resourceValues(forKeys: [.fileAllocatedSizeKey, .isRegularFileKey])
+            if v?.isRegularFile == true { total += Int64(v?.fileAllocatedSize ?? 0) }
+        }
+        return total
+    }
+}
