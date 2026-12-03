@@ -102,8 +102,9 @@ if useCache {
     let cache = TranscriptCache()
     cache.load(from: TranscriptCache.defaultURL)
     options.cache = cache
-    // Same as the app's full scan: drop this claude dir's files that left the window.
-    options.pruneCache = true
+    // Same as the app's full scan, but only for a window at least as wide as the app's:
+    // a narrower run must not shrink the cache the app relies on.
+    options.pruneCache = CLIArgs.shouldPrune(days: days)
 }
 let report = Scanner.run(options)
 if useCache, let cache = options.cache {
