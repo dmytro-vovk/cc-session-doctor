@@ -40,7 +40,9 @@ public struct MainWindow: View {
         .background { if initial == nil { FrameAutosave(name: "CCSessionMonitor.main") } }
     }
 
-    func apply(_ r: Route) {
+    func apply(_ route: Route) {
+        // A row or chip the section no longer has is dropped, not left armed.
+        let r = route.resolved(in: store.report, now: Date().timeIntervalSince1970)
         section = r.section
         filter = ""
         chip = r.chip ?? "all"

@@ -388,3 +388,33 @@ public enum Chips {
             + (undetermined > 0 ? [Chip(id: "undetermined", title: "Undetermined", count: undetermined)] : [])
     }
 }
+
+extension Route {
+    /// This route with its row and chip dropped when the section has no such row or chip, so a
+    /// stale route never leaves a selection or chip armed for a row that appears later. Kept as
+    /// is while the data it needs is not scanned yet.
+    public func resolved(in report: Report?, now: Double) -> Route {
+        guard let r = report else { return self }
+        let ids: [String]
+        let chips: [Chip]
+        switch section {
+        case .sessions: ids = Rows.sessions(r, now: now).map(\.id); chips = []
+        case .tasks: ids = Rows.tasks(r, now: now).map(\.id); chips = []
+        case .health:
+            let rows = Rows.health(r, now: now)
+            ids = rows.map(\.id); chips = Chips.health(rows)
+        case .worktrees:
+            guard r.leftovers != nil else { return self }
+            let rows = Rows.worktrees(r)
+            ids = rows.map(\.id); chips = Chips.worktrees(rows)
+        case .folders:
+            guard r.leftovers != nil else { return self }
+            let rows = Rows.folders(r)
+            ids = rows.map(\.id); chips = Chips.folders(rows)
+        }
+        var out = self
+        if let s = selectedId, !ids.contains(s) { out.selectedId = nil }
+        if let c = chip, c != "all", !chips.contains(where: { $0.id == c }) { out.chip = nil }
+        return out
+    }
+}

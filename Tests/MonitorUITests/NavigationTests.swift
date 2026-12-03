@@ -83,3 +83,24 @@ import Testing
         #expect(store.route == nil)
     }
 }
+
+/// A route keeps only a row and a chip that exist in its section, so nothing stays armed.
+@Suite struct RouteResolveTests {
+    let r = SampleReports.attention(now: 10_000)
+
+    @Test func existingRowAndChipAreKept() {
+        let route = Route(.health, selectedId: "s-mobile").resolved(in: r, now: 10_000)
+        #expect(route == Route(.health, selectedId: "s-mobile"))
+        #expect(Route(.worktrees, chip: "safe").resolved(in: r, now: 10_000) == Route(.worktrees, chip: "safe"))
+    }
+
+    @Test func missingRowAndChipAreDropped() {
+        #expect(Route(.tasks, selectedId: "nope").resolved(in: r, now: 10_000) == Route(.tasks))
+        #expect(Route(.folders, chip: "nope").resolved(in: r, now: 10_000) == Route(.folders))
+    }
+
+    @Test func noReportYetKeepsTheRoute() {
+        let route = Route(.sessions, selectedId: "101", chip: "x")
+        #expect(route.resolved(in: nil, now: 10_000) == route)
+    }
+}
