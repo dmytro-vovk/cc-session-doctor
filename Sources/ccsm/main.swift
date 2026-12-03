@@ -108,7 +108,7 @@ if useCache {
 }
 let report = Scanner.run(options)
 if useCache, let cache = options.cache {
-    do { try cache.save(to: TranscriptCache.defaultURL) } catch {
+    do { try cache.saveIfDirty(to: TranscriptCache.defaultURL) } catch {
         FileHandle.standardError.write(Data("ccsm: could not save cache: \(error)\n".utf8))
     }
 }
