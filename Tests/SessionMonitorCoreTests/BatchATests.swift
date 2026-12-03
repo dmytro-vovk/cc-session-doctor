@@ -40,3 +40,14 @@ import Testing
         #expect(r?.utf8.count == 2_000_000)
     }
 }
+
+@Suite struct TranscriptFolderScanTests {
+    @Test func firstCwdStopsAtFirstMatch() throws {
+        let d = try TempDir()
+        let u = try d.write("a.jsonl", "{\"cwd\":\"/a\"}\n{\"x\":1}\n{\"x\":2}\n")
+        var visited = 0
+        try Lines.forEachLineWhile(u) { _ in visited += 1; return false }
+        #expect(visited == 1)
+        #expect(TranscriptFolders.firstCwd(u) == "/a")
+    }
+}

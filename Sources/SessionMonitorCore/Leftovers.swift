@@ -225,8 +225,9 @@ public enum TranscriptFolders {
 
     static func firstCwd(_ url: URL) -> String? {
         var found: String?
-        _ = try? Lines.forEachLine(url, maxBytes: 4 << 20) { line in
-            if found == nil, let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty { found = c }
+        _ = try? Lines.forEachLineWhile(url, maxBytes: 4 << 20) { line in
+            if let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty { found = c; return false }
+            return true
         }
         return found
     }

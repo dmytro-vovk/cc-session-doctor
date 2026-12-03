@@ -84,6 +84,12 @@ enum Lines {
     /// Calls `body` for every non-empty line of the file. Returns the byte count read.
     @discardableResult
     static func forEachLine(_ url: URL, maxBytes: Int? = nil, _ body: (LineView) -> Void) throws -> Int {
+        try forEachLineWhile(url, maxBytes: maxBytes) { body($0); return true }
+    }
+
+    /// Like `forEachLine`, but stops as soon as `body` returns false.
+    @discardableResult
+    static func forEachLineWhile(_ url: URL, maxBytes: Int? = nil, _ body: (LineView) -> Bool) throws -> Int {
         let data = try Data(contentsOf: url, options: .alwaysMapped)
         let total = min(data.count, maxBytes ?? data.count)
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
@@ -93,7 +99,7 @@ enum Lines {
                 let rest = total - start
                 let nl = memchr(p + start, 0x0A, rest)
                 let end = nl.map { UnsafePointer<UInt8>($0.assumingMemoryBound(to: UInt8.self)) - p } ?? total
-                if end > start { body(LineView(base: p + start, count: end - start, offset: start)) }
+                if end > start, !body(LineView(base: p + start, count: end - start, offset: start)) { return }
                 start = end + 1
             }
         }
