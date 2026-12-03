@@ -91,6 +91,21 @@ public enum Fmt {
         ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
     }
 
+    public static func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+
+    /// 999, 966K, 1.3M
+    public static func tokens(_ n: Int) -> String {
+        if n >= 1_000_000 { return String(format: "%.1fM", (Double(n) / 100_000).rounded() / 10) }
+        if n >= 1_000 { return "\(n / 1_000)K" }
+        return "\(n)"
+    }
+
+    /// Seconds since the report was generated (never negative). Ages in the report are as of
+    /// `generatedAt`; adding this keeps them moving between scans.
+    public static func elapsed(_ r: Report, now: Double) -> Double {
+        max(0, now - (ISOTime.parse(r.generatedAt) ?? now))
+    }
+
     /// `repo › worktree` for Claude worktrees, else the path with `~` for home.
     public static func path(_ p: String?, home: String = NSHomeDirectory()) -> String {
         guard let p else { return "?" }
