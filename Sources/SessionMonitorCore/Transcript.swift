@@ -366,14 +366,16 @@ public final class TranscriptCache: @unchecked Sendable {
     }
 
     /// Bump when the saved layout or the meaning of a saved field changes.
-    static let fileVersion = 1
+    /// 2: entries saved before the escaped-cwd fallback have `acc.cwd == nil` for good, so they are
+    /// ignored (the file name embeds the version) and every transcript is rescanned once.
+    static let fileVersion = 2
 
     struct SavedFile: Codable {
         var version: Int
         var entries: [String: Entry]
     }
 
-    /// `~/Library/Caches/cc-session-monitor/transcripts-v1.plist`
+    /// `~/Library/Caches/cc-session-monitor/transcripts-v2.plist`
     public static var defaultURL: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("cc-session-monitor", isDirectory: true)

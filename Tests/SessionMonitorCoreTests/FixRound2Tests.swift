@@ -75,3 +75,17 @@ private func filteredRepo(driver: String, extra: [(String, String)]) throws -> (
         #expect(WorktreeInspector.filterEnv(names: [])["GIT_CONFIG_COUNT"] == "0")
     }
 }
+
+@Suite struct R2CacheVersionTests {
+    @Test func aVersion1FileIsNotLoaded() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [userPrompt(0)])
+        var e = TranscriptCache.Entry()
+        _ = try TranscriptScanner.summarise(url: f, entry: &e, thresholds: Thresholds())
+        let enc = PropertyListEncoder(); enc.outputFormat = .binary
+        let file = d.path("c.plist")
+        try enc.encode(TranscriptCache.SavedFile(version: 1, entries: [f.path: e])).write(to: file)
+        #expect(!TranscriptCache().load(from: file))
+        #expect(TranscriptCache.fileVersion >= 2)
+    }
+}
