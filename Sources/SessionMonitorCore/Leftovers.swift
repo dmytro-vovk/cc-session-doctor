@@ -80,8 +80,11 @@ enum Run {
         return p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
     }
 
+    /// Never let an inspected repo's config run a command (`core.fsmonitor` is executed by `git status`).
+    static let gitSafety = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"]
+
     static func git(_ dir: URL, _ args: String...) -> String? {
-        out("/usr/bin/git", ["-C", dir.path] + args)
+        out("/usr/bin/git", gitSafety + ["-C", dir.path] + args)
     }
 }
 
@@ -113,7 +116,7 @@ public enum WorktreeInspector {
         let repo = path.components(separatedBy: "/.claude/worktrees/").first ?? path
         var gitError = false
         func g(_ args: String...) -> String? {
-            let r = Run.out("/usr/bin/git", ["-C", path] + args)
+            let r = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args)
             if r == nil { gitError = true }
             return r
         }
