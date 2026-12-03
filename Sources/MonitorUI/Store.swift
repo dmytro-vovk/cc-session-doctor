@@ -71,7 +71,7 @@ public final class Store: ObservableObject {
     /// with an empty cache (the first full scan saves on its own).
     func saveForQuit() {
         guard cacheReady else { return }
-        try? cache.save(to: cacheURL)
+        try? cache.saveIfDirty(to: cacheURL)
     }
 
     private func tick() {
@@ -143,7 +143,7 @@ public final class Store: ObservableObject {
         Task.detached(priority: .utility) {
             if loadFirst { cache.load(from: cacheURL) }
             let r = Scanner.run(opts)
-            try? cache.save(to: cacheURL)
+            try? cache.saveIfDirty(to: cacheURL)
             await MainActor.run {
                 self.fullScanning = false
                 self.cacheReady = true

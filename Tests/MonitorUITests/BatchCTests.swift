@@ -43,3 +43,34 @@ import Testing
         #expect(h?.flags.map(\.kind) == ["context_bloat"])
     }
 }
+
+@Suite struct CacheSaveTests {
+    /// Waits (bounded) for the Store's full scan to finish.
+    @MainActor static func fullScan(_ store: Store) async throws {
+        store.refreshFull()
+        let deadline = Date().addingTimeInterval(10)
+        while store.fullScanning, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        try #require(!store.fullScanning)
+    }
+
+    @MainActor @Test func aFullScanWithNothingNewDoesNotRewriteTheCache() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-cache-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let proj = dir.appendingPathComponent("projects/p")
+        try FileManager.default.createDirectory(at: proj, withIntermediateDirectories: true)
+        let line = "{\"type\":\"user\",\"timestamp\":\"\(ISOTime.format(Date().timeIntervalSince1970))\",\"cwd\":\"/tmp/r\",\"sessionId\":\"S1\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n"
+        try Data(line.utf8).write(to: proj.appendingPathComponent("S1.jsonl"))
+        let cacheFile = dir.appendingPathComponent("c.plist")
+        let store = Store(claudeDir: dir, projectsDir: dir, cacheURL: cacheFile)
+
+        try await Self.fullScan(store)
+        #expect(FileManager.default.fileExists(atPath: cacheFile.path))
+        // Make the file look old: a rewrite would bring the modification date back to now.
+        let old = Date(timeIntervalSince1970: 1_000_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: cacheFile.path)
+
+        try await Self.fullScan(store)
+        let m = try FileManager.default.attributesOfItem(atPath: cacheFile.path)[.modificationDate] as? Date
+        #expect(m == old)
+    }
+}
