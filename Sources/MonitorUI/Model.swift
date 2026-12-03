@@ -50,6 +50,14 @@ public enum Merge {
         return r
     }
 
+    /// `combine`, then keeps any live-session blockers it added in `full`, so they survive
+    /// later fast scans until the next full scan brings fresh git facts.
+    public static func step(full: inout Report?, fast: Report) -> Report {
+        let r = combine(full: full, fast: fast)
+        if full != nil, let l = r.leftovers { full?.leftovers = l }
+        return r
+    }
+
     /// Adds the live-session blocker for sessions started since the full scan, so a worktree
     /// someone just started working in stops showing as safe. Never removes it: a session that
     /// ended may have left changes only a new full scan (fresh git facts) can see.

@@ -147,3 +147,18 @@ func liveRow(_ id: String) -> LiveSessionReport {
         #expect(m.leftovers!.worktrees[0].blockers == ["live_session"])
     }
 }
+
+@Suite struct StickyBlockerTests {
+    @Test func blockerAddedByOneFastScanSurvivesTheNext() {
+        let w = WorktreeReport(path: "/r/.claude/worktrees/a", repo: "/r", branch: nil, headOnBranch: true,
+                               dirtyCount: 0, upstream: nil, ahead: nil, ignoredCount: 0, secretLikeIgnored: [],
+                               sizeBytes: 10, ageDays: 1, liveSession: false, blockers: [])
+        var full: Report? = report(leftovers: Leftovers(worktrees: [w], worktreeBytes: 10, safeWorktreeBytes: 10,
+                                                        transcriptFolders: [], goneFolderBytes: 0))
+        var row = liveRow("s"); row.cwd = "/r/.claude/worktrees/a"
+        _ = Merge.step(full: &full, fast: report(live: [row]))
+        let after = Merge.step(full: &full, fast: report()) // session ended
+        #expect(after.leftovers!.worktrees[0].blockers == ["live_session"])
+        #expect(after.leftovers!.safeWorktreeBytes == 0)
+    }
+}

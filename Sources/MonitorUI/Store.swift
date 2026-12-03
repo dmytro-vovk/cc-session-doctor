@@ -66,7 +66,7 @@ public final class Store: ObservableObject {
             await MainActor.run {
                 self.fastRunning = false
                 guard gen == self.generation else { return }
-                self.report = Merge.combine(full: self.full, fast: r)
+                self.report = Merge.step(full: &self.full, fast: r)
                 self.lastFastScan = Date()
             }
         }
