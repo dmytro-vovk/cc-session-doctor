@@ -132,7 +132,7 @@ public enum Scanner {
         let fm = FileManager.default
 
         let sessions = LiveSession.load(sessionsDir: o.claudeDir.appendingPathComponent("sessions"))
-        let alivePids = Set(sessions.filter { ProcessProbe.isAlive(pid: $0.pid) }.map(\.pid))
+        let alivePids = Set(sessions.filter { ProcessProbe.isAlive($0) }.map(\.pid))
         let live = sessions.filter { alivePids.contains($0.pid) }
         let liveIds = Set(live.map(\.sessionId))
 

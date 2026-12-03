@@ -46,6 +46,33 @@ public enum ProcessProbe {
         if kill(pid, 0) == 0 { return true }
         return errno == EPERM
     }
+
+    /// When the process started, in seconds since the epoch; nil if it does not exist or cannot be read.
+    public static func startTime(pid: Int32) -> Double? {
+        guard pid > 0 else { return nil }
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0) == 0, size > 0,
+              info.kp_proc.p_pid == pid else { return nil }
+        let t = info.kp_proc.p_starttime
+        return Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000
+    }
+
+    /// Slack between a session's `startedAt` and its process's start time.
+    static let startSlack = 60.0
+
+    /// False when the process started more than a minute after the session did: the PID was reused.
+    /// True when either time is unknown.
+    public static func matches(processStart: Double?, sessionStartedAt: Double?) -> Bool {
+        guard let p = processStart, let s = sessionStartedAt else { return true }
+        return p <= s + startSlack
+    }
+
+    /// Whether this session's own process is still running (not just some process with the same PID).
+    public static func isAlive(_ s: LiveSession) -> Bool {
+        isAlive(pid: s.pid) && matches(processStart: startTime(pid: s.pid), sessionStartedAt: s.startedAt)
+    }
 }
 
 public struct NeedsYouItem: Codable, Sendable, Equatable {
