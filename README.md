@@ -17,6 +17,8 @@ swift build -c release
 .build/release/ccsm --no-leftovers   # skip worktree/transcript-folder inventory
 ```
 
+`--bench` scans twice with a transcript cache and prints timings and memory footprint.
+
 Options: `--days N` (transcripts modified in the last N days, default 14),
 `--claude-dir` (default `~/.claude`), `--projects-dir` (default `~/Projects`).
 
@@ -30,8 +32,10 @@ scripts/make-app.sh --open      # builds dist/CCSessionMonitor.app and starts it
 
 A menu bar icon (no Dock icon) with the same sections as the CLI. The icon shows a count
 when sessions are waiting on you or background tasks are stuck. Live data refreshes every
-30 s (live sessions only); the full scan with health history and leftovers runs at start,
-every 10 min, and from the refresh button. Read-only: the only action is Show in Finder.
+10 s (live sessions only); the full scan with health history and leftovers runs at start,
+every 10 min, and from the refresh button. The app keeps a transcript cache in memory, so
+after the first full scan each scan reads only bytes appended since the last one (on the
+author's machine: first full scan ~5.5 s for 5.5 GB, later scans ~50 ms, ~110-160 MB). Read-only: the only action is Show in Finder.
 `CCSessionMonitor --snapshot out.png` renders the panel from a full scan to a PNG.
 
 ## What it reads
@@ -74,5 +78,6 @@ Thresholds are the starting points from the research and are included in the rep
 
 ## Not yet
 
-Incremental reads (byte offsets), repeated hook-block detection, hooks-based live events,
+A cache that survives restarts (the CLI and the app's first scan read everything),
+repeated hook-block detection, hooks-based live events,
 `claude agents --json`, and any cleanup action.

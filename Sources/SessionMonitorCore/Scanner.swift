@@ -9,6 +9,11 @@ public struct ScanOptions: Sendable {
     public var now: Double
     public var includeLeftovers: Bool
     public var thresholds = Thresholds()
+    /// Reuse earlier reads: only bytes appended since the last scan are read. nil = read all.
+    public var cache: TranscriptCache?
+    /// After the scan, drop cache entries for transcripts this scan did not pick (left the window).
+    /// Only for window scans: a live-only scan picks a subset.
+    public var pruneCache = false
 
     public init(claudeDir: URL, projectsDir: URL?, days: Double, now: Double, includeLeftovers: Bool) {
         self.claudeDir = claudeDir; self.projectsDir = projectsDir; self.days = days
@@ -75,7 +80,10 @@ public struct Leftovers: Encodable, Sendable {
 
 public struct ScanStats: Codable, Sendable {
     public var transcriptsScanned: Int
+    /// Total size of the scanned transcripts, subagent transcripts included.
     public var bytesScanned: Int
+    /// Bytes actually read this run (smaller than bytesScanned when a cache was used).
+    public var bytesRead: Int
     public var scanErrors: Int
     public var openTasksInEndedSessions: Int
     public var durationMs: Int
@@ -144,13 +152,19 @@ public enum Scanner {
         let results = Locked<[TranscriptSummary]>([])
         let errors = Locked(0)
         DispatchQueue.concurrentPerform(iterations: urls.count) { i in
-            do {
-                let s = try TranscriptScanner.scan(url: urls[i], thresholds: th)
-                results.mutate { $0.append(s) }
-            } catch {
-                errors.mutate { $0 += 1 }
+            // JSONSerialization objects are autoreleased; without a pool per file they pile up
+            // on the worker threads until the whole scan ends.
+            autoreleasepool {
+                do {
+                    let s = try o.cache.map { try $0.summary(url: urls[i], thresholds: th) }
+                        ?? TranscriptScanner.scan(url: urls[i], thresholds: th)
+                    results.mutate { $0.append(s) }
+                } catch {
+                    errors.mutate { $0 += 1 }
+                }
             }
         }
+        if o.pruneCache { o.cache?.retain(only: Set(urls.map(\.path))) }
         let summaries = Dictionary(results.get.map { ($0.sessionId, $0) }, uniquingKeysWith: { a, _ in a })
 
         // Background tasks of live sessions.
@@ -223,7 +237,8 @@ public enum Scanner {
                       needsYou: NeedsYou.items(live: live, isAlive: { alivePids.contains($0) }, now: o.now),
                       backgroundTasks: tasks, health: health, leftovers: leftovers,
                       stats: ScanStats(transcriptsScanned: summaries.count,
-                                       bytesScanned: summaries.values.reduce(0) { $0 + $1.bytes },
+                                       bytesScanned: summaries.values.reduce(0) { $0 + $1.bytes + $1.subagentBytes },
+                                       bytesRead: summaries.values.reduce(0) { $0 + $1.bytesRead },
                                        scanErrors: errors.get, openTasksInEndedSessions: endedOpen,
                                        durationMs: Int(Date().timeIntervalSince(started) * 1000)))
     }

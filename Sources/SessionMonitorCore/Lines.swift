@@ -39,6 +39,31 @@ struct LineView {
 }
 
 enum Lines {
+    /// Reads from byte `from` to the end. Every newline-terminated line goes to `line`; a final
+    /// line without a newline (possibly still being written) goes to `tail`. Returns the offset
+    /// just past the last newline (where the next read should start) and the file size.
+    static func read(_ url: URL, from: Int, line: (LineView) -> Void, tail: (LineView) -> Void) throws
+        -> (committed: Int, size: Int) {
+        let data = try Data(contentsOf: url, options: .alwaysMapped)
+        let total = data.count
+        var committed = min(from, total)
+        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            guard let p = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+            var start = committed
+            while start < total {
+                guard let nl = memchr(p + start, 0x0A, total - start) else {
+                    tail(LineView(base: p + start, count: total - start))
+                    return
+                }
+                let end = UnsafePointer<UInt8>(nl.assumingMemoryBound(to: UInt8.self)) - p
+                if end > start { line(LineView(base: p + start, count: end - start)) }
+                start = end + 1
+                committed = start
+            }
+        }
+        return (committed, total)
+    }
+
     /// Calls `body` for every non-empty line of the file. Returns the byte count read.
     @discardableResult
     static func forEachLine(_ url: URL, maxBytes: Int? = nil, _ body: (LineView) -> Void) throws -> Int {

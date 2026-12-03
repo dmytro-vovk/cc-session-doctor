@@ -12,6 +12,7 @@ open background tasks, session health flags, leftover worktrees and transcripts.
   --claude-dir DIR   default ~/.claude
   --projects-dir DIR repos holding .claude/worktrees (default ~/Projects)
   --no-leftovers     skip the worktree and transcript-folder inventory (faster)
+  --bench            scan twice with a transcript cache and print timings
 """
 
 func fail(_ msg: String) -> Never {
@@ -25,6 +26,7 @@ var days = 14.0
 var claudeDir = home.appendingPathComponent(".claude")
 var projectsDir = home.appendingPathComponent("Projects")
 var leftovers = true
+var bench = false
 var args = CommandLine.arguments.dropFirst()
 @MainActor func value(_ flag: String) -> String {
     guard let v = args.popFirst() else { fail("\(flag) needs a value") }
@@ -40,11 +42,36 @@ while let a = args.popFirst() {
     case "--claude-dir": claudeDir = URL(fileURLWithPath: (value(a) as NSString).expandingTildeInPath)
     case "--projects-dir": projectsDir = URL(fileURLWithPath: (value(a) as NSString).expandingTildeInPath)
     case "--no-leftovers": leftovers = false
+    case "--bench": bench = true
     case "-h", "--help": print(usage); exit(0)
     default: fail("unknown argument \(a)")
     }
 }
 guard FileManager.default.fileExists(atPath: claudeDir.path) else { fail("no such directory: \(claudeDir.path)") }
+
+/// Physical footprint in MB (what Activity Monitor shows as Memory).
+func footprintMB() -> Int {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let kr = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+        }
+    }
+    return kr == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : -1
+}
+
+if bench {
+    var o = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: days,
+                        now: Date().timeIntervalSince1970, includeLeftovers: false)
+    o.cache = TranscriptCache()
+    for run in ["cold", "warm"] {
+        o.now = Date().timeIntervalSince1970
+        let r = Scanner.run(o)
+        print("\(run): \(r.stats.transcriptsScanned) transcripts, read \(r.stats.bytesRead) of \(r.stats.bytesScanned) bytes in \(r.stats.durationMs) ms, footprint \(footprintMB()) MB")
+    }
+    exit(0)
+}
 
 let now = Date().timeIntervalSince1970
 let report = Scanner.run(ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: days,

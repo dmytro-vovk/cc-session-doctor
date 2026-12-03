@@ -8,7 +8,7 @@ func report(live: [LiveSessionReport] = [], needs: [NeedsYouItem] = [], tasks: [
     Report(generatedAt: ISOTime.format(at), claudeDir: "/c", windowDays: 14, thresholds: Thresholds(),
            live: live, staleSessionFiles: [], needsYou: needs, backgroundTasks: tasks, health: health,
            leftovers: leftovers,
-           stats: ScanStats(transcriptsScanned: 0, bytesScanned: 0, scanErrors: 0, openTasksInEndedSessions: 0, durationMs: 0))
+           stats: ScanStats(transcriptsScanned: 0, bytesScanned: 0, bytesRead: 0, scanErrors: 0, openTasksInEndedSessions: 0, durationMs: 0))
 }
 
 func need(_ id: String, _ status: String, wait: Double = 60) -> NeedsYouItem {

@@ -2,8 +2,8 @@ import Foundation
 import SessionMonitorCore
 
 /// Runs scans off the main thread and publishes the merged report.
-/// Fast scan (live sessions only, no leftovers) every `fastInterval` (a few seconds of CPU
-/// with large live transcripts until reads are incremental);
+/// Fast scan (live sessions only, no leftovers) every `fastInterval`; with the transcript
+/// cache it reads only bytes appended since the previous scan (tens of ms);
 /// full scan (14-day window + leftovers) every `fullInterval` or on demand.
 @MainActor
 public final class Store: ObservableObject {
@@ -14,10 +14,12 @@ public final class Store: ObservableObject {
 
     public let claudeDir: URL
     public let projectsDir: URL
-    public var fastInterval: TimeInterval = 30
+    public var fastInterval: TimeInterval = 10
     public var fullInterval: TimeInterval = 600
 
     private var full: Report?
+    /// Shared by fast and full scans: after the first full scan, each scan reads only new bytes.
+    private let cache = TranscriptCache()
     /// Bumped when a full scan starts; a fast scan started before that is discarded.
     private var generation = 0
     private var fastRunning = false
@@ -59,8 +61,9 @@ public final class Store: ObservableObject {
         guard !fastRunning, !fullScanning else { return }
         fastRunning = true
         let gen = generation
-        let opts = ScanOptions(claudeDir: claudeDir, projectsDir: nil, days: 0,
+        var opts = ScanOptions(claudeDir: claudeDir, projectsDir: nil, days: 0,
                                now: Date().timeIntervalSince1970, includeLeftovers: false)
+        opts.cache = cache
         Task.detached(priority: .utility) {
             let r = Scanner.run(opts)
             await MainActor.run {
@@ -76,8 +79,10 @@ public final class Store: ObservableObject {
         guard !fullScanning else { return }
         fullScanning = true
         generation += 1
-        let opts = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: 14,
+        var opts = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: 14,
                                now: Date().timeIntervalSince1970, includeLeftovers: true)
+        opts.cache = cache
+        opts.pruneCache = true
         Task.detached(priority: .utility) {
             let r = Scanner.run(opts)
             await MainActor.run {
