@@ -67,7 +67,9 @@ private func appendConfig(_ wt: URL, _ text: String) throws {
         try git4(["add", "sub"], wt); try git4(["commit", "-qm", "c"], wt)
         let r = WorktreeInspector.inspect(wt, liveCwds: [], now: Date().timeIntervalSince1970)
         #expect(!FileManager.default.fileExists(atPath: probe))
-        #expect(r.blockers.contains("git_error"))
+        // Not a git failure: the worktree's own facts are still read, and it is never safe.
+        #expect(r.blockers == ["submodules_not_checked"])
+        #expect(!r.safeToRemove)
     }
 
     @Test func onlyTouchedFileIsNotDirty() throws {

@@ -87,7 +87,8 @@ own cache file (app always, CLI with `--cache`). Output goes to stdout only; bac
   `subagent_heavy` (subagent tokens > main-thread tokens, or > 100 subagents), `stuck_task`.
   Tokens are deduped by `message.id`.
 - **leftovers.worktrees**: `safeToRemove` when there are no `blockers`:
-  `uncommitted_changes`, `head_not_on_any_branch`, `unpushed_commits`, `live_session`,
+  `uncommitted_changes`, `head_not_on_any_branch`, `unpushed_commits`,
+  `submodules_not_checked` (the index has gitlinks; git is never run inside them), `live_session`,
   `secret_like_ignored_files` (e.g. `.env`; listed by path), `git_error`.
 - **leftovers.transcriptFolders**: folders whose recorded `cwd` no longer exists (`gone`) or
   could not be read (`undetermined`).

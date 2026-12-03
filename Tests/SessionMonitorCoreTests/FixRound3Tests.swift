@@ -74,6 +74,10 @@ private func plainRepo() throws -> (root: URL, wt: URL) {
         let r = WorktreeInspector.inspect(wt, liveCwds: [], now: Date().timeIntervalSince1970)
         #expect(r.upstream == "gone")
         #expect(!r.safeToRemove)
+        // The upstream ref is gone (deleted on the remote): ahead is unknown, which blocks as unpushed;
+        // it is not a git failure, so the worktree's other facts stay visible.
+        #expect(r.ahead == nil)
+        #expect(r.blockers == ["unpushed_commits"])
     }
 }
 

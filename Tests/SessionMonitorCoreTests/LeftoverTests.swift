@@ -38,6 +38,8 @@ func sh(_ dir: URL, _ args: String...) throws -> String {
         #expect(WorktreeSafety.blockers(f) == ["live_session"])
         f = facts(); f.secretLikeIgnored = [".env"]
         #expect(WorktreeSafety.blockers(f) == ["secret_like_ignored_files"])
+        f = facts(); f.hasSubmodules = true
+        #expect(WorktreeSafety.blockers(f) == ["submodules_not_checked"])
         f = facts(); f.gitError = true
         #expect(WorktreeSafety.blockers(f) == ["git_error"])
     }

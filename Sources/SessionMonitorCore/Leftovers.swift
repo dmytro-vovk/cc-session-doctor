@@ -9,6 +9,9 @@ public struct WorktreeFacts: Sendable {
     public var secretLikeIgnored: [String]
     public var liveSession: Bool
     public var gitError: Bool
+    /// The index has gitlinks (embedded repos). We never run git inside them (their config could run
+    /// commands), so their own uncommitted work is unknown: never safe.
+    public var hasSubmodules = false
 }
 
 public enum WorktreeSafety {
@@ -20,6 +23,7 @@ public enum WorktreeSafety {
         if f.dirtyCount > 0 { b.append("uncommitted_changes") }
         if !f.headOnBranch { b.append("head_not_on_any_branch") }
         if f.upstream != nil, (f.ahead ?? 1) > 0 { b.append("unpushed_commits") }
+        if f.hasSubmodules { b.append("submodules_not_checked") }
         if f.liveSession { b.append("live_session") }
         if !f.secretLikeIgnored.isEmpty { b.append("secret_like_ignored_files") }
         return b
@@ -171,7 +175,7 @@ public enum WorktreeInspector {
     public static func inspect(_ dir: URL, liveCwds: [String], now: Double) -> WorktreeReport {
         let path = dir.standardizedFileURL.path
         let repo = path.components(separatedBy: "/.claude/worktrees/").first ?? path
-        var gitError = false
+        var gitError = false, hasSubmodules = false
         var env = Run.gitEnv
         func g(_ args: [String]) -> String? {
             let r = Run.gitOut(["-C", path] + args, env: env)
@@ -193,9 +197,9 @@ public enum WorktreeInspector {
         }
         if let cfg = Run.gitOut(["-C", path, "config", "--null", "--list"], env: Run.gitEnv) {
             env = filterEnv(names: filterDriverNames(fromNullConfig: cfg)).merging(Run.gitEnv) { a, _ in a }
-            // 1. A gitlink (mode 160000) is an embedded repo: we do not descend into it, and such a
-            // worktree is never reported as safe.
-            if let staged = gz(["ls-files", "--stage", "-z"]), staged.contains(where: { $0.hasPrefix("160000 ") }) { gitError = true }
+            // 1. A gitlink (mode 160000) is an embedded repo: we do not descend into it (every call below
+            // passes --ignore-submodules=all), and such a worktree is never reported as safe.
+            if let staged = gz(["ls-files", "--stage", "-z"]), staged.contains(where: { $0.hasPrefix("160000 ") }) { hasSubmodules = true }
             // 2. Stat-dirty tracked paths (index not refreshed); verify content of plain M entries by hashing
             // the file without filters and comparing with the index sha.
             if let tokens = gz(["diff-files", "-z", "--ignore-submodules=all"]) {
@@ -235,14 +239,19 @@ public enum WorktreeInspector {
         // it succeeds with empty output when there is no upstream (and a failure sets gitError).
         // Detached HEAD has none. A configured upstream whose ref is gone is still reported (ahead is
         // then unknown, which blocks).
-        var upstream: String?
+        var upstream: String?, upstreamRef: String?
         if let fullRef, branch != nil {
-            let u = g("for-each-ref", "--format=%(upstream:short)", fullRef)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            upstream = (u?.isEmpty ?? true) ? nil : u
+            let u = g("for-each-ref", "--format=%(upstream:short)%00%(upstream)", fullRef)?
+                .trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\0", omittingEmptySubsequences: false)
+            if let u, u.count == 2, !u[0].isEmpty { upstream = String(u[0]); upstreamRef = String(u[1]) }
         }
         var ahead: Int?
-        if upstream != nil { ahead = g("rev-list", "--count", "@{u}..HEAD").flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } }
+        // An upstream deleted on the remote leaves its ref missing: ahead stays unknown (blocks as
+        // unpushed) without being a git failure. for-each-ref on the ref exits 0 either way.
+        if let upstreamRef, let found = g("for-each-ref", "--format=%(refname)", upstreamRef),
+           !found.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            ahead = g("rev-list", "--count", "@{u}..HEAD").flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
         let containing = g("for-each-ref", "--contains", "HEAD", "--format=%(refname)", "refs/heads", "refs/remotes")?
             .split(separator: "\n").filter { !$0.hasSuffix("/HEAD") } ?? []
         // Every ignored file, not just top-level entries: `--ignored=matching` shows a wholly
@@ -259,7 +268,8 @@ public enum WorktreeInspector {
             return rc == realPath || rc.hasPrefix(realPath + "/")
         }
         let facts = WorktreeFacts(dirtyCount: dirtyPaths.count, headOnBranch: !containing.isEmpty, upstream: upstream,
-                                  ahead: ahead, secretLikeIgnored: secrets, liveSession: live, gitError: gitError)
+                                  ahead: ahead, secretLikeIgnored: secrets, liveSession: live, gitError: gitError,
+                                  hasSubmodules: hasSubmodules)
         let mtime = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)?
             .timeIntervalSince1970 ?? now
         return WorktreeReport(path: path, repo: repo, branch: branch, headOnBranch: facts.headOnBranch,
