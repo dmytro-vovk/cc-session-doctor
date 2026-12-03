@@ -53,3 +53,26 @@ func touchFuture5(_ url: URL) throws {
         #expect(r.ahead == nil)
     }
 }
+
+@Suite struct R5GitlinkTests {
+    @Test func stagedRemovalOfAGitlinkIsDirtAndRunsNothing() throws {
+        let (root, wt) = tmpWorktree5()
+        let probe = root.appendingPathComponent("PWNED").path
+        try newRepo5(wt)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sub = wt.appendingPathComponent("sub")
+        try newRepo5(sub)
+        try write5(sub, ".gitattributes", "* filter=x\n"); try write5(sub, "g.txt", "hi\n")
+        try git5(["add", "-A"], sub); try git5(["commit", "-qm", "c"], sub)
+        try git5(["config", "filter.x.clean", "touch \(probe); cat"], sub)
+        try touchFuture5(sub.appendingPathComponent("g.txt"))
+        try git5(["add", "sub"], wt); try git5(["commit", "-qm", "c"], wt)
+        try git5(["rm", "-q", "--cached", "sub"], wt)
+        // Gone from disk too, so only the staged removal can show it.
+        try FileManager.default.removeItem(at: sub)
+        let r = WorktreeInspector.inspect(wt, liveCwds: [], now: 0)
+        #expect(!FileManager.default.fileExists(atPath: probe))
+        #expect(r.dirtyCount >= 1)
+        #expect(!r.safeToRemove)
+    }
+}

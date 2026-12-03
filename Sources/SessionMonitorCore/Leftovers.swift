@@ -226,7 +226,9 @@ public enum WorktreeInspector {
                 }
             }
             // 3. Staged paths (fails on an unborn HEAD: gitError). 4. Untracked. 5. Ignored.
-            for p in gz(["diff-index", "--cached", "-z", "--name-only", "--ignore-submodules=all", "HEAD"]) ?? [] { dirtyPaths.insert(p) }
+            // No --ignore-submodules here: `diff-index --cached` compares the index with HEAD only and never
+            // enters an embedded repo, so it is safe, and it is the only call that shows a staged gitlink removal.
+            for p in gz(["diff-index", "--cached", "-z", "--name-only", "HEAD"]) ?? [] { dirtyPaths.insert(p) }
             for p in gz(["ls-files", "--others", "--exclude-standard", "--directory", "--no-empty-directory", "-z"]) ?? [] { dirtyPaths.insert(p) }
             ignoredCount = gz(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"])?.count ?? 0
         } else { gitError = true }
