@@ -74,8 +74,17 @@ enum Run {
     /// With `acceptFailure`, stdout is returned whatever the exit status (nil only on launch failure or timeout).
     /// A child still running after `timeout` seconds is terminated (SIGTERM; it is our own child).
     static func out(_ tool: String, _ args: [String], cwd: URL? = nil, timeout: TimeInterval = 30,
-                    env extra: [String: String] = [:], acceptFailure: Bool = false) -> String? {
+                    env extra: [String: String] = [:], acceptFailure: Bool = false, stdin: String? = nil) -> String? {
         let p = Process()
+        // Stdin goes through a temp file: no pipe to fill up, and no SIGPIPE if the child exits early.
+        var stdinFile: URL?
+        defer { if let stdinFile { try? FileManager.default.removeItem(at: stdinFile) } }
+        if let stdin {
+            let u = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-stdin-\(UUID().uuidString)")
+            guard (try? Data(stdin.utf8).write(to: u)) != nil, let h = try? FileHandle(forReadingFrom: u) else { return nil }
+            stdinFile = u
+            p.standardInput = h
+        }
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = args
         if let cwd { p.currentDirectoryURL = cwd }
@@ -150,34 +159,57 @@ public enum WorktreeInspector {
         let path = dir.standardizedFileURL.path
         let repo = path.components(separatedBy: "/.claude/worktrees/").first ?? path
         var gitError = false
+        var env = Run.gitEnv
         func g(_ args: [String]) -> String? {
-            let r = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args, env: Run.gitEnv)
+            let r = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args, env: env)
             if r == nil { gitError = true }
             return r
         }
         func g(_ args: String...) -> String? { g(args) }
-        // One `git status` serves both counts: `!! ` lines are ignored, every other line is dirty.
-        // `git status` runs a configured clean/process filter on a stat-dirty file, and that is arbitrary
-        // code from the inspected repo's config. Blank every driver's clean/process and force
-        // `required=false` (a required driver whose command is blank would make status exit 128), through
-        // GIT_CONFIG_* env (`-c` splits at the first `=`, so a driver name containing `=` escapes it).
-        // Blanked drivers make filtered files compare raw, so they may show as modified, which errs toward
-        // "not safe". Reading config executes nothing. Fail closed: if the driver list cannot be read,
-        // do not run `git status` at all.
-        var statusLines: [Substring] = []
+        // Dirt is counted with plumbing that never runs a clean/smudge/process filter, and never `git status`:
+        // status descends into embedded repos (gitlinks) and runs filters on stat-dirty files. As a second
+        // layer, every driver's clean/process is blanked and `required=false` forced through GIT_CONFIG_*
+        // env (`-c` splits at the first `=`, so a driver name containing `=` escapes it) on ALL calls: git's
+        // racy-index check can hash content through filters. Reading config executes nothing. Fail closed:
+        // if the driver list cannot be read, count nothing.
+        var dirtyPaths = Set<String>()
+        var ignoredCount = 0
+        func gz(_ args: [String]) -> [String]? {
+            guard let o = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args, env: env) else { gitError = true; return nil }
+            return o.split(separator: "\0").map(String.init)
+        }
         if let cfg = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "config", "--null", "--list"], env: Run.gitEnv) {
-            let env = filterEnv(names: filterDriverNames(fromNullConfig: cfg)).merging(Run.gitEnv) { a, _ in a }
-            // A `.gitmodules` file means status could descend into submodules and run git under their own
-            // configs (not covered by our overrides): skip them and never report such a worktree as safe.
-            let hasSubmodules = FileManager.default.fileExists(atPath: path + "/.gitmodules")
-            if hasSubmodules { gitError = true }
-            let args = ["status", "--porcelain", "--ignored=matching", "-unormal"] + (hasSubmodules ? ["--ignore-submodules=all"] : [])
-            if let o = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args, env: env) {
-                statusLines = o.split(separator: "\n")
-            } else { gitError = true }
+            env = filterEnv(names: filterDriverNames(fromNullConfig: cfg)).merging(Run.gitEnv) { a, _ in a }
+            // 1. A gitlink (mode 160000) is an embedded repo: we do not descend into it, and such a
+            // worktree is never reported as safe.
+            if let staged = gz(["ls-files", "--stage", "-z"]), staged.contains(where: { $0.hasPrefix("160000 ") }) { gitError = true }
+            // 2. Stat-dirty tracked paths (index not refreshed); verify content of plain M entries by hashing
+            // the file without filters and comparing with the index sha.
+            if let tokens = gz(["diff-files", "-z", "--ignore-submodules=all"]) {
+                var toVerify: [(path: String, sha: String)] = []
+                var i = 0
+                while i + 1 < tokens.count {
+                    let hdr = tokens[i].dropFirst().split(separator: " ").map(String.init), file = tokens[i + 1]
+                    i += 2
+                    guard hdr.count >= 5 else { gitError = true; continue }
+                    let plain = hdr[0] == hdr[1] && (hdr[0] == "100644" || hdr[0] == "100755")
+                    if hdr[4] == "M", plain, !file.contains("\n") { toVerify.append((file, hdr[2])) } else { dirtyPaths.insert(file) }
+                }
+                if !toVerify.isEmpty {
+                    if let h = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "hash-object", "--no-filters", "--stdin-paths"],
+                                       env: env, stdin: toVerify.map(\.path).joined(separator: "\n") + "\n") {
+                        let shas = h.split(separator: "\n").map(String.init)
+                        if shas.count == toVerify.count {
+                            for (n, v) in toVerify.enumerated() where shas[n] != v.sha { dirtyPaths.insert(v.path) }
+                        } else { gitError = true }
+                    } else { gitError = true }
+                }
+            }
+            // 3. Staged paths (fails on an unborn HEAD: gitError). 4. Untracked. 5. Ignored.
+            for p in gz(["diff-index", "--cached", "-z", "--name-only", "--ignore-submodules=all", "HEAD"]) ?? [] { dirtyPaths.insert(p) }
+            for p in gz(["ls-files", "--others", "--exclude-standard", "--directory", "--no-empty-directory", "-z"]) ?? [] { dirtyPaths.insert(p) }
+            ignoredCount = gz(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"])?.count ?? 0
         } else { gitError = true }
-        let ignored = statusLines.filter { $0.hasPrefix("!! ") }.map { String($0.dropFirst(3)) }
-        let status = statusLines.filter { !$0.hasPrefix("!! ") }
         let head = g("rev-parse", "--abbrev-ref", "HEAD")?.trimmingCharacters(in: .whitespacesAndNewlines)
         let branch = (head == nil || head == "HEAD") ? nil : head
         // `rev-parse @{u}` exits non-zero both for "no upstream" and for a failure, so ask for-each-ref:
@@ -207,13 +239,13 @@ public enum WorktreeInspector {
             let rc = resolved(c)
             return rc == realPath || rc.hasPrefix(realPath + "/")
         }
-        let facts = WorktreeFacts(dirtyCount: status.count, headOnBranch: !containing.isEmpty, upstream: upstream,
+        let facts = WorktreeFacts(dirtyCount: dirtyPaths.count, headOnBranch: !containing.isEmpty, upstream: upstream,
                                   ahead: ahead, secretLikeIgnored: secrets, liveSession: live, gitError: gitError)
         let mtime = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)?
             .timeIntervalSince1970 ?? now
         return WorktreeReport(path: path, repo: repo, branch: branch, headOnBranch: facts.headOnBranch,
-                              dirtyCount: status.count, upstream: upstream, ahead: ahead,
-                              ignoredCount: ignored.count, secretLikeIgnored: secrets,
+                              dirtyCount: dirtyPaths.count, upstream: upstream, ahead: ahead,
+                              ignoredCount: ignoredCount, secretLikeIgnored: secrets,
                               sizeBytes: diskUsage(path), ageDays: max(0, Int((now - mtime) / 86400)),
                               liveSession: live, blockers: WorktreeSafety.blockers(facts))
     }
@@ -245,7 +277,7 @@ public enum WorktreeInspector {
             let key = entry.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
             guard key.hasPrefix("filter."), let dot = key.lastIndex(of: ".") else { continue }
             let start = key.index(key.startIndex, offsetBy: 7)
-            guard dot > start else { continue }
+            guard dot >= start else { continue }
             guard ["clean", "process", "smudge", "required"].contains(String(key[key.index(after: dot)...])) else { continue }
             let name = String(key[start..<dot])
             if !names.contains(name) { names.append(name) }

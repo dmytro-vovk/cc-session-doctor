@@ -49,21 +49,13 @@ private func filteredRepo(driver: String, extra: [(String, String)]) throws -> (
         let r = WorktreeInspector.inspect(wt, liveCwds: [], now: Date().timeIntervalSince1970)
         #expect(!r.blockers.contains("git_error"))
     }
-
-    @Test func gitmodulesMakesItNotSafe() throws {
-        let (root, wt) = try filteredRepo(driver: "x", extra: [])
-        defer { try? FileManager.default.removeItem(at: root) }
-        try "[submodule \"s\"]\n\tpath = s\n\turl = ./nowhere\n".write(to: wt.appendingPathComponent(".gitmodules"), atomically: true, encoding: .utf8)
-        let r = WorktreeInspector.inspect(wt, liveCwds: [], now: Date().timeIntervalSince1970)
-        #expect(r.blockers.contains("git_error"))
-    }
 }
 
 @Suite struct R2ParserTests {
     @Test func parsesNames() {
         let out = "filter.lfs.clean\ngit-lfs clean -- %f\0filter.lfs.process\nx\0filter.a.b.smudge\ny\0"
             + "filter.foo=bar.required\ntrue\0filter.My Drv.clean\nz\0filter.lfs.other\nq\0core.x\nfilter.q.clean\0filter..clean\nv\0user.name\nbob\0"
-        #expect(WorktreeInspector.filterDriverNames(fromNullConfig: out) == ["lfs", "a.b", "foo=bar", "My Drv"])
+        #expect(WorktreeInspector.filterDriverNames(fromNullConfig: out) == ["lfs", "a.b", "foo=bar", "My Drv", ""])
     }
 
     @Test func buildsEnv() {
