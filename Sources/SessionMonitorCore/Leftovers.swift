@@ -61,8 +61,18 @@ public struct WorktreeReport: Encodable, Sendable {
 }
 
 enum Run {
-    /// Runs a tool and returns stdout, or nil on a non-zero exit or launch failure.
-    static func out(_ tool: String, _ args: [String], cwd: URL? = nil) -> String? {
+    /// Collects pipe output from a readability handler (which runs on another queue).
+    private final class Sink: @unchecked Sendable {
+        private let lock = NSLock()
+        private var data = Data()
+        let eof = DispatchSemaphore(value: 0)
+        func append(_ d: Data) { lock.lock(); data.append(d); lock.unlock() }
+        var snapshot: Data { lock.lock(); defer { lock.unlock() }; return data }
+    }
+
+    /// Runs a tool and returns stdout, or nil on a non-zero exit, launch failure or timeout.
+    /// A child still running after `timeout` seconds is terminated (SIGTERM; it is our own child).
+    static func out(_ tool: String, _ args: [String], cwd: URL? = nil, timeout: TimeInterval = 30) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = args
@@ -74,10 +84,26 @@ enum Run {
         let o = Pipe()
         p.standardOutput = o
         p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return nil }
-        let data = o.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+        let sink = Sink()
+        let exited = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in exited.signal() }
+        o.fileHandleForReading.readabilityHandler = { h in
+            let d = h.availableData
+            if d.isEmpty { h.readabilityHandler = nil; sink.eof.signal() } else { sink.append(d) }
+        }
+        do { try p.run() } catch {
+            o.fileHandleForReading.readabilityHandler = nil
+            return nil
+        }
+        if exited.wait(timeout: .now() + timeout) == .timedOut {
+            p.terminate()
+            o.fileHandleForReading.readabilityHandler = nil
+            return nil
+        }
+        // The child is gone; drain what is left. A grandchild holding the pipe open must not hang us.
+        _ = sink.eof.wait(timeout: .now() + 2)
+        o.fileHandleForReading.readabilityHandler = nil
+        return p.terminationStatus == 0 ? String(decoding: sink.snapshot, as: UTF8.self) : nil
     }
 
     /// Never let an inspected repo's config run a command (`core.fsmonitor` is executed by `git status`).

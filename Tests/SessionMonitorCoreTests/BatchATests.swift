@@ -22,3 +22,21 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: pwned))
     }
 }
+
+@Suite struct RunTimeoutTests {
+    @Test func timesOutAndTerminatesHungChild() {
+        let t0 = Date()
+        let r = Run.out("/bin/sleep", ["5"], timeout: 0.5)
+        #expect(r == nil)
+        #expect(Date().timeIntervalSince(t0) < 2)
+    }
+
+    @Test func normalOutputStillReturned() {
+        #expect(Run.out("/bin/echo", ["hi"]) == "hi\n")
+    }
+
+    @Test func largeOutputDoesNotDeadlock() {
+        let r = Run.out("/usr/bin/head", ["-c", "2000000", "/dev/zero"], timeout: 10)
+        #expect(r?.utf8.count == 2_000_000)
+    }
+}
