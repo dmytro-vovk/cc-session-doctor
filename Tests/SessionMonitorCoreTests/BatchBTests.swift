@@ -68,3 +68,50 @@ import Testing
         #expect(e.labels.keys.first?.hasPrefix("b2@") == true)
     }
 }
+
+@Suite struct B5DirtyTests {
+    func make(_ d: TempDir) throws -> URL {
+        try d.writeJSONL("p/S1.jsonl", [userPrompt(0), assistant(1, id: "m1")])
+    }
+
+    @Test func savedLoadedAndUnchangedCacheIsNotRewritten() throws {
+        let d = try TempDir()
+        let f = try make(d)
+        let file = d.path("cache/t.plist")
+        let c = TranscriptCache()
+        _ = try c.summary(url: f)
+        #expect(try c.saveIfDirty(to: file))
+        let m1 = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as! Date
+        #expect(try !c.saveIfDirty(to: file))
+
+        let loaded = TranscriptCache()
+        #expect(loaded.load(from: file))
+        _ = try loaded.summary(url: f) // nothing new in the file
+        #expect(try !loaded.saveIfDirty(to: file))
+        let m2 = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as! Date
+        #expect(m1 == m2)
+    }
+
+    @Test func appendedBytesAndPruningMakeItDirty() throws {
+        let d = try TempDir()
+        let f = try make(d)
+        let file = d.path("cache/t.plist")
+        let c = TranscriptCache()
+        _ = try c.summary(url: f)
+        try c.save(to: file)
+        #expect(try !c.saveIfDirty(to: file))
+
+        let h = try FileHandle(forWritingTo: f)
+        try h.seekToEnd()
+        try h.write(contentsOf: Data((String(decoding: try JSONSerialization.data(withJSONObject: assistant(5, id: "m2")), as: UTF8.self) + "\n").utf8))
+        try h.close()
+        _ = try c.summary(url: f)
+        #expect(try c.saveIfDirty(to: file))
+        #expect(try !c.saveIfDirty(to: file))
+
+        c.retain(only: [f.path]) // keeps it: not dirty
+        #expect(try !c.saveIfDirty(to: file))
+        c.retain(only: [])
+        #expect(try c.saveIfDirty(to: file))
+    }
+}

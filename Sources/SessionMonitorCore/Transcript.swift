@@ -294,7 +294,7 @@ struct SubagentAccumulator: LineAccumulator {
 }
 
 /// Where the last read of a file stopped, and which file that was.
-struct FileCursor: Codable {
+struct FileCursor: Codable, Equatable {
     var device: UInt64
     var inode: UInt64
     /// Offset just past the last newline read; the next read starts here.
@@ -374,6 +374,8 @@ public final class TranscriptCache: @unchecked Sendable {
     }
 
     private var entries: [String: Entry] = [:]
+    /// True when `entries` differs from what was last saved or loaded. Guarded by `lock`.
+    private var dirty = false
     private let lock = NSLock()
     /// Serialises saves, so the file on disk is always the last snapshot taken.
     private let saveLock = NSLock()
@@ -386,6 +388,8 @@ public final class TranscriptCache: @unchecked Sendable {
     /// transcripts that left the scan window. Files elsewhere (another claude dir) are kept.
     public func retain(only keep: Set<String>, under roots: [String]? = nil) {
         lock.lock(); defer { lock.unlock() }
+        let before = entries.count
+        defer { if entries.count != before { dirty = true } }
         entries = entries.filter { e in
             if keep.contains(e.key) { return true }
             guard let roots else { return false }
@@ -399,6 +403,8 @@ public final class TranscriptCache: @unchecked Sendable {
         saveLock.lock(); defer { saveLock.unlock() }
         lock.lock()
         let file = SavedFile(version: Self.fileVersion, entries: entries)
+        // Cleared before the write: a change made during it stays dirty for the next save.
+        dirty = false
         lock.unlock()
         let data = try autoreleasepool { () throws -> Data in
             let enc = PropertyListEncoder()
@@ -423,6 +429,15 @@ public final class TranscriptCache: @unchecked Sendable {
         }
     }
 
+    /// `save(to:)` only when something changed since the last save or load. Returns whether it wrote.
+    @discardableResult
+    public func saveIfDirty(to url: URL) throws -> Bool {
+        lock.lock(); let d = dirty; lock.unlock()
+        guard d else { return false }
+        do { try save(to: url) } catch { lock.lock(); dirty = true; lock.unlock(); throw error }
+        return true
+    }
+
     /// Replaces the in-memory cache with the saved one. False (cache unchanged) when the file
     /// is missing, unreadable, or from another version.
     @discardableResult
@@ -434,6 +449,7 @@ public final class TranscriptCache: @unchecked Sendable {
         guard let file = decoded, file.version == Self.fileVersion else { return false }
         lock.lock()
         entries = file.entries
+        dirty = false
         lock.unlock()
         return true
     }
@@ -441,10 +457,14 @@ public final class TranscriptCache: @unchecked Sendable {
     public func summary(url: URL, thresholds: Thresholds = Thresholds()) throws -> TranscriptSummary {
         let key = url.path
         lock.lock()
-        var e = entries[key] ?? Entry()
+        let old = entries[key]
+        var e = old ?? Entry()
         lock.unlock()
         let s = try TranscriptScanner.summarise(url: url, entry: &e, thresholds: thresholds)
         lock.lock()
+        if old == nil || s.bytesRead > 0 || old?.cursor != e.cursor || Set(old?.subs.keys ?? [:].keys) != Set(e.subs.keys) {
+            dirty = true
+        }
         entries[key] = e
         lock.unlock()
         return s
