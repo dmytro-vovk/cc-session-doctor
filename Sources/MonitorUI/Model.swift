@@ -62,7 +62,8 @@ public enum Merge {
         // Every live session is re-read by the fast scan, so its old entry goes even when its flags
         // cleared (`fast.health` has only flagged sessions); a stale one would come back on exit.
         if let old = full?.health {
-            let ids = Set(fast.live.map(\.sessionId)).union(fast.health.map(\.sessionId))
+            // A live session whose transcript could not be read this time says nothing: keep its entry.
+            let ids = Set(fast.live.filter(\.transcriptFound).map(\.sessionId)).union(fast.health.map(\.sessionId))
             full?.health = old.filter { !ids.contains($0.sessionId) } + fast.health
         }
         return r

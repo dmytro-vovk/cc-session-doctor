@@ -126,3 +126,15 @@ import Testing
         #expect(m == ["/a": "/ra", "/b": "/rb2", "/c": "/rc"])
     }
 }
+
+@Suite struct R2TranscriptNotFoundTests {
+    @Test func liveSessionWithoutATranscriptKeepsItsRetainedHealth() {
+        var missing = liveRow("X"); missing.transcriptFound = false
+        var full: Report? = report(health: [health("X", live: false, last: 900)], at: 1000)
+        _ = Merge.step(full: &full, fast: report(live: [missing], at: 2000))
+        #expect(full?.health.map(\.sessionId) == ["X"])
+        var found = liveRow("X"); found.transcriptFound = true
+        _ = Merge.step(full: &full, fast: report(live: [found], at: 2010))
+        #expect(full?.health.isEmpty == true)
+    }
+}
