@@ -97,6 +97,8 @@ enum Run {
         }
         if exited.wait(timeout: .now() + timeout) == .timedOut {
             p.terminate()
+            // A child that ignores SIGTERM would linger: escalate (our own child only).
+            if exited.wait(timeout: .now() + 2) == .timedOut { kill(p.processIdentifier, SIGKILL) }
             o.fileHandleForReading.readabilityHandler = nil
             return nil
         }

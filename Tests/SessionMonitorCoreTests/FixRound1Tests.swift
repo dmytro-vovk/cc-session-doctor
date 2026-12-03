@@ -44,3 +44,27 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: pwned))
     }
 }
+
+@Suite struct R6KillStubbornChildTests {
+    @Test func childIgnoringSigtermIsKilledAfterTimeout() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("r6-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let pidFile = dir.appendingPathComponent("pid").path
+        // `exec` keeps the same pid, so the pid we record is the child Process launched.
+        let script = "echo $$ > '\(pidFile)'; trap '' TERM; exec /bin/sh -c 'trap \"\" TERM; while :; do sleep 1; done'"
+        let t0 = Date()
+        let r = Run.out("/bin/sh", ["-c", script], timeout: 0.5)
+        #expect(r == nil)
+        #expect(Date().timeIntervalSince(t0) < 4)
+        let pid = try #require(Int32(String(contentsOfFile: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        // Gone (reaped by Process) shortly after return.
+        var gone = false
+        for _ in 0..<20 {
+            if kill(pid, 0) != 0, errno == ESRCH { gone = true; break }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        if !gone { kill(pid, SIGKILL) } // test cleanup of our own child
+        #expect(gone)
+    }
+}
