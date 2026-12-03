@@ -31,3 +31,107 @@ public struct StatusLine: Equatable {
         self.init(level: stuck > 0 ? .stuck : .waiting, title: parts.joined(separator: " · "), subtitle: lives)
     }
 }
+
+/// How an optional popover kind is shown.
+public enum AttentionMode: String, CaseIterable, Sendable {
+    case row, hint, hidden
+    public var title: String {
+        switch self {
+        case .row: "Row"
+        case .hint: "Hint line"
+        case .hidden: "Hidden"
+        }
+    }
+}
+
+public struct AttentionPrefs: Equatable, Sendable {
+    public var flagged: AttentionMode
+    public var safe: AttentionMode
+    public init(flagged: AttentionMode = .hidden, safe: AttentionMode = .hidden) {
+        self.flagged = flagged; self.safe = safe
+    }
+}
+
+public struct AttentionItem: Identifiable, Equatable {
+    public enum Kind: Equatable { case waiting, stuck, flagged, safe, more }
+    public var id: String
+    public var kind: Kind
+    public var title: String
+    public var subtitle: String?
+    public var trailing: String?
+    public var monospaced = false
+    public var route: Route
+    /// Rows of the optional kinds sit under a "For later" label.
+    public var isOptional: Bool { kind == .flagged || kind == .safe }
+}
+
+public struct AttentionHint: Equatable {
+    public var text: String
+    public var route: Route
+}
+
+public struct AttentionList: Equatable {
+    public var rows: [AttentionItem]
+    public var hint: AttentionHint?
+}
+
+public enum Attention {
+    public static func list(_ r: Report?, prefs: AttentionPrefs, now: Double, limit: Int = 5) -> AttentionList {
+        guard let r else { return AttentionList(rows: [], hint: nil) }
+        let dt = Fmt.elapsed(r, now: now)
+        var items: [AttentionItem] = []
+
+        for n in r.needsYou where n.status == "waiting" {
+            items.append(AttentionItem(
+                id: "w:\(n.sessionId)", kind: .waiting, title: n.name ?? n.sessionId,
+                subtitle: [n.reason, Fmt.path(n.cwd)].joined(separator: " · "),
+                trailing: Fmt.duration(n.waitSeconds.map { $0 + dt }),
+                route: Route(.sessions, selectedId: "\(n.pid)")))
+        }
+        for t in r.backgroundTasks where t.state == .stuck {
+            let idle = t.outputIdleSeconds.map { "output idle \(Fmt.duration($0 + dt))" } ?? "no output file"
+            items.append(AttentionItem(
+                id: "t:\(t.sessionId)/\(t.id)", kind: .stuck, title: t.label.isEmpty ? t.tool : t.label,
+                subtitle: "\(idle) · \(t.sessionName ?? Fmt.path(t.cwd))",
+                trailing: Fmt.duration(t.ageSeconds.map { $0 + dt }), monospaced: true,
+                route: Route(.tasks, selectedId: "\(t.sessionId)/\(t.id)")))
+        }
+
+        let pidById = Dictionary(r.live.map { ($0.sessionId, $0.pid) }, uniquingKeysWith: { a, _ in a })
+        let flagged = r.health.filter { h in h.live && h.flags.contains { $0.kind != "stuck_task" } }
+        let flaggedItems = flagged.map { h -> AttentionItem in
+            let route = pidById[h.sessionId].map { Route(.sessions, selectedId: "\($0)") }
+                ?? Route(.health, selectedId: h.sessionId)
+            return AttentionItem(
+                id: "f:\(h.sessionId)", kind: .flagged, title: Fmt.path(h.cwd),
+                subtitle: h.flags.filter { $0.kind != "stuck_task" }.prefix(2).map(\.detail).joined(separator: " · "),
+                trailing: "live", route: route)
+        }
+        let safe = r.leftovers?.worktrees.filter(\.safeToRemove) ?? []
+        let safeBytes = r.leftovers?.safeWorktreeBytes ?? 0
+        let safeItem = safe.isEmpty ? nil : AttentionItem(
+            id: "safe", kind: .safe, title: "\(Fmt.plural(safe.count, "worktree")) safe to remove",
+            trailing: Fmt.bytes(safeBytes), route: Route(.worktrees, chip: "safe"))
+
+        if prefs.flagged == .row { items += flaggedItems }
+        if prefs.safe == .row, let safeItem { items.append(safeItem) }
+
+        var hintParts: [(String, Route)] = []
+        if prefs.flagged == .hint, !flagged.isEmpty {
+            hintParts.append(("\(Fmt.plural(flagged.count, "live session")) flagged", Route(.sessions)))
+        }
+        if prefs.safe == .hint, safeItem != nil {
+            hintParts.append(("\(Fmt.bytes(safeBytes)) safe to remove", Route(.worktrees, chip: "safe")))
+        }
+        let hint = hintParts.first.map { AttentionHint(text: hintParts.map(\.0).joined(separator: " · "), route: $0.1) }
+
+        if items.count > limit {
+            let shown = Array(items.prefix(limit - 1))
+            let firstHidden = items[limit - 1]
+            let more = AttentionItem(id: "more", kind: .more, title: "\(items.count - shown.count) more in the window",
+                                     route: Route(firstHidden.route.section))
+            items = shown + [more]
+        }
+        return AttentionList(rows: items, hint: hint)
+    }
+}
