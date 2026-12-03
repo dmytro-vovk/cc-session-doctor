@@ -116,6 +116,22 @@ import Testing
     }
 }
 
+@Suite struct SubagentDirtyTests {
+    /// A subagent transcript that grew while the main one did not still has to be saved.
+    @Test func grownSubagentMakesItDirty() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [assistant(0, id: "m1", input: 1, output: 1)])
+        let sub = try d.writeJSONL("p/S1/subagents/a1.jsonl", [assistant(1, id: "x1", input: 10, output: 40)])
+        let file = d.path("cache/t.plist")
+        let c = TranscriptCache()
+        _ = try c.summary(url: f)
+        try c.save(to: file)
+        try append(sub, [assistant(2, id: "x2", input: 5, output: 5)])
+        _ = try c.summary(url: f)
+        #expect(try c.saveIfDirty(to: file))
+    }
+}
+
 @Suite struct B7BufferedReadTests {
     /// A file with empty lines, short and long lines and an unterminated last line.
     static let text: String = {
