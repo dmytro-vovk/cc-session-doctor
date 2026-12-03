@@ -30,3 +30,21 @@ import Testing
         #expect(ProcessProbe.isAlive(s(nil)))
     }
 }
+
+@Suite struct B2B3CliTests {
+    @Test func parseDays() {
+        #expect(CLIArgs.parseDays("14") == 14)
+        #expect(CLIArgs.parseDays("0.5") == 0.5)
+        #expect(CLIArgs.parseDays("3650") == 3650)
+        for bad in ["0", "inf", "nan", "-1", "3651", "abc", "", "-inf", "1e400"] {
+            #expect(CLIArgs.parseDays(bad) == nil, "\(bad)")
+        }
+    }
+
+    @Test func pruneOnlyForTheAppsWindowOrWider() {
+        #expect(CLIArgs.shouldPrune(days: 14))
+        #expect(CLIArgs.shouldPrune(days: 30))
+        #expect(!CLIArgs.shouldPrune(days: 13.9))
+        #expect(!CLIArgs.shouldPrune(days: 1))
+    }
+}

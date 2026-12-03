@@ -40,7 +40,7 @@ while let a = args.popFirst() {
     case "--scan": break
     case "--json": json = true
     case "--days":
-        guard let d = Double(value(a)), d > 0 else { fail("--days must be a positive number") }
+        guard let d = CLIArgs.parseDays(value(a)) else { fail("--days must be a number above 0 and at most 3650") }
         days = d
     case "--claude-dir": claudeDir = URL(fileURLWithPath: (value(a) as NSString).expandingTildeInPath)
     case "--projects-dir": projectsDir = URL(fileURLWithPath: (value(a) as NSString).expandingTildeInPath)
