@@ -31,17 +31,20 @@ public enum Merge {
         guard let full else { return r }
         // A live session whose transcript was not read says nothing about its health (same rule as `step`).
         let liveIds = Set(fast.live.filter(\.transcriptFound).map(\.sessionId))
+        let unreadLiveIds = Set(fast.live.filter { !$0.transcriptFound }.map(\.sessionId))
         let fastIds = Set(fast.health.map(\.sessionId))
         // Sessions no longer live: their tasks are not tracked any more, so drop stuck_task.
         let past = full.health
             .filter { !liveIds.contains($0.sessionId) && !fastIds.contains($0.sessionId) }
             .map { h -> SessionHealth in
                 var h = h
+                // Live but unread: its old entry stands as is (still live, stuck_task kept).
+                if unreadLiveIds.contains(h.sessionId) { h.live = true; return h }
                 h.live = false
                 h.flags.removeAll { $0.kind == "stuck_task" }
                 return h
             }
-            .filter { !$0.flags.isEmpty }
+            .filter { !$0.flags.isEmpty || unreadLiveIds.contains($0.sessionId) }
         r.health = (fast.health + past).sorted(by: healthOrder)
         r.leftovers = full.leftovers.map { relabel($0, liveCwds: fast.live.compactMap(\.cwd), resolve: resolve) }
         r.windowDays = full.windowDays
