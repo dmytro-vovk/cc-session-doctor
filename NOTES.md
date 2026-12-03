@@ -1,6 +1,8 @@
 # Notes
 
 ## Observed, not fixed
+- Sources/SessionMonitorCore/Leftovers.swift:226 `fileMode = kv[1] == "true"` turns fileMode off on a truncated value (only reachable if `Run.out`'s drain cuts the last line); fail-closed form is `kv[1] != "false"` (Fable P2, round 7).
+- Tests/SessionMonitorCoreTests/FixRound5Tests.swift:218 comment gives the wrong reason for setting bits before enabling sparse (git clears skip-worktree on present files under sparse).
 
 - Sources/MonitorUI/Model.swift `Merge.carryOver` — a session whose transcript predates a full scan, read clean by it, flagged by a fast scan during it and ended before it finishes loses those flags until the next full scan. Carrying by activity time instead brings back flags the full scan saw cleared (3 reviewers objected); this is the chosen trade-off.
 - Sources/SessionMonitorCore/Leftovers.swift — a change that leaves size, mtime and ctime identical is not detected (git's stat heuristic, as with `git status`); an ignored nested repo's own unpushed work only counts as ignored; a branch with no upstream never gets `unpushed_commits`.
