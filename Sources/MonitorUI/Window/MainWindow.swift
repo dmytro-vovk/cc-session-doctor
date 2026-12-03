@@ -1,0 +1,131 @@
+import SessionMonitorCore
+import SwiftUI
+
+public struct MainWindow: View {
+    @ObservedObject var store: Store
+    let actions: Actions
+    @AppStorage("window.section") private var section: SidebarSection = .sessions
+    @State private var filter = ""
+    @State private var chip = "all"
+    @State private var selection: String?
+    private let initial: Route?
+
+    /// `section`/`selectedId` are for snapshots; the app opens it without them.
+    public init(store: Store, actions: Actions, section: SidebarSection? = nil, selectedId: String? = nil) {
+        self.store = store
+        self.actions = actions
+        initial = section.map { Route($0, selectedId: selectedId) }
+    }
+
+    public var body: some View {
+        NavigationSplitView {
+            sidebar
+        } content: {
+            TimelineView(.periodic(from: .now, by: 60)) { ctx in
+                content(now: ctx.date.timeIntervalSince1970)
+            }
+            .id(section) // switching section restores each table's default order
+            .navigationSplitViewColumnWidth(min: 420, ideal: 560)
+        } detail: {
+            DetailView(store: store, actions: actions, section: section, selectedId: selection)
+                .navigationSplitViewColumnWidth(min: 240, ideal: 280)
+        }
+        .navigationTitle(section.title)
+        .toolbar { toolbar }
+        .searchable(text: $filter, placement: .toolbar, prompt: "Filter")
+        .onAppear { if let initial { apply(initial) } else if let r = store.route { apply(r) } }
+        .onChange(of: store.routeID) { if let r = store.route { apply(r) } }
+        .onChange(of: section) { filter = ""; chip = "all"; selection = nil }
+    }
+
+    func apply(_ r: Route) {
+        section = r.section
+        // onChange(of: section) clears filter, chip and selection; set them after it runs.
+        DispatchQueue.main.async {
+            filter = ""
+            chip = r.chip ?? "all"
+            selection = r.selectedId
+        }
+    }
+
+    var sidebar: some View {
+        List(selection: Binding(get: { section }, set: { if let s = $0 { section = s } })) {
+            ForEach(["Now", "History", "Cleanup"], id: \.self) { group in
+                SwiftUI.Section(header: Text(group)) {
+                    ForEach(SidebarSection.allCases.filter { $0.group == group }, id: \.self) { s in
+                        let b = Summaries.badge(s, store.report)
+                        Label(s.title, systemImage: s.systemImage)
+                            .badge(b.count == 0 ? nil : Text("\(b.count)").foregroundStyle(b.alert ? .red : .secondary))
+                            .tag(s)
+                    }
+                }
+            }
+        }
+        .navigationSplitViewColumnWidth(min: 180, ideal: 200)
+    }
+
+    @ToolbarContentBuilder var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            HStack(spacing: 6) {
+                Text(Summaries.text(section, store.report) ?? "").foregroundStyle(.secondary)
+                if store.fullScanning, [.worktrees, .folders].contains(section), let at = store.lastFullScan {
+                    Text("· as of \(Fmt.duration(Date().timeIntervalSince(at))) ago").foregroundStyle(.tertiary)
+                }
+            }
+        }
+        ToolbarItem {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                Text(store.lastFastScan.map { "updated \(Fmt.duration(ctx.date.timeIntervalSince($0))) ago" } ?? "")
+                    .font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
+            }
+        }
+        ToolbarItem {
+            Button { store.refreshFull() } label: {
+                if store.fullScanning { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
+            }
+            .help("Full rescan").disabled(store.fullScanning)
+        }
+    }
+
+    @ViewBuilder func content(now: Double) -> some View {
+        if let r = store.report {
+            switch section {
+            case .sessions: table(Rows.sessions(r, now: now), chips: []) { SessionsTable(rows: $0, selection: $selection) }
+            case .tasks: table(Rows.tasks(r, now: now), chips: []) { TasksTable(rows: $0, selection: $selection) }
+            case .health:
+                let rows = Rows.health(r, now: now)
+                table(rows, chips: Chips.health(rows)) { HealthTable(rows: $0, selection: $selection) }
+            case .worktrees:
+                if r.leftovers == nil { scanning } else {
+                    let rows = Rows.worktrees(r)
+                    table(rows, chips: Chips.worktrees(rows)) { WorktreesTable(rows: $0, selection: $selection) }
+                }
+            case .folders:
+                if r.leftovers == nil { scanning } else {
+                    let rows = Rows.folders(r)
+                    table(rows, chips: Chips.folders(rows)) { FoldersTable(rows: $0, selection: $selection) }
+                }
+            }
+        } else {
+            scanning
+        }
+    }
+
+    var scanning: some View {
+        ContentUnavailableView { Label("Scanning…", systemImage: "hourglass") }
+    }
+
+    /// Chips, then the table of rows that pass filter and chip, or an empty state.
+    @ViewBuilder func table<Row: FilterableRow, T: View>(_ rows: [Row], chips: [Chip],
+                                                         @ViewBuilder _ make: ([Row]) -> T) -> some View {
+        let shown = rows.filter { $0.matches(filter) && ((($0 as? any ChipRow)?.shown(in: chip)) ?? true) }
+        VStack(spacing: 0) {
+            ChipBar(chips: chips, selected: $chip)
+            if let empty = emptyState(total: rows.count, shown: shown.count, filter: filter, section: section) {
+                ContentUnavailableView(empty, systemImage: section.systemImage)
+            } else {
+                make(shown)
+            }
+        }
+    }
+}

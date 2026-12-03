@@ -32,8 +32,14 @@ struct CCSessionMonitorApp: App {
                                    safe: AttentionMode(rawValue: value("--safe") ?? "hidden") ?? .hidden)
         data = Snapshot.png(PopoverView(store: store, prefsOverride: prefs)
                                 .background(Color(nsColor: .windowBackgroundColor)), width: 320)
+    } else if let name = value("--window"), let section = SidebarSection(rawValue: name) {
+        store.show(SampleReports.attention(now: now))
+        data = Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: section,
+                                       selectedId: value("--select"))
+                                .background(Color(nsColor: .windowBackgroundColor)),
+                            width: 1100, height: 640, chrome: true)
     } else {
-        FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]\n".utf8))
+        FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window sessions|tasks|health|worktrees|folders [--select <row id>]\n".utf8))
         return 2
     }
     guard let data else { return 1 }
