@@ -123,3 +123,27 @@ func liveRow(_ id: String) -> LiveSessionReport {
         #expect(m.health.first?.flags.map(\.kind) == ["long_session"])
     }
 }
+
+@Suite struct RelabelReviewFixTests {
+    func wt(_ path: String, _ blockers: [String]) -> WorktreeReport {
+        WorktreeReport(path: path, repo: "/r", branch: nil, headOnBranch: true, dirtyCount: 0, upstream: nil,
+                       ahead: nil, ignoredCount: 0, secretLikeIgnored: [], sizeBytes: 10, ageDays: 1,
+                       liveSession: !blockers.isEmpty, blockers: blockers)
+    }
+
+    @Test func endedSessionDoesNotUnblockUntilNextFullScan() {
+        let l = Leftovers(worktrees: [wt("/r/.claude/worktrees/a", ["live_session"])], worktreeBytes: 10,
+                          safeWorktreeBytes: 0, transcriptFolders: [], goneFolderBytes: 0)
+        let m = Merge.combine(full: report(leftovers: l), fast: report())
+        #expect(m.leftovers!.worktrees[0].blockers == ["live_session"])
+        #expect(m.leftovers!.safeWorktreeBytes == 0)
+    }
+
+    @Test func liveCwdIsNormalizedLikeTheScanner() {
+        let l = Leftovers(worktrees: [wt("/r/.claude/worktrees/a", [])], worktreeBytes: 10,
+                          safeWorktreeBytes: 10, transcriptFolders: [], goneFolderBytes: 0)
+        var row = liveRow("s"); row.cwd = "/r/.claude/worktrees/./a"
+        let m = Merge.combine(full: report(leftovers: l), fast: report(live: [row]))
+        #expect(m.leftovers!.worktrees[0].blockers == ["live_session"])
+    }
+}

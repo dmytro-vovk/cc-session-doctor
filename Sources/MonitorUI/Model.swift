@@ -50,21 +50,19 @@ public enum Merge {
         return r
     }
 
-    /// Re-applies the live-session blocker with the current live sessions, so a worktree
-    /// someone just started working in stops showing as safe before the next full scan.
+    /// Adds the live-session blocker for sessions started since the full scan, so a worktree
+    /// someone just started working in stops showing as safe. Never removes it: a session that
+    /// ended may have left changes only a new full scan (fresh git facts) can see.
     static func relabel(_ l: Leftovers, liveCwds: [String]) -> Leftovers {
         var l = l
+        let cwds = liveCwds.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
         l.worktrees = l.worktrees.map { w in
             var w = w
-            guard !w.blockers.contains("git_error") else { return w }
-            let live = liveCwds.contains { $0 == w.path || $0.hasPrefix(w.path + "/") }
-            w.liveSession = live
-            var b = w.blockers.filter { $0 != "live_session" }
-            if live {
-                let at = b.firstIndex(of: "secret_like_ignored_files") ?? b.endIndex
-                b.insert("live_session", at: at)
-            }
-            w.blockers = b
+            guard !w.blockers.contains("git_error"), !w.blockers.contains("live_session") else { return w }
+            guard cwds.contains(where: { $0 == w.path || $0.hasPrefix(w.path + "/") }) else { return w }
+            w.liveSession = true
+            let at = w.blockers.firstIndex(of: "secret_like_ignored_files") ?? w.blockers.endIndex
+            w.blockers.insert("live_session", at: at)
             return w
         }
         l.safeWorktreeBytes = l.worktrees.filter(\.safeToRemove).reduce(0) { $0 + $1.sizeBytes }
