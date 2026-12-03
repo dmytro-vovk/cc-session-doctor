@@ -78,18 +78,9 @@ enum Run {
     /// With `acceptFailure`, stdout is returned whatever the exit status (nil only on launch failure or timeout).
     /// A child still running after `timeout` seconds is terminated (SIGTERM; it is our own child).
     static func out(_ tool: String, _ args: [String], cwd: URL? = nil, timeout: TimeInterval = 30,
-                    env extra: [String: String] = [:], acceptFailure: Bool = false, stdin: String? = nil,
+                    env extra: [String: String] = [:], acceptFailure: Bool = false,
                     scrubGit: Bool = false) -> String? {
         let p = Process()
-        // Stdin goes through a temp file: no pipe to fill up, and no SIGPIPE if the child exits early.
-        var stdinFile: URL?
-        defer { if let stdinFile { try? FileManager.default.removeItem(at: stdinFile) } }
-        if let stdin {
-            let u = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-stdin-\(UUID().uuidString)")
-            guard (try? Data(stdin.utf8).write(to: u)) != nil, let h = try? FileHandle(forReadingFrom: u) else { return nil }
-            stdinFile = u
-            p.standardInput = h
-        }
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = args
         if let cwd { p.currentDirectoryURL = cwd }
@@ -135,9 +126,8 @@ enum Run {
     }
 
     /// `git` with the safety overrides, a scrubbed environment and our `env`.
-    static func gitOut(_ args: [String], env: [String: String] = gitEnv, acceptFailure: Bool = false,
-                       stdin: String? = nil) -> String? {
-        out("/usr/bin/git", gitSafety + args, env: env, acceptFailure: acceptFailure, stdin: stdin, scrubGit: true)
+    static func gitOut(_ args: [String], env: [String: String] = gitEnv, acceptFailure: Bool = false) -> String? {
+        out("/usr/bin/git", gitSafety + args, env: env, acceptFailure: acceptFailure, scrubGit: true)
     }
 
     /// Never let an inspected repo's config run a command (`core.fsmonitor` is executed by `git status`).
@@ -194,6 +184,26 @@ public enum WorktreeInspector {
         // if the driver list cannot be read, count nothing.
         var dirtyPaths = Set<String>()
         var ignoredCount = 0
+        // Paths whose work-tree content differs from the given index sha, hashed without filters. Paths go as
+        // arguments after `--` (`--stdin-paths` C-unquotes a path starting with `"` and strips a trailing CR),
+        // in batches. A path with U+FFFD is a non-UTF-8 name that cannot be addressed: counted dirty unhashed.
+        func hashMismatches(_ items: [(path: String, sha: String)]) -> [String] {
+            var dirty: [String] = []
+            var addressable: [(path: String, sha: String)] = []
+            for it in items { if it.path.contains("\u{FFFD}") { dirty.append(it.path) } else { addressable.append(it) } }
+            var start = 0
+            while start < addressable.count {
+                let batch = Array(addressable[start..<min(start + 200, addressable.count)])
+                start += 200
+                guard let h = Run.gitOut(["-C", path, "hash-object", "--no-filters", "--"] + batch.map(\.path), env: env) else {
+                    gitError = true; continue
+                }
+                let shas = h.split(separator: "\n").map(String.init)
+                guard shas.count == batch.count else { gitError = true; continue }
+                for (n, v) in batch.enumerated() where shas[n] != v.sha { dirty.append(v.path) }
+            }
+            return dirty
+        }
         func gz(_ args: [String]) -> [String]? {
             guard let o = Run.gitOut(["-C", path] + args, env: env) else { gitError = true; return nil }
             return o.split(separator: "\0").map(String.init)
@@ -219,17 +229,9 @@ public enum WorktreeInspector {
                     i += 2
                     guard hdr.count >= 5 else { gitError = true; continue }
                     let plain = hdr[0] == hdr[1] && (hdr[0] == "100644" || hdr[0] == "100755")
-                    if hdr[4] == "M", plain, !file.contains("\n") { toVerify.append((file, hdr[2])) } else { dirtyPaths.insert(file) }
+                    if hdr[4] == "M", plain { toVerify.append((file, hdr[2])) } else { dirtyPaths.insert(file) }
                 }
-                if !toVerify.isEmpty {
-                    if let h = Run.gitOut(["-C", path, "hash-object", "--no-filters", "--stdin-paths"],
-                                       env: env, stdin: toVerify.map(\.path).joined(separator: "\n") + "\n") {
-                        let shas = h.split(separator: "\n").map(String.init)
-                        if shas.count == toVerify.count {
-                            for (n, v) in toVerify.enumerated() where shas[n] != v.sha { dirtyPaths.insert(v.path) }
-                        } else { gitError = true }
-                    } else { gitError = true }
-                }
+                for v in hashMismatches(toVerify) { dirtyPaths.insert(v) }
             }
             // 3. Staged paths (fails on an unborn HEAD: gitError). 4. Untracked. 5. Ignored.
             // No --ignore-submodules here: `diff-index --cached` compares the index with HEAD only and never

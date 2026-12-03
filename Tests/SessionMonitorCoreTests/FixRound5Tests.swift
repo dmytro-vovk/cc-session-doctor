@@ -95,3 +95,42 @@ func touchFuture5(_ url: URL) throws {
         #expect(r.blockers == ["git_error"])
     }
 }
+
+@Suite struct R5HashTests {
+    @Test func quotedLookingPathIsHashedAsItself() throws {
+        let (root, wt) = tmpWorktree5()
+        try newRepo5(wt)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try write5(wt, "x", "same\n"); try write5(wt, "\"x\"", "same\n")
+        try git5(["add", "-A"], wt); try git5(["commit", "-qm", "c"], wt)
+        try write5(wt, "\"x\"", "different content\n")
+        let r = WorktreeInspector.inspect(wt, liveCwds: [], now: 0)
+        #expect(r.dirtyCount == 1)
+        #expect(!r.blockers.contains("git_error"))
+    }
+
+    @Test func pathWithTrailingCRAndNewlineIsHashedAsItself() throws {
+        let (root, wt) = tmpWorktree5()
+        try newRepo5(wt)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try write5(wt, "y\r", "a\n"); try write5(wt, "z\nz", "b\n")
+        try git5(["add", "-A"], wt); try git5(["commit", "-qm", "c"], wt)
+        try touchFuture5(wt.appendingPathComponent("y\r")); try touchFuture5(wt.appendingPathComponent("z\nz"))
+        let r = WorktreeInspector.inspect(wt, liveCwds: [], now: 0)
+        #expect(r.dirtyCount == 0)
+        #expect(!r.blockers.contains("git_error"))
+    }
+
+    @Test func manyStatDirtyFilesAreHashedInBatches() throws {
+        let (root, wt) = tmpWorktree5()
+        try newRepo5(wt)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for i in 0..<450 { try write5(wt, "f\(i).txt", "v\(i)\n") }
+        try git5(["add", "-A"], wt); try git5(["commit", "-qm", "c"], wt)
+        for i in 0..<450 { try touchFuture5(wt.appendingPathComponent("f\(i).txt")) }
+        try write5(wt, "f449.txt", "changed!!\n"); try write5(wt, "f0.txt", "changed!!\n")
+        let r = WorktreeInspector.inspect(wt, liveCwds: [], now: 0)
+        #expect(r.dirtyCount == 2)
+        #expect(!r.blockers.contains("git_error"))
+    }
+}
