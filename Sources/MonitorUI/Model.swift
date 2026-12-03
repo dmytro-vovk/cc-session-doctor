@@ -41,9 +41,7 @@ public enum Merge {
                 return h
             }
             .filter { !$0.flags.isEmpty }
-        r.health = (fast.health + past).sorted {
-            ($0.live ? 1 : 0, $0.lastActivity ?? 0) > ($1.live ? 1 : 0, $1.lastActivity ?? 0)
-        }
+        r.health = (fast.health + past).sorted(by: healthOrder)
         r.leftovers = full.leftovers.map { relabel($0, liveCwds: fast.live.compactMap(\.cwd), resolve: resolve) }
         r.windowDays = full.windowDays
         // Fast scans only read live transcripts, so this count only exists in the full scan.
@@ -70,14 +68,30 @@ public enum Merge {
     }
 
     /// A full scan that just finished may not have seen a session that started (and exited) after the scan
-    /// began; `Merge.step` had folded its health into the old `full`. Keeps the new report plus every old
-    /// health entry with activity after `since` (the scan start) whose session the new report lacks.
-    public static func carryOver(oldFull: Report?, newFull: Report, since: Double) -> Report {
+    /// began; `Merge.step` had folded its health into the old `full`. Rules:
+    /// - a session only in the old full is carried only if its transcript was created after the scan
+    ///   started (`bornAfter(transcriptPath)`: the scan could not have listed it). One the scan did read and
+    ///   found clean has no health entry in the new report, and must not come back from the old one;
+    /// - a session in both keeps the newer entry by `lastActivity` (the old one wins only if strictly newer).
+    public static func carryOver(oldFull: Report?, newFull: Report, since: Double,
+                                 bornAfter: (String) -> Bool) -> Report {
         guard let old = oldFull?.health else { return newFull }
         var r = newFull
-        let have = Set(newFull.health.map(\.sessionId))
-        r.health += old.filter { ($0.lastActivity ?? 0) > since && !have.contains($0.sessionId) }
+        var byId = Dictionary(r.health.map { ($0.sessionId, $0) }, uniquingKeysWith: { a, _ in a })
+        var carried: [SessionHealth] = []
+        for o in old {
+            if let n = byId[o.sessionId] {
+                if (o.lastActivity ?? 0) > (n.lastActivity ?? 0) { byId[o.sessionId] = o }
+            } else if let p = o.transcriptPath, bornAfter(p) {
+                carried.append(o)
+            }
+        }
+        r.health = (r.health.map { byId[$0.sessionId] ?? $0 } + carried).sorted(by: healthOrder)
         return r
+    }
+
+    static func healthOrder(_ a: SessionHealth, _ b: SessionHealth) -> Bool {
+        (a.live ? 1 : 0, a.lastActivity ?? 0) > (b.live ? 1 : 0, b.lastActivity ?? 0)
     }
 
     /// Adds the live-session blocker for sessions started since the full scan, so a worktree

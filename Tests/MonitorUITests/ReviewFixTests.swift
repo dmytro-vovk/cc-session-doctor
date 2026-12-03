@@ -105,18 +105,50 @@ import Testing
 }
 
 @Suite struct R2CarryOverTests {
-    @Test func keepsHealthOfSessionsNewerThanTheScanStartAndMissingFromIt() {
-        let old: Report? = report(health: [health("late", live: false, last: 1500), health("early", live: false, last: 900),
-                                          health("seen", live: false, last: 1600)], at: 1000)
-        let new = report(health: [health("seen", live: false, last: 1100)], at: 1200)
-        let out = Merge.carryOver(oldFull: old, newFull: new, since: 1000)
-        #expect(Set(out.health.map(\.sessionId)) == ["late", "seen"])
-        #expect(out.health.first { $0.sessionId == "seen" }?.lastActivity == 1100) // the new scan's entry wins
+    private func h(_ id: String, last: Double, path: String? = nil, flags: Bool = true) -> SessionHealth {
+        var x = health(id, live: false, last: last)
+        x.transcriptPath = path
+        if !flags { x.flags = [] }
+        return x
+    }
+
+    @Test func carriesOnlyOldOnlySessionsBornAfterTheScanStarted() {
+        let old: Report? = report(health: [h("late", last: 1500, path: "/p/late"), h("early", last: 1500, path: "/p/early")], at: 1000)
+        let new = report(health: [], at: 1200)
+        let out = Merge.carryOver(oldFull: old, newFull: new, since: 1000, bornAfter: { $0 == "/p/late" })
+        #expect(out.health.map(\.sessionId) == ["late"])
+    }
+
+    @Test func aSessionTheFullScanReadAndFoundCleanIsNotResurrected() {
+        // The full scan saw it (health is only flagged sessions, so it is absent) and its transcript predates the scan.
+        let old: Report? = report(health: [h("clean", last: 1500, path: "/p/clean")], at: 1000)
+        let out = Merge.carryOver(oldFull: old, newFull: report(at: 1200), since: 1000, bornAfter: { _ in false })
+        #expect(out.health.isEmpty)
+    }
+
+    @Test func sharedIdKeepsTheNewerEntry() {
+        let old: Report? = report(health: [h("s", last: 1600)], at: 1000)
+        let out = Merge.carryOver(oldFull: old, newFull: report(health: [h("s", last: 1100)], at: 1200), since: 1000, bornAfter: { _ in false })
+        #expect(out.health.map(\.lastActivity) == [1600])
+    }
+
+    @Test func sharedIdOlderOldEntryLoses() {
+        let old: Report? = report(health: [h("s", last: 1100)], at: 1000)
+        let out = Merge.carryOver(oldFull: old, newFull: report(health: [h("s", last: 1600)], at: 1200), since: 1000, bornAfter: { _ in false })
+        #expect(out.health.map(\.lastActivity) == [1600])
+        let tie = Merge.carryOver(oldFull: report(health: [h("s", last: 5)]), newFull: report(health: [h("s", last: 5)]), since: 0, bornAfter: { _ in false })
+        #expect(tie.health.count == 1)
     }
 
     @Test func noOldFullReturnsTheNewOne() {
         let new = report(health: [health("a", live: false, last: 1)], at: 1)
-        #expect(Merge.carryOver(oldFull: nil, newFull: new, since: 0).health.map(\.sessionId) == ["a"])
+        #expect(Merge.carryOver(oldFull: nil, newFull: new, since: 0, bornAfter: { _ in true }).health.map(\.sessionId) == ["a"])
+    }
+
+    @Test func liveFlagsSortFirst() {
+        var l = health("l", live: true, last: 1); l.live = true
+        let out = Merge.carryOver(oldFull: report(health: [h("p", last: 9, path: "/x")]), newFull: report(health: [l]), since: 0, bornAfter: { _ in true })
+        #expect(out.health.map(\.sessionId) == ["l", "p"])
     }
 }
 

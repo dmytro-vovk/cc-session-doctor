@@ -194,7 +194,11 @@ public final class Store: ObservableObject {
                 self.fullResolved = resolvedNow
                 self.fullScanning = false
                 self.cacheReady = true
-                self.full = Merge.carryOver(oldFull: self.full, newFull: r, since: opts.now)
+                self.full = Merge.carryOver(oldFull: self.full, newFull: r, since: opts.now, bornAfter: { path in
+                    // A creation-date lookup on the main actor, but only for the few old-only entries.
+                    let created = (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.creationDateKey]))?.creationDate
+                    return (created?.timeIntervalSince1970 ?? 0) > opts.now
+                })
                 if let f = self.lastFast, Self.fastIsNewer(lastFastSeq: f.seq, fullSeq: fullSeq) {
                     let map = Self.mergedResolved(preferred: resolvedNow, fallback: f.resolved)
                     self.report = Merge.step(full: &self.full, fast: f.report, resolve: { map[$0] ?? $0 })
