@@ -72,7 +72,8 @@ enum Run {
 
     /// Runs a tool and returns stdout, or nil on a non-zero exit, launch failure or timeout.
     /// A child still running after `timeout` seconds is terminated (SIGTERM; it is our own child).
-    static func out(_ tool: String, _ args: [String], cwd: URL? = nil, timeout: TimeInterval = 30) -> String? {
+    static func out(_ tool: String, _ args: [String], cwd: URL? = nil, timeout: TimeInterval = 30,
+                    env extra: [String: String] = [:]) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = args
@@ -80,6 +81,7 @@ enum Run {
         var env = ProcessInfo.processInfo.environment
         env["GIT_OPTIONAL_LOCKS"] = "0" // read-only: never take index.lock
         env["LC_ALL"] = "C"
+        env.merge(extra) { _, new in new }
         p.environment = env
         let o = Pipe()
         p.standardOutput = o
@@ -151,12 +153,24 @@ public enum WorktreeInspector {
         func g(_ args: String...) -> String? { g(args) }
         // One `git status` serves both counts: `!! ` lines are ignored, every other line is dirty.
         // `git status` runs a configured clean/process filter on a stat-dirty file, and that is arbitrary
-        // code from the inspected repo's config. Blank every driver (reading config executes nothing).
-        // LFS-style files may then show as modified, which errs toward "not safe".
-        let drivers = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "config", "--get-regexp", #"^filter\."#])
-            .map(filterDriverNames(fromConfig:)) ?? []
-        let statusLines = (g(filterOverrides(names: drivers) + ["status", "--porcelain", "--ignored=matching", "-unormal"]) ?? "")
-            .split(separator: "\n")
+        // code from the inspected repo's config. Blank every driver's clean/process and force
+        // `required=false` (a required driver whose command is blank would make status exit 128), through
+        // GIT_CONFIG_* env (`-c` splits at the first `=`, so a driver name containing `=` escapes it).
+        // Blanked drivers make filtered files compare raw, so they may show as modified, which errs toward
+        // "not safe". Reading config executes nothing. Fail closed: if the driver list cannot be read,
+        // do not run `git status` at all.
+        var statusLines: [Substring] = []
+        if let cfg = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "config", "--null", "--list"]) {
+            let env = filterEnv(names: filterDriverNames(fromNullConfig: cfg))
+            // A `.gitmodules` file means status could descend into submodules and run git under their own
+            // configs (not covered by our overrides): skip them and never report such a worktree as safe.
+            let hasSubmodules = FileManager.default.fileExists(atPath: path + "/.gitmodules")
+            if hasSubmodules { gitError = true }
+            let args = ["status", "--porcelain", "--ignored=matching", "-unormal"] + (hasSubmodules ? ["--ignore-submodules=all"] : [])
+            if let o = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args, env: env) {
+                statusLines = o.split(separator: "\n")
+            } else { gitError = true }
+        } else { gitError = true }
         let ignored = statusLines.filter { $0.hasPrefix("!! ") }.map { String($0.dropFirst(3)) }
         let status = statusLines.filter { !$0.hasPrefix("!! ") }
         let head = g("rev-parse", "--abbrev-ref", "HEAD")?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -209,24 +223,35 @@ public enum WorktreeInspector {
         }
     }
 
-    /// Filter driver names from `git config --get-regexp ^filter\.` output (`filter.<name>.<key> <value>`);
-    /// the name may contain dots, so it is everything between the first `filter.` and the last `.`.
-    static func filterDriverNames(fromConfig out: String) -> [String] {
+    /// Filter driver names from `git config --null --list` output (entries `key\nvalue\0`). A driver is any
+    /// `filter.<name>.<clean|process|smudge|required>` key; the name may contain dots, `=` or spaces and is
+    /// everything between `filter.` and the last `.`. Git lowercases the section and variable, not the name.
+    static func filterDriverNames(fromNullConfig out: String) -> [String] {
         var names: [String] = []
-        for line in out.split(separator: "\n") {
-            let key = line.split(separator: " ", maxSplits: 1).first.map(String.init) ?? ""
+        for entry in out.split(separator: "\0", omittingEmptySubsequences: true) {
+            let key = entry.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
             guard key.hasPrefix("filter."), let dot = key.lastIndex(of: ".") else { continue }
             let start = key.index(key.startIndex, offsetBy: 7)
-            guard dot >= start else { continue }
+            guard dot > start else { continue }
+            guard ["clean", "process", "smudge", "required"].contains(String(key[key.index(after: dot)...])) else { continue }
             let name = String(key[start..<dot])
-            if !name.isEmpty, !names.contains(name) { names.append(name) }
+            if !names.contains(name) { names.append(name) }
         }
         return names
     }
 
-    /// `-c` overrides that blank each driver's clean and process commands.
-    static func filterOverrides(names: [String]) -> [String] {
-        names.flatMap { ["-c", "filter.\($0).clean=", "-c", "filter.\($0).process="] }
+    /// `GIT_CONFIG_COUNT/KEY_i/VALUE_i` env blanking each driver's clean and process and setting `required=false`.
+    /// An inherited `GIT_CONFIG_COUNT` is replaced by ours (inherited KEY_/VALUE_ pairs are overwritten too).
+    static func filterEnv(names: [String]) -> [String: String] {
+        var pairs: [(String, String)] = []
+        for n in names {
+            pairs.append(("filter.\(n).clean", ""))
+            pairs.append(("filter.\(n).process", ""))
+            pairs.append(("filter.\(n).required", "false"))
+        }
+        var env = ["GIT_CONFIG_COUNT": String(pairs.count)]
+        for (i, kv) in pairs.enumerated() { env["GIT_CONFIG_KEY_\(i)"] = kv.0; env["GIT_CONFIG_VALUE_\(i)"] = kv.1 }
+        return env
     }
 
     static func diskUsage(_ path: String) -> Int64 {

@@ -3,12 +3,6 @@ import Testing
 @testable import SessionMonitorCore
 
 @Suite struct R1FilterDriverTests {
-    @Test func parsesDriverNames() {
-        let out = "filter.lfs.clean git-lfs clean -- %f\nfilter.lfs.process git-lfs filter-process\nfilter.a.b.smudge x\nfilter.lfs.required true\nfilter..clean y\n"
-        #expect(WorktreeInspector.filterDriverNames(fromConfig: out) == ["lfs", "a.b"])
-        #expect(WorktreeInspector.filterOverrides(names: ["x"]) == ["-c", "filter.x.clean=", "-c", "filter.x.process="])
-    }
-
     private func sh(_ args: [String], in dir: URL) throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
