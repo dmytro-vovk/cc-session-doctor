@@ -141,13 +141,19 @@ public enum WorktreeInspector {
         let path = dir.standardizedFileURL.path
         let repo = path.components(separatedBy: "/.claude/worktrees/").first ?? path
         var gitError = false
-        func g(_ args: String...) -> String? {
+        func g(_ args: [String]) -> String? {
             let r = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path] + args)
             if r == nil { gitError = true }
             return r
         }
+        func g(_ args: String...) -> String? { g(args) }
         // One `git status` serves both counts: `!! ` lines are ignored, every other line is dirty.
-        let statusLines = (g("status", "--porcelain", "--ignored=matching", "-unormal") ?? "")
+        // `git status` runs a configured clean/process filter on a stat-dirty file, and that is arbitrary
+        // code from the inspected repo's config. Blank every driver (reading config executes nothing).
+        // LFS-style files may then show as modified, which errs toward "not safe".
+        let drivers = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "config", "--get-regexp", #"^filter\."#])
+            .map(filterDriverNames(fromConfig:)) ?? []
+        let statusLines = (g(filterOverrides(names: drivers) + ["status", "--porcelain", "--ignored=matching", "-unormal"]) ?? "")
             .split(separator: "\n")
         let ignored = statusLines.filter { $0.hasPrefix("!! ") }.map { String($0.dropFirst(3)) }
         let status = statusLines.filter { !$0.hasPrefix("!! ") }
@@ -199,6 +205,26 @@ public enum WorktreeInspector {
             tail.append((head as NSString).lastPathComponent)
             head = (head as NSString).deletingLastPathComponent
         }
+    }
+
+    /// Filter driver names from `git config --get-regexp ^filter\.` output (`filter.<name>.<key> <value>`);
+    /// the name may contain dots, so it is everything between the first `filter.` and the last `.`.
+    static func filterDriverNames(fromConfig out: String) -> [String] {
+        var names: [String] = []
+        for line in out.split(separator: "\n") {
+            let key = line.split(separator: " ", maxSplits: 1).first.map(String.init) ?? ""
+            guard key.hasPrefix("filter."), let dot = key.lastIndex(of: ".") else { continue }
+            let start = key.index(key.startIndex, offsetBy: 7)
+            guard dot >= start else { continue }
+            let name = String(key[start..<dot])
+            if !name.isEmpty, !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
+
+    /// `-c` overrides that blank each driver's clean and process commands.
+    static func filterOverrides(names: [String]) -> [String] {
+        names.flatMap { ["-c", "filter.\($0).clean=", "-c", "filter.\($0).process="] }
     }
 
     static func diskUsage(_ path: String) -> Int64 {
