@@ -210,15 +210,21 @@ public enum WorktreeInspector {
             for p in gz(["ls-files", "--others", "--exclude-standard", "--directory", "--no-empty-directory", "-z"]) ?? [] { dirtyPaths.insert(p) }
             ignoredCount = gz(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"])?.count ?? 0
         } else { gitError = true }
-        let head = g("rev-parse", "--abbrev-ref", "HEAD")?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let branch = (head == nil || head == "HEAD") ? nil : head
+        // `symbolic-ref -q HEAD` gives the full ref (`rev-parse --abbrev-ref` prints `heads/foo` when a tag
+        // `foo` exists). It exits 1 with no output on a detached HEAD, which is not an error; the exit status
+        // is not visible through `acceptFailure`, so empty output is read as detached (a real repo failure
+        // shows up in the other calls, which do set gitError).
+        let fullRef = Run.out("/usr/bin/git", Run.gitSafety + ["-C", path, "symbolic-ref", "-q", "HEAD"], env: env, acceptFailure: true)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if fullRef == nil { gitError = true }
+        let branch: String? = (fullRef?.hasPrefix("refs/heads/") ?? false) ? String(fullRef!.dropFirst("refs/heads/".count)) : nil
         // `rev-parse @{u}` exits non-zero both for "no upstream" and for a failure, so ask for-each-ref:
         // it succeeds with empty output when there is no upstream (and a failure sets gitError).
         // Detached HEAD has none. A configured upstream whose ref is gone is still reported (ahead is
         // then unknown, which blocks).
         var upstream: String?
-        if let branch {
-            let u = g("for-each-ref", "--format=%(upstream:short)", "refs/heads/" + branch)?
+        if let fullRef, branch != nil {
+            let u = g("for-each-ref", "--format=%(upstream:short)", fullRef)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             upstream = (u?.isEmpty ?? true) ? nil : u
         }

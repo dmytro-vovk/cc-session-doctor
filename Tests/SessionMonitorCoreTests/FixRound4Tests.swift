@@ -155,3 +155,33 @@ private func appendConfig(_ wt: URL, _ text: String) throws {
         }
     }
 }
+
+@Suite struct R4UpstreamTests {
+    @Test func tagSharingBranchNameStillFindsUpstream() throws {
+        let (root, wt) = tmpWorktree()
+        try newRepo(wt)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "hi\n".write(to: wt.appendingPathComponent("f.txt"), atomically: true, encoding: .utf8)
+        try git4(["add", "-A"], wt); try git4(["commit", "-qm", "c"], wt)
+        try git4(["checkout", "-q", "-b", "foo"], wt)
+        try git4(["tag", "foo"], wt)
+        try git4(["config", "branch.foo.remote", "."], wt)
+        try git4(["config", "branch.foo.merge", "refs/heads/main"], wt)
+        let r = WorktreeInspector.inspect(wt, liveCwds: [], now: 0)
+        #expect(r.branch == "foo")
+        #expect(r.upstream == "main")
+        #expect(r.ahead == 0)
+    }
+
+    @Test func detachedHeadHasNoUpstreamAndNoError() throws {
+        let (root, wt) = tmpWorktree()
+        try newRepo(wt)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "hi\n".write(to: wt.appendingPathComponent("f.txt"), atomically: true, encoding: .utf8)
+        try git4(["add", "-A"], wt); try git4(["commit", "-qm", "c"], wt)
+        try git4(["checkout", "-q", "--detach"], wt)
+        let r = WorktreeInspector.inspect(wt, liveCwds: [], now: 0)
+        #expect(r.branch == nil && r.upstream == nil)
+        #expect(!r.blockers.contains("git_error"))
+    }
+}
