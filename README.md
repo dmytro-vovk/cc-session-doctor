@@ -53,6 +53,13 @@ goes to stdout only; background-task labels are the first line of the command.
 
 Thresholds are the starting points from the research and are included in the report.
 
+## Known limits
+
+- A task that finished while its session was busy shows `running` until the session takes
+  in the completion notice.
+- Background tasks started by subagents are not tracked yet.
+- The secret check errs safe: test certificates in build output also block removal.
+
 ## Not yet
 
 Incremental reads (byte offsets), repeated hook-block detection, hooks-based live events,

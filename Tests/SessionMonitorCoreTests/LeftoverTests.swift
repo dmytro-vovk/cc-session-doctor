@@ -82,6 +82,18 @@ func sh(_ dir: URL, _ args: String...) throws -> String {
         #expect(secret.blockers == ["secret_like_ignored_files"])
         #expect(secret.sizeBytes > 0)
 
+        // A secret inside a wholly ignored directory must still be found.
+        try sh(repo, "git", "worktree", "add", "-q", "--detach", ".claude/worktrees/nested")
+        try d.write("Projects/repo/.claude/worktrees/nested/.gitignore", "config/\n")
+        try d.write("Projects/repo/.claude/worktrees/nested/config/.env", "TOKEN=x")
+        try d.write("Projects/repo/.claude/worktrees/nested/config/app.yml", "a: 1")
+        try sh(d.path("Projects/repo/.claude/worktrees/nested"), "git", "add", ".gitignore")
+        try sh(d.path("Projects/repo/.claude/worktrees/nested"), "git", "-c", "user.email=t@t", "-c", "user.name=t",
+               "commit", "-q", "-m", "ignore config")
+        let nested = WorktreeInspector.inspect(d.path("Projects/repo/.claude/worktrees/nested"), liveCwds: [], now: 0)
+        #expect(nested.secretLikeIgnored == ["config/.env"])
+        #expect(nested.blockers.contains("secret_like_ignored_files"))
+
         let notRepo = WorktreeInspector.inspect(d.path("Projects"), liveCwds: [], now: 0)
         #expect(notRepo.blockers.contains("git_error"))
     }
