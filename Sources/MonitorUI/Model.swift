@@ -69,11 +69,12 @@ public enum Merge {
     /// ended may have left changes only a new full scan (fresh git facts) can see.
     static func relabel(_ l: Leftovers, liveCwds: [String]) -> Leftovers {
         var l = l
-        let cwds = liveCwds.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
+        let cwds = liveCwds.map(WorktreeInspector.resolved)
         l.worktrees = l.worktrees.map { w in
             var w = w
             guard !w.blockers.contains("git_error"), !w.blockers.contains("live_session") else { return w }
-            guard cwds.contains(where: { $0 == w.path || $0.hasPrefix(w.path + "/") }) else { return w }
+            let wp = WorktreeInspector.resolved(w.path)
+            guard cwds.contains(where: { $0 == wp || $0.hasPrefix(wp + "/") }) else { return w }
             w.liveSession = true
             let at = w.blockers.firstIndex(of: "secret_like_ignored_files") ?? w.blockers.endIndex
             w.blockers.insert("live_session", at: at)

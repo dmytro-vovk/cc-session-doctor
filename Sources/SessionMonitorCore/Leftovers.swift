@@ -185,7 +185,7 @@ public enum WorktreeInspector {
 
     /// `realpath`, resolving the deepest existing ancestor when the path itself is gone
     /// (a session's cwd may have been deleted); the standardized path if nothing resolves.
-    static func resolved(_ path: String) -> String {
+    public static func resolved(_ path: String) -> String {
         let std = URL(fileURLWithPath: path).standardizedFileURL.path
         var head = std
         var tail: [String] = []

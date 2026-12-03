@@ -74,3 +74,36 @@ import Testing
         #expect(m == old)
     }
 }
+
+@Suite struct RelabelRealpathTests {
+    func wt(_ path: String) -> WorktreeReport {
+        WorktreeReport(path: path, repo: "/r", branch: nil, headOnBranch: true, dirtyCount: 0, upstream: nil,
+                       ahead: nil, ignoredCount: 0, secretLikeIgnored: [], sizeBytes: 10, ageDays: 1,
+                       liveSession: false, blockers: [])
+    }
+
+    func fixture() throws -> (real: URL, link: URL, cleanup: () -> Void) {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-relabel-\(UUID().uuidString)")
+        let real = base.appendingPathComponent("real/wt")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let link = base.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: base.appendingPathComponent("real"))
+        return (real, link.appendingPathComponent("wt"), { try? FileManager.default.removeItem(at: base) })
+    }
+
+    func relabelled(worktree: String, cwd: String) -> WorktreeReport {
+        let l = Leftovers(worktrees: [wt(worktree)], worktreeBytes: 10, safeWorktreeBytes: 10,
+                          transcriptFolders: [], goneFolderBytes: 0)
+        return Merge.relabel(l, liveCwds: [cwd]).worktrees[0]
+    }
+
+    @Test func worktreeViaSymlinkLiveCwdViaRealPath() throws {
+        let f = try fixture(); defer { f.cleanup() }
+        #expect(relabelled(worktree: f.link.path, cwd: f.real.path + "/sub").blockers == ["live_session"])
+    }
+
+    @Test func worktreeViaRealPathLiveCwdViaSymlink() throws {
+        let f = try fixture(); defer { f.cleanup() }
+        #expect(relabelled(worktree: f.real.path, cwd: f.link.path).blockers == ["live_session"])
+    }
+}
