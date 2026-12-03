@@ -1,0 +1,74 @@
+import Foundation
+import Testing
+@testable import MonitorUI
+@testable import SessionMonitorCore
+
+@MainActor final class FakeActions: Actions {
+    var existing: Set<String>
+    var revealed: [String] = []
+    var copied: [String] = []
+    init(existing: Set<String> = []) { self.existing = existing }
+    func reveal(_ path: String) -> Bool {
+        guard existing.contains(path) else { return false }
+        revealed.append(path)
+        return true
+    }
+    func copy(_ text: String) { copied.append(text) }
+}
+
+@Suite struct SummaryTests {
+    @Test func perSectionSummariesFromTheSampleReport() {
+        let r = SampleReports.attention(now: 10_000)
+        #expect(Summaries.text(.sessions, r) == "4 live · 1 waiting")
+        #expect(Summaries.text(.tasks, r) == "2 open · 1 stuck")
+        #expect(Summaries.text(.health, r) == "5 flagged · 2 live")
+        let gb = Fmt.bytes(r.leftovers!.worktreeBytes), safe = Fmt.bytes(r.leftovers!.safeWorktreeBytes)
+        #expect(Summaries.text(.worktrees, r) == "5 · \(gb) · 2 safe (\(safe))")
+        #expect(Summaries.text(.folders, r) == "2 gone · \(Fmt.bytes(r.leftovers!.goneFolderBytes)) · 1 undetermined")
+        #expect(Summaries.text(.worktrees, report()) == nil) // leftovers not scanned
+        #expect(Summaries.text(.sessions, nil) == nil)
+    }
+
+    @Test func badgesHideZeroAndOnlyStuckTasksAlert() {
+        let r = SampleReports.attention(now: 10_000)
+        #expect(Summaries.badge(.tasks, r) == SidebarBadge(count: 2, alert: true))
+        #expect(Summaries.badge(.sessions, r) == SidebarBadge(count: 4, alert: false))
+        #expect(Summaries.badge(.folders, r) == SidebarBadge(count: 2, alert: false)) // gone only
+        #expect(Summaries.badge(.tasks, SampleReports.clear(now: 10_000)).alert == false)
+        #expect(Summaries.badge(.worktrees, report()) == SidebarBadge(count: 0, alert: false))
+    }
+
+    @Test func emptyTexts() {
+        #expect(SidebarSection.allCases.map(Summaries.emptyText) == [
+            "No live sessions", "No open background tasks", "No flagged sessions", "No worktrees",
+            "No transcript folders for deleted directories"])
+    }
+}
+
+@Suite struct ActionTests {
+    @MainActor @Test func performRevealsExistingPathsAndCopies() {
+        let fake = FakeActions(existing: ["/here"])
+        #expect(RowAction.reveal("Reveal", path: "/here").perform(with: fake))
+        #expect(!RowAction.reveal("Reveal", path: "/gone").perform(with: fake))
+        #expect(RowAction.copy("Copy", text: "abc").perform(with: fake))
+        #expect(fake.revealed == ["/here"])
+        #expect(fake.copied == ["abc"])
+    }
+
+    @MainActor @Test func systemRevealReturnsFalseForMissingPath() {
+        #expect(!SystemActions().reveal("/nonexistent/\(UUID().uuidString)"))
+    }
+}
+
+@Suite struct StoreRouteTests {
+    @MainActor @Test func openingTheSameRouteTwiceGivesTwoIDs() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-route-\(UUID().uuidString)")
+        let store = Store(claudeDir: dir, projectsDir: dir, cacheURL: dir.appendingPathComponent("c.plist"))
+        let r = Route(.tasks, selectedId: "s/b1")
+        store.open(r)
+        let first = store.routeID
+        store.open(r)
+        #expect(store.route == r)
+        #expect(store.routeID != first)
+    }
+}

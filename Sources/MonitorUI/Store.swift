@@ -13,6 +13,10 @@ public final class Store: ObservableObject {
     @Published public private(set) var lastFullScan: Date?
     @Published public private(set) var lastFastScan: Date?
 
+    /// Where the window should go next; `routeID` changes on every `open`, even for the same route.
+    @Published public private(set) var route: Route?
+    @Published public private(set) var routeID = UUID()
+
     public let claudeDir: URL
     public let projectsDir: URL
     public var fastInterval: TimeInterval = 10
@@ -76,6 +80,11 @@ public final class Store: ObservableObject {
         report = r
         lastFullScan = Date()
         lastFastScan = Date()
+    }
+
+    public func open(_ r: Route) {
+        route = r
+        routeID = UUID()
     }
 
     public func refreshFast() {

@@ -1,0 +1,58 @@
+import Foundation
+import SessionMonitorCore
+
+public struct SidebarBadge: Equatable, Sendable {
+    public var count: Int
+    /// Coloured: only background tasks with at least one stuck task.
+    public var alert: Bool
+}
+
+public enum Summaries {
+    /// Toolbar summary over all rows (filter and chips ignored). nil while there is no data.
+    public static func text(_ s: SidebarSection, _ r: Report?) -> String? {
+        guard let r else { return nil }
+        switch s {
+        case .sessions:
+            let waiting = r.needsYou.filter { $0.status == "waiting" }.count
+            return "\(r.live.count) live · \(waiting) waiting"
+        case .tasks:
+            let stuck = r.backgroundTasks.filter { $0.state == .stuck }.count
+            return "\(r.backgroundTasks.count) open · \(stuck) stuck"
+        case .health:
+            return "\(r.health.count) flagged · \(r.health.filter(\.live).count) live"
+        case .worktrees:
+            guard let l = r.leftovers else { return nil }
+            let safe = l.worktrees.filter(\.safeToRemove).count
+            return "\(l.worktrees.count) · \(Fmt.bytes(l.worktreeBytes)) · \(safe) safe (\(Fmt.bytes(l.safeWorktreeBytes)))"
+        case .folders:
+            guard let l = r.leftovers else { return nil }
+            let gone = l.transcriptFolders.filter { $0.cwdState == .gone }.count
+            let undetermined = l.transcriptFolders.filter { $0.cwdState == .undetermined }.count
+            return "\(gone) gone · \(Fmt.bytes(l.goneFolderBytes))" + (undetermined > 0 ? " · \(undetermined) undetermined" : "")
+        }
+    }
+
+    /// Sidebar badge; the view hides it when the count is 0.
+    public static func badge(_ s: SidebarSection, _ r: Report?) -> SidebarBadge {
+        guard let r else { return SidebarBadge(count: 0, alert: false) }
+        switch s {
+        case .sessions: return SidebarBadge(count: r.live.count, alert: false)
+        case .tasks: return SidebarBadge(count: r.backgroundTasks.count,
+                                         alert: r.backgroundTasks.contains { $0.state == .stuck })
+        case .health: return SidebarBadge(count: r.health.count, alert: false)
+        case .worktrees: return SidebarBadge(count: r.leftovers?.worktrees.count ?? 0, alert: false)
+        case .folders: return SidebarBadge(count: r.leftovers?.transcriptFolders.filter { $0.cwdState == .gone }.count ?? 0,
+                                           alert: false)
+        }
+    }
+
+    public static func emptyText(_ s: SidebarSection) -> String {
+        switch s {
+        case .sessions: "No live sessions"
+        case .tasks: "No open background tasks"
+        case .health: "No flagged sessions"
+        case .worktrees: "No worktrees"
+        case .folders: "No transcript folders for deleted directories"
+        }
+    }
+}
