@@ -85,3 +85,21 @@ import Testing
         #expect(r.leftovers!.worktrees[0].blockers == ["live_session"])
     }
 }
+
+@Suite struct R3ReplayFastTests {
+    @Test func replayOnlyWhenTheFastScanStartedAfterTheFullScan() {
+        #expect(Store.fastIsNewer(lastFastStart: 200, fullStart: 100))
+        #expect(!Store.fastIsNewer(lastFastStart: 100, fullStart: 100))
+        #expect(!Store.fastIsNewer(lastFastStart: 50, fullStart: 100))
+        #expect(!Store.fastIsNewer(lastFastStart: nil, fullStart: 100))
+    }
+
+    @Test func replayingTheNewerFastReportKeepsItsLiveList() {
+        let fullReport = report(live: [liveRow("old")], at: 1000)
+        let fast = report(live: [liveRow("new")], at: 2000)
+        var full: Report? = fullReport
+        let merged = Merge.step(full: &full, fast: fast)
+        #expect(merged.live.map(\.sessionId) == ["new"])
+        #expect(full?.live.map(\.sessionId) == ["old"]) // the base stays the full scan's
+    }
+}

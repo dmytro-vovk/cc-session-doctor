@@ -33,6 +33,9 @@ public final class Store: ObservableObject {
     /// Bumped when a full scan starts; a fast scan started before that is discarded.
     private var generation = 0
     private var fastRunning = false
+    /// The last fast scan merged into `report`, its start time and its resolved paths: a full scan that
+    /// started before it would otherwise overwrite its newer live state when it completes.
+    private var lastFast: (report: Report, start: Double, resolved: [String: String])?
     private var timer: Timer?
     private var started = false
 
@@ -122,6 +125,12 @@ public final class Store: ObservableObject {
         !fastRunning && (!fullScanning || cacheReady)
     }
 
+    /// True when a fast scan started after the full scan did, so its live state is the newer one.
+    nonisolated static func fastIsNewer(lastFastStart: Double?, fullStart: Double) -> Bool {
+        guard let lastFastStart else { return false }
+        return lastFastStart > fullStart
+    }
+
     public func refreshFast() {
         guard Self.canRunFast(fastRunning: fastRunning, fullScanning: fullScanning, cacheReady: cacheReady) else { return }
         fastRunning = true
@@ -141,6 +150,7 @@ public final class Store: ObservableObject {
                 guard gen == self.generation else { return }
                 self.report = Merge.step(full: &self.full, fast: r, resolve: { resolvedMap[$0] ?? $0 })
                 self.lastFastScan = Date()
+                self.lastFast = (r, opts.now, resolvedMap)
             }
         }
     }
@@ -164,7 +174,12 @@ public final class Store: ObservableObject {
                 self.fullScanning = false
                 self.cacheReady = true
                 self.full = r
-                self.report = r
+                if let f = self.lastFast, Self.fastIsNewer(lastFastStart: f.start, fullStart: opts.now) {
+                    let map = f.resolved
+                    self.report = Merge.step(full: &self.full, fast: f.report, resolve: { map[$0] ?? $0 })
+                } else {
+                    self.report = r
+                }
                 self.lastFullScan = Date()
                 self.lastFastScan = Date()
             }
