@@ -185,3 +185,23 @@ private func appendConfig(_ wt: URL, _ text: String) throws {
         #expect(!r.blockers.contains("git_error"))
     }
 }
+
+@Suite struct R4QueueOperationTests {
+    private func endStatus(content: String) throws -> String? {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [
+            assistant(0, id: "m1", content: [bashToolUse("tu1", command: "x")]),
+            bgResult(1, toolUseId: "tu1", taskId: "b1"),
+            ["type": "queue-operation", "operation": "enqueue", "timestamp": ts(5), "sessionId": "S1", "content": content],
+        ])
+        return try TranscriptScanner.scan(url: f).backgroundTasks.first?.endStatus
+    }
+    private static let body = "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status></task-notification>"
+
+    @Test func queuedUserPromptQuotingTheTagDoesNotClose() throws {
+        #expect(try endStatus(content: "please look at " + Self.body) == nil)
+    }
+    @Test func queueOperationStartingWithTheTagStillCloses() throws {
+        #expect(try endStatus(content: Self.body) == "completed")
+    }
+}

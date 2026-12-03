@@ -129,7 +129,9 @@ struct TranscriptAccumulator: LineAccumulator {
     /// entries whose top-level `origin.kind == "task-notification"`.
     static func isGenuineNotification(_ o: [String: Any]) -> Bool {
         switch o["type"] as? String {
-        case "queue-operation": return true
+        // A queued user prompt can quote the tag: the content must start with it. (Every real
+        // queue-operation notification line does, so no cache version bump is needed.)
+        case "queue-operation": return (o["content"] as? String)?.hasPrefix("<task-notification>") == true
         case "attachment":
             let a = o["attachment"] as? [String: Any]
             return a?["type"] as? String == "queued_command" && a?["commandMode"] as? String == "task-notification"
