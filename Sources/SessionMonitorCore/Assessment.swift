@@ -63,7 +63,7 @@ public enum Health {
         }
         if s.cacheRebuilds > 0 {
             f.append(.init(kind: "cache_rebuild",
-                           detail: "\(s.cacheRebuilds) requests re-cached > \(th.cacheRebuildTokens / 1000)K, max \(s.maxCacheWrite / 1000)K"))
+                           detail: "\(s.cacheRebuilds) request\(s.cacheRebuilds == 1 ? "" : "s") re-cached > \(th.cacheRebuildTokens / 1000)K, max \(s.maxCacheWrite / 1000)K"))
         }
         if s.subagentTokens > s.tokens.total || s.subagentCount > th.subagentHeavyCount {
             f.append(.init(kind: "subagent_heavy", detail: "\(s.subagentCount) subagents, \(s.subagentTokens / 1_000_000)M tokens"))

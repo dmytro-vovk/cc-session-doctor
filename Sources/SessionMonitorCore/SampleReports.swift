@@ -19,7 +19,7 @@ public enum SampleReports {
         }
         let bloat = HealthFlag(kind: "context_bloat", detail: "max context 966K")
         let churn = HealthFlag(kind: "compaction_churn", detail: "23 compactions")
-        let recache = HealthFlag(kind: "cache_rebuild", detail: "1 requests re-cached > 200K, max 208K")
+        let recache = HealthFlag(kind: "cache_rebuild", detail: "1 request re-cached > 200K, max 208K")
         let stuckFlag = HealthFlag(kind: "stuck_task", detail: "1 stuck background task")
         var lives = [
             live(101, "s-atlas", "Atlas", "/Users/me/Projects/atlas", "busy", age: 30, context: 966_000,

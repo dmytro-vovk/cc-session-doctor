@@ -83,6 +83,18 @@ import Testing
 }
 
 @Suite struct HealthTests {
+    @Test func cacheRebuildDetailIsSingularForOne() {
+        var s = TranscriptSummary(sessionId: "S", path: "/p")
+        s.maxCacheWrite = 208_000
+        func detail() -> String? {
+            Health.flags(for: s, stuckTasks: 0, thresholds: Thresholds()).first { $0.kind == "cache_rebuild" }?.detail
+        }
+        s.cacheRebuilds = 1
+        #expect(detail() == "1 request re-cached > 200K, max 208K")
+        s.cacheRebuilds = 2
+        #expect(detail() == "2 requests re-cached > 200K, max 208K")
+    }
+
     @Test func flagsAtThresholds() {
         var s = TranscriptSummary(sessionId: "S", path: "/p")
         #expect(Health.flags(for: s, stuckTasks: 0, thresholds: Thresholds()).isEmpty)

@@ -32,7 +32,6 @@
 - Sources/MonitorUI/Rows.swift:185 — `Resume.command` "-" check is grapheme-based; "-" + combining mark passes (quoted; claude gets an arg starting with 0x2D, can't spell a real option). Fix: `sessionId.utf8.first == UInt8(ascii: "-")`.
 - Sources/MonitorUI/Rows.swift:158-159 — live cwd "" and health cwd "" → folder "" instead of "?" (Fmt.path maps only nil to "?"; same at Rows.swift:349 and Scanner.swift:189).
 - Sources/MonitorUI/Rows.swift:189 — `Resume.command` has no `--` before the cwd; a cwd of "-" runs `cd '-'` (previous dir).
-- Sources/SessionMonitorCore/Assessment.swift:66 — cache_rebuild detail says "1 requests re-cached" (no singular).
 - Sources/MonitorUI/Rows.swift (SessionRow facts) — Compactions 0 / Open tasks 0 shown as facts; spec omits absent values, zeros are known values (left as is).
 - Window: `NSApp.activate()` after `openWindow` leaves the previous app frontmost (cooperative activation, macOS 15); the window is shown on top but not key.
 - Sources/MonitorUI/Attention.swift — flagged items not de-duplicated by health session id (duplicate ForEach ids possible). (Fable, Phase B review)
