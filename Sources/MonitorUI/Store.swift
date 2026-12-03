@@ -94,8 +94,17 @@ public final class Store: ObservableObject {
         return route
     }
 
+    /// A fast scan may run during a full scan (which takes seconds to minutes) so live state keeps
+    /// updating, but only once the cache is loaded (`cacheReady`); before that it would race `cache.load`.
+    /// Generations keep results ordered: a fast scan started before a full scan began is discarded
+    /// (`gen` differs); one started after merges onto the new `full` via `Merge.step`, and its data is
+    /// at least as new as that base. A fast scan finishing after the full result also merges onto it.
+    nonisolated static func canRunFast(fastRunning: Bool, fullScanning: Bool, cacheReady: Bool) -> Bool {
+        !fastRunning && (!fullScanning || cacheReady)
+    }
+
     public func refreshFast() {
-        guard !fastRunning, !fullScanning else { return }
+        guard Self.canRunFast(fastRunning: fastRunning, fullScanning: fullScanning, cacheReady: cacheReady) else { return }
         fastRunning = true
         let gen = generation
         var opts = ScanOptions(claudeDir: claudeDir, projectsDir: nil, days: 0,
