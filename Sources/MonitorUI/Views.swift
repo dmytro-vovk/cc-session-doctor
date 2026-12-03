@@ -2,20 +2,6 @@ import AppKit
 import SessionMonitorCore
 import SwiftUI
 
-public struct MenuBarLabel: View {
-    @ObservedObject var store: Store
-    public init(store: Store) { self.store = store }
-
-    public var body: some View {
-        let b = Badge(store.report)
-        HStack(spacing: 2) {
-            Image(systemName: b.symbol)
-            if !b.title.isEmpty { Text(b.title).monospacedDigit() }
-        }
-        .onAppear { store.start() }
-    }
-}
-
 public struct MenuPanel: View {
     @ObservedObject var store: Store
     /// false renders the sections inline (ImageRenderer cannot draw ScrollView content).
@@ -94,7 +80,7 @@ public struct MenuPanel: View {
             if r.needsYou.isEmpty { Empty("No session is waiting") }
             ForEach(Array(r.needsYou.prefix(8).enumerated()), id: \.offset) { _, n in
                 HStack(spacing: 8) {
-                    Pill(n.status == "waiting" ? n.reason : "idle", tint: n.status == "waiting" ? .orange : .secondary)
+                    Pill(n.status == "waiting" ? n.reason : "idle", tint: n.status == "waiting" ? .orange : .secondary).frame(minWidth: 64, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(n.name ?? n.sessionId).lineLimit(1)
                         Text(Fmt.path(n.cwd)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -113,7 +99,7 @@ public struct MenuPanel: View {
             if r.backgroundTasks.isEmpty { Empty("No open background tasks in live sessions") }
             ForEach(r.backgroundTasks.prefix(10), id: \.id) { t in
                 HStack(spacing: 8) {
-                    Pill(t.state.rawValue, tint: t.state == .stuck ? .red : t.state == .running ? .green : .secondary)
+                    Pill(t.state.rawValue, tint: t.state == .stuck ? .red : t.state == .running ? .green : .secondary).frame(minWidth: 64, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(t.label.isEmpty ? t.tool : t.label).font(.system(.body, design: .monospaced)).lineLimit(1)
                         Text("\(t.sessionName ?? Fmt.path(t.cwd)) · " +
@@ -139,7 +125,7 @@ public struct MenuPanel: View {
             ForEach(r.health.prefix(8), id: \.sessionId) { h in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        if h.live { Pill("live", tint: .blue) }
+                        if h.live { Pill("live", tint: .blue).frame(minWidth: 64, alignment: .leading) }
                         Text(Fmt.path(h.cwd)).lineLimit(1)
                         Spacer()
                         Text(Fmt.duration(h.lastActivity.map { Date().timeIntervalSince1970 - $0 }) + " ago")
@@ -167,7 +153,7 @@ public struct MenuPanel: View {
                     .font(.callout)
                 ForEach(safe.prefix(5), id: \.path) { w in
                     HStack(spacing: 8) {
-                        Pill("safe", tint: .green)
+                        Pill("safe", tint: .green).frame(minWidth: 64, alignment: .leading)
                         Text(Fmt.path(w.path)).lineLimit(1)
                         Spacer()
                         Text("\(Fmt.bytes(w.sizeBytes)) · \(w.ageDays)d").font(.caption).foregroundStyle(.secondary)
@@ -226,19 +212,6 @@ struct Tile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-    }
-}
-
-struct Pill: View {
-    let text: String
-    let tint: Color
-    init(_ text: String, tint: Color) { self.text = text; self.tint = tint }
-    var body: some View {
-        Text(text).font(.caption2.weight(.medium)).lineLimit(1)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .foregroundStyle(tint)
-            .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
-            .frame(minWidth: 64, alignment: .leading)
     }
 }
 

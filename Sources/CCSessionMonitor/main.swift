@@ -8,7 +8,7 @@ struct CCSessionMonitorApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuPanel(store: store)
+            PopoverView(store: store)
         } label: {
             MenuBarLabel(store: store)
         }
@@ -17,24 +17,34 @@ struct CCSessionMonitorApp: App {
     }
 }
 
-/// `CCSessionMonitor --snapshot out.png`: run a full scan and render the panel to a PNG.
-@MainActor func snapshot(to path: String) -> Int32 {
+/// `--snapshot out.png --popover attention|clear` renders the popover from a sample report.
+/// `--snapshot out.png --window <section>` renders the window (Task 8).
+@MainActor func snapshot(to path: String, args: [String]) -> Int32 {
+    func value(_ flag: String) -> String? {
+        args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+    }
+    let now = Date().timeIntervalSince1970
     let store = Store()
-    let home = FileManager.default.homeDirectoryForCurrentUser
-    store.show(Scanner.run(ScanOptions(claudeDir: home.appendingPathComponent(".claude"),
-                                       projectsDir: home.appendingPathComponent("Projects"), days: 14,
-                                       now: Date().timeIntervalSince1970, includeLeftovers: true)))
-    let r = ImageRenderer(content: MenuPanel(store: store, scrolls: false).background(Color(nsColor: .windowBackgroundColor)))
-    r.scale = 2
-    guard let img = r.nsImage, let tiff = img.tiffRepresentation,
-          let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return 1 }
-    do { try png.write(to: URL(fileURLWithPath: path)) } catch { return 1 }
+    var data: Data?
+    if let state = value("--popover") {
+        store.show(state == "clear" ? SampleReports.clear(now: now) : SampleReports.attention(now: now))
+        let prefs = AttentionPrefs(flagged: AttentionMode(rawValue: value("--flagged") ?? "hidden") ?? .hidden,
+                                   safe: AttentionMode(rawValue: value("--safe") ?? "hidden") ?? .hidden)
+        data = Snapshot.png(PopoverView(store: store, prefsOverride: prefs)
+                                .background(Color(nsColor: .windowBackgroundColor)), width: 320)
+    } else {
+        FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]\n".utf8))
+        return 2
+    }
+    guard let data else { return 1 }
+    do { try data.write(to: URL(fileURLWithPath: path)) } catch { return 1 }
     return 0
 }
 
 let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
-    exit(MainActor.assumeIsolated { snapshot(to: args[i + 1]) })
+    NSApplication.shared.setActivationPolicy(.accessory)
+    exit(MainActor.assumeIsolated { snapshot(to: args[i + 1], args: args) })
 }
 
 // No Dock icon even when run outside the .app bundle (LSUIElement covers the bundle).
