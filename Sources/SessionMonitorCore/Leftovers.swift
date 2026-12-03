@@ -215,8 +215,16 @@ public enum WorktreeInspector {
             // above would target a different name. Fail closed: nothing that hashes work-tree content runs
             // (diff-files, hash-object); calls that only read the index/refs/directory listings still do.
             let canHash = !names.contains { $0.contains("\u{FFFD}") }
-            // Keys in `config --list` are lowercased; a missing or non-true value means no sparse checkout.
-            let sparse = cfg.split(separator: "\0").contains { $0 == "core.sparsecheckout\ntrue" }
+            // Effective booleans as git reads them (`yes`/`on`/`1`/bare key are true; the last value across
+            // scopes wins). Exit 1 when neither is set; a failure means not sparse and fileMode on (both err dirty).
+            var sparse = false, fileMode = true
+            for line in (Run.gitOut(["-C", path, "config", "--type=bool", "--get-regexp", #"^core\.(sparsecheckout|filemode)$"#],
+                                    env: Run.gitEnv, acceptFailure: true) ?? "").split(separator: "\n") {
+                let kv = line.split(separator: " ", maxSplits: 1).map(String.init)
+                guard kv.count == 2 else { continue }
+                if kv[0] == "core.sparsecheckout" { sparse = kv[1] == "true" }
+                if kv[0] == "core.filemode" { fileMode = kv[1] == "true" }
+            }
             if !canHash { gitError = true }
             // 1. A gitlink (mode 160000) is an embedded repo: we never run git inside it (diff-files passes
             // --ignore-submodules=all; diff-index --cached compares index and HEAD only), and such a
@@ -231,13 +239,17 @@ public enum WorktreeInspector {
                     let hdr = e[..<tab].split(separator: " ").map(String.init), file = String(e[e.index(after: tab)...])
                     guard hdr.count >= 4 else { gitError = true; continue }
                     if hdr[1] == "160000" { hasSubmodules = true; continue }
-                    // With both bits git prints `h`: treated as assume-unchanged (a missing file is a deletion).
-                    let skipWorktree = hdr[0] == "S"
+                    // Both bits print as `s`.
+                    let skipWorktree = hdr[0] == "S" || hdr[0] == "s"
                     let assumeUnchanged = hdr[0] != "H" && hdr[0] == hdr[0].lowercased()
                     guard skipWorktree || assumeUnchanged else { continue }
                     var st = stat()
-                    let onDisk = lstat(dir.appendingPathComponent(file).path, &st) == 0
-                    let absent = !onDisk && (errno == ENOENT || errno == ENOTDIR)
+                    let full = dir.appendingPathComponent(file, isDirectory: false).path
+                    let (onDisk, err) = full.withCString { c -> (Bool, Int32) in
+                        let rc = lstat(c, &st)
+                        return (rc == 0, errno) // read at once, before anything else can touch errno
+                    }
+                    let absent = !onDisk && (err == ENOENT || err == ENOTDIR)
                     if absent {
                         // Only sparse checkout leaves skip-worktree files out on purpose; otherwise a missing
                         // hidden file is a deletion.
@@ -245,7 +257,8 @@ public enum WorktreeInspector {
                     } else if !onDisk {
                         dirtyPaths.insert(file) // cannot look (EACCES, EIO, ...): count it, never clean
                     } else if (st.st_mode & S_IFMT) == S_IFREG,
-                              hdr[1] == ((st.st_mode & S_IXUSR) != 0 ? "100755" : "100644") {
+                              hdr[1] == "100644" || hdr[1] == "100755",
+                              !fileMode || hdr[1] == ((st.st_mode & S_IXUSR) != 0 ? "100755" : "100644") {
                         hidden.append((file, hdr[2]))
                     } else {
                         dirtyPaths.insert(file) // symlink, directory or an exec-bit change: not comparable by hashing

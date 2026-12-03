@@ -14,6 +14,9 @@ func git5(_ args: [String], _ dir: URL) throws {
     env["GIT_CONFIG_GLOBAL"] = "/dev/null"; env["GIT_CONFIG_SYSTEM"] = "/dev/null"
     p.environment = env
     try p.run(); p.waitUntilExit()
+    guard p.terminationStatus == 0 else {
+        throw NSError(domain: "git5", code: Int(p.terminationStatus), userInfo: [NSLocalizedDescriptionKey: args.joined(separator: " ")])
+    }
 }
 
 func newRepo5(_ wt: URL) throws {
@@ -209,15 +212,47 @@ func touchFuture5(_ url: URL) throws {
         #expect(r.dirtyCount == 1)
     }
 
-    /// With both bits `ls-files -v` prints `h` (the skip-worktree bit is not visible), so a missing file is
-    /// treated as an assume-unchanged deletion: counted, never clean.
-    @Test func bothBitsAbsentCountsAsDeletion() throws {
+    /// Both bits (`ls-files -v` tag `s`) under sparse checkout: left out on purpose, not a deletion.
+    @Test func bothBitsAbsentUnderSparseCheckoutIsNotDirty() throws {
         let r = try setup { wt in
+            // Bits first: with sparse checkout on, update-index re-applies the (absent) patterns.
+            try git5(["update-index", "--skip-worktree", "f"], wt)
+            try git5(["update-index", "--assume-unchanged", "f"], wt)
             try git5(["config", "core.sparseCheckout", "true"], wt)
-            try git5(["update-index", "--skip-worktree", "--assume-unchanged", "f"], wt)
+            try FileManager.default.removeItem(at: wt.appendingPathComponent("f"))
+        }
+        #expect(r.dirtyCount == 0)
+    }
+
+    /// Git reads `yes`, `on`, `1` as true.
+    @Test func sparseCheckoutSpelledYesCounts() throws {
+        let r = try setup { wt in
+            try git5(["config", "core.sparseCheckout", "yes"], wt)
+            try git5(["update-index", "--skip-worktree", "f"], wt)
+            try FileManager.default.removeItem(at: wt.appendingPathComponent("f"))
+        }
+        #expect(r.dirtyCount == 0)
+    }
+
+    /// The last value wins: an earlier `true` overridden by `false` is not sparse.
+    @Test func overriddenSparseCheckoutIsNotSparse() throws {
+        let r = try setup { wt in
+            try git5(["config", "--add", "core.sparseCheckout", "true"], wt)
+            try git5(["config", "--add", "core.sparseCheckout", "false"], wt)
+            try git5(["update-index", "--skip-worktree", "f"], wt)
             try FileManager.default.removeItem(at: wt.appendingPathComponent("f"))
         }
         #expect(r.dirtyCount == 1)
+    }
+
+    /// With `core.fileMode=false` git ignores the exec bit, and so do we.
+    @Test func execBitIgnoredWhenFileModeIsOff() throws {
+        let r = try setup { wt in
+            try git5(["config", "core.fileMode", "false"], wt)
+            try git5(["update-index", "--assume-unchanged", "g"], wt)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wt.appendingPathComponent("g").path)
+        }
+        #expect(r.dirtyCount == 0)
     }
 
     @Test func execBitChangeOnHiddenFileIsDirty() throws {
