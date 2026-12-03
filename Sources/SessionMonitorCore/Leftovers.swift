@@ -230,7 +230,7 @@ public enum WorktreeInspector {
     }
 
     static func diskUsage(_ path: String) -> Int64 {
-        guard let o = Run.out("/usr/bin/du", ["-sk", path]),
+        guard let o = Run.out("/usr/bin/du", ["-sk", path], timeout: 300),
               let kb = Int64(o.split(whereSeparator: { $0 == "\t" || $0 == " " }).first ?? "") else { return 0 }
         return kb * 1024
     }
