@@ -2,6 +2,9 @@
 
 ## Observed, not fixed
 
+- Sources/SessionMonitorCore/Scanner.swift:170 — a full scan's cache prune uses the set picked at its start, so an entry a concurrent fast scan added for a session that went live meanwhile is dropped and re-read from byte 0 next time (time only; Fable/Gemini P2, 2026-12-03).
+- Sources/SessionMonitorCore/Leftovers.swift — `git status` recurses into submodules; filter drivers configured in a submodule's own config are not neutralised by the per-worktree `-c filter.<name>.clean=` overrides.
+- Sources/SessionMonitorCore/Leftovers.swift:157 — `rev-parse @{u}` failing (incl. timeout) reads as "no upstream", not `git_error` (Gemini, out of scope).
 - Sources/SessionMonitorCore/LiveSession.swift:33 — an unreadable `~/.claude/sessions` (permissions) yields an empty list, shown as "No live sessions"/All clear instead of an error (Codex P2, 2026-12-03). Needs a UI error state.
 - Sources/SessionMonitorCore/Leftovers.swift — `git ls-files --others --ignored` lists every ignored file (node_modules: up to 24k per worktree, 2.9 s serial over 52 worktrees). Kept whole on purpose so secrets inside ignored dirs are seen (Fable P2-10, 2026-12-03).
 - Sources/SessionMonitorCore/Transcript.swift:133 — any line containing `<task-notification>` with a matching `<task-id>` closes the task, including quoted text in tool output (Codex P2, 2026-12-03). Needs the exact random id; same rule as reference/bg_tasks.py. Fix: only trust queue-operation entries and user entries with `origin.kind == task-notification`.
