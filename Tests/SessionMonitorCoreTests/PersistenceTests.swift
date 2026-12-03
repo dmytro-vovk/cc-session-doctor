@@ -193,3 +193,16 @@ import Testing
         #expect(c.count == 1)
     }
 }
+
+@Suite struct RetainBoundaryTests {
+    @Test func rootIsADirectoryNotAStringPrefix() throws {
+        let d = try TempDir()
+        let a = try d.writeJSONL("claude/projects/-r/S1.jsonl", [userPrompt(0)])
+        let b = try d.writeJSONL("claude-other/projects/-r/S2.jsonl", [userPrompt(0)])
+        let c = TranscriptCache()
+        _ = try c.summary(url: a)
+        _ = try c.summary(url: b)
+        c.retain(only: [], under: [d.path("claude").path])
+        #expect(c.count == 1)
+    }
+}

@@ -389,7 +389,7 @@ public final class TranscriptCache: @unchecked Sendable {
         entries = entries.filter { e in
             if keep.contains(e.key) { return true }
             guard let roots else { return false }
-            return !roots.contains { e.key.hasPrefix($0) }
+            return !roots.contains { r in e.key.hasPrefix(r.hasSuffix("/") ? r : r + "/") }
         }
     }
 
