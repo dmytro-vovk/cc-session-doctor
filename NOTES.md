@@ -10,7 +10,6 @@
 - Sources/SessionMonitorCore/Leftovers.swift — `git ls-files --others --ignored` lists every ignored file (node_modules: up to 24k per worktree, 2.9 s serial over 52 worktrees). Kept whole on purpose so secrets inside ignored dirs are seen (Fable P2-10, 2026-12-03).
 - A task that finished while its session was busy shows `running` until the session takes in the completion notice (notification is written to the transcript on delivery).
 - Sources/SessionMonitorCore/Transcript.swift — TranscriptCache assumes transcripts are append-only: a file rewritten in place to the same or a larger size (same inode) is not detected (needs same inode and a size no smaller than before). Smaller or replaced files are rescanned.
-- Sources/SessionMonitorCore/Transcript.swift — TranscriptCache.save: a process killed mid-save leaves a `.transcripts-v1.plist.<UUID>.tmp` (~17 MB) that nothing removes.
 - ccsm --cache and the app write the same cache file; last writer wins (atomic, no corruption).
 - Sources/SessionMonitorCore/Scanner.swift — cache prune roots are the given projects path and its realpath; a claude dir given in a third form (e.g. /System/Volumes/Data/...) or deleted behind a symlink prunes nothing (keeps entries, never drops others).
 - Sources/ccsm/main.swift — entries from `ccsm --cache --claude-dir <dir>` for a dir never scanned again stay in the shared cache file indefinitely.
@@ -58,5 +57,4 @@
 
 - Sources/SessionMonitorCore/UsageLedger.swift (`cacheRebuilds(over:)`) — a rebuild threshold below 100K undercounts folded messages (only writes >= 100K are kept after folding); no caller sets one (Codex, Fable P2).
 - Sources/SessionMonitorCore/Transcript.swift (`toolUseWindow = 64`) — more than 64 tool uses between a background call and its result: the main thread starts the task unlabelled with tool "unknown", a subagent's text-form start is lost. Real data: at most 4 (Codex, Fable P2).
-- Sources/SessionMonitorCore/Transcript.swift (`TranscriptCache.load`) — one undecodable entry discards the whole cache file (full rescan) (Fable).
 - Sources/SessionMonitorCore/Transcript.swift (`SubagentAccumulator.consume`) — counts usage on any line with `message.usage`, not only `type == "assistant"` like the main accumulator (Fable).

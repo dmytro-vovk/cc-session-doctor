@@ -528,11 +528,44 @@ public final class TranscriptCache: @unchecked Sendable {
     struct SavedFile: Codable {
         var version: Int
         var entries: [String: Entry]
+        /// Entries in the file that could not be decoded and were left out. Not saved.
+        var dropped = 0
+
+        enum CodingKeys: String, CodingKey { case version, entries }
+
+        init(version: Int, entries: [String: Entry]) {
+            self.version = version
+            self.entries = entries
+        }
+
+        /// Decodes entry by entry: one that fails (a damaged file) is dropped and its transcript is
+        /// read again, instead of the whole cache. Another version's entries are not decoded at all.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            version = try c.decode(Int.self, forKey: .version)
+            entries = [:]
+            guard version == TranscriptCache.fileVersion else { return }
+            let e = try c.nestedContainer(keyedBy: AnyKey.self, forKey: .entries)
+            for key in e.allKeys {
+                if let entry = try? e.decode(Entry.self, forKey: key) { entries[key.stringValue] = entry } else { dropped += 1 }
+            }
+        }
+
+        struct AnyKey: CodingKey {
+            var stringValue: String
+            var intValue: Int? { nil }
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
     }
+
+    /// Leftover temporary files of a killed save are removed by a later save once they are this old;
+    /// a save takes well under a second, so a younger one may belong to a save still running.
+    static let staleTempAge: TimeInterval = 3600
 
     /// `~/Library/Caches/cc-session-monitor/transcripts-v1.plist`. The name is fixed (it is the name the app
     /// has always used, not `fileVersion`): the version inside the file rejects an old layout and the next
-    /// save overwrites it in place, so a bump never orphans a ~17 MB file (the tool deletes nothing).
+    /// save overwrites it in place, so a bump never orphans a ~17 MB file.
     public static var defaultURL: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("cc-session-monitor", isDirectory: true)
@@ -593,6 +626,25 @@ public final class TranscriptCache: @unchecked Sendable {
             try? FileManager.default.removeItem(at: tmp)
             throw CocoaError(.fileWriteUnknown)
         }
+        Self.removeStaleTemps(of: url)
+    }
+
+    /// Removes `.<name>.<UUID>.tmp` regular files next to `url` older than `staleTempAge`: what a save
+    /// killed between create and rename leaves. Only this exact name pattern; never folders or links.
+    static func removeStaleTemps(of url: URL, now: Date = Date()) {
+        let dir = url.deletingLastPathComponent()
+        let prefix = ".\(url.lastPathComponent)."
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return }
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix(".tmp") {
+            let middle = name.dropFirst(prefix.count).dropLast(".tmp".count)
+            guard UUID(uuidString: String(middle)) != nil else { continue }
+            let path = dir.appendingPathComponent(name).path
+            var st = stat()
+            guard lstat(path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, st.st_uid == getuid() else { continue }
+            let modified = Double(st.st_mtimespec.tv_sec)
+            guard now.timeIntervalSince1970 - modified > staleTempAge else { continue }
+            unlink(path)
+        }
     }
 
     /// `save(to:)` only when something changed since the last save or load. Returns whether it wrote.
@@ -605,7 +657,8 @@ public final class TranscriptCache: @unchecked Sendable {
     }
 
     /// Replaces the in-memory cache with the saved one. False (cache unchanged) when the file
-    /// is missing, unreadable, or from another version.
+    /// is missing, unreadable, or from another version. Entries that cannot be decoded are left
+    /// out (those transcripts are read again) and the cache is marked for saving.
     @discardableResult
     public func load(from url: URL) -> Bool {
         let decoded: SavedFile? = autoreleasepool {
@@ -615,7 +668,7 @@ public final class TranscriptCache: @unchecked Sendable {
         guard let file = decoded, file.version == Self.fileVersion else { return false }
         lock.lock()
         entries = file.entries
-        dirty = false
+        dirty = file.dropped > 0
         lock.unlock()
         return true
     }

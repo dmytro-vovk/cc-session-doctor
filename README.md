@@ -31,7 +31,9 @@ timestamps, token counts, 64-bit hashes of message ids, tool/task ids, byte offs
 task end statuses (keywords such as `completed`; anything else is stored as `other`) and
 paths (working directory, task output file): no prompt, command or output text. Background-task labels are read back from the transcript line when needed
 and kept in memory only. Deleting the file is safe; the next scan reads everything again.
-A file from another cache version is ignored.
+A file from another cache version is ignored; an entry that cannot be read is dropped and
+that transcript is read again. A save killed halfway leaves `.transcripts-v1.plist.<UUID>.tmp`;
+the next save removes such files once they are an hour old.
 
 Options: `--days N` (transcripts modified in the last N days, default 14),
 `--claude-dir` (default `~/.claude`), `--projects-dir` (default `~/Projects`).
@@ -73,8 +75,8 @@ and `CCSessionMonitor --snapshot out.png --window sessions|tasks|health|worktree
 | `~/.claude/projects/*/<session>.jsonl` | Timestamps, cwd, token usage, compactions, background tasks. Subagents from `<session>/subagents/*.jsonl`. |
 | `git` in each `<repo>/.claude/worktrees/*` (one nested level too) | Leftover worktrees. Runs with `GIT_OPTIONAL_LOCKS=0`, never writes. |
 
-It never deletes or kills anything and never stores transcript content. It writes only its
-own cache file (app always, CLI with `--cache`). Output goes to stdout only; background-task labels are the first line of the command.
+It never kills anything, deletes nothing but its own leftover temporary cache files, and never
+stores transcript content. It writes only its own cache file (app always, CLI with `--cache`). Output goes to stdout only; background-task labels are the first line of the command.
 
 ## Report sections
 
