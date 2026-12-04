@@ -15,7 +15,7 @@ func expectUniqueIds(_ r: Report, sourceLocation: SourceLocation = #_sourceLocat
     /// Only a `<pid>.json` whose payload names that same pid counts: file names are unique, so pids are.
     /// A copied or stale file naming another pid is neither a duplicate row nor a phantom session of
     /// whatever process now has the file-name pid.
-    @Test func livePidComesFromTheFileName() throws {
+    @Test func onlyFilesWhosePayloadPidMatchesTheNameCount() throws {
         let d = try TempDir()
         defer { withExtendedLifetime(d) {} } // deinit deletes the folder: keep it until the end
         let me = getpid(), parent = getppid()
