@@ -108,8 +108,9 @@ public enum Merge {
     /// Adds the live-session blocker for sessions started since the full scan, so a worktree
     /// someone just started working in stops showing as safe. Never removes it: a session that
     /// ended may have left changes only a new full scan (fresh git facts) can see.
-    /// With `liveUnknown` (the fast scan could not read the sessions folder) every worktree gets
-    /// `live_sessions_unknown` instead, since any of them may be in use. Like `live_session` it stays
+    /// With `liveUnknown` (the fast scan could not read the sessions folder or a file in it) every
+    /// worktree also gets `live_sessions_unknown`, since any of them may be in use; the sessions that
+    /// were read still add `live_session`. Like `live_session` it stays
     /// until the next full scan: sessions may have run unseen meanwhile.
     /// `resolve` is `realpath` in production (which can block on a stalled mount); the app passes a
     /// lookup precomputed off the main actor.

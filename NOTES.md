@@ -48,3 +48,4 @@
 - Sources/MonitorUI/Summaries.swift — with live sessions unknown, the Tasks toolbar text and badge still show counts (`0 open · 0 stuck`) (Gemini).
 - Sources/SessionMonitorCore/LiveSession.swift (`decode`, `ms`) — time fields take JSON booleans as 0 / 0.001 s (Gemini).
 - Sources/ccsm/main.swift — the CLI's own `dur` traps on infinite or huge values in `Int(s / 86400)` (Codex, Fable).
+- Sources/SessionMonitorCore/LiveSession.swift (`fileTimeSlack`) — a wall clock stepped back over 1 s between process start and the session file's last write makes a live session without `startedAt` read as dead until its next write (fails open; the 60 s slack had the same case) (Fable P2).
