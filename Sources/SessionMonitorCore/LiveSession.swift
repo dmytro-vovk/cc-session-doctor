@@ -45,10 +45,14 @@ public struct LiveSession: Codable, Sendable, Equatable {
         } catch {
             return ([], "cannot list \(sessionsDir.path)")
         }
+        // The pid is the file name's (`<pid>.json`, canonical digits only), which the filesystem keeps
+        // unique; the payload's own pid could repeat across files (a copied or stale file).
         let sessions = names.sorted().compactMap { name -> LiveSession? in
-            guard name.hasSuffix(".json"), Int32(name.dropLast(5)) != nil,
-                  let d = try? Data(contentsOf: sessionsDir.appendingPathComponent(name)) else { return nil }
-            return decode(d)
+            guard name.hasSuffix(".json"), let pid = Int32(name.dropLast(5)), "\(pid).json" == name, pid > 0,
+                  let d = try? Data(contentsOf: sessionsDir.appendingPathComponent(name)),
+                  var s = decode(d) else { return nil }
+            s.pid = pid
+            return s
         }
         return (sessions, nil)
     }

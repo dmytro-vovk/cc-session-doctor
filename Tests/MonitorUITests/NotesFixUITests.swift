@@ -121,3 +121,21 @@ import Testing
         #expect(later.leftovers?.worktrees[0].blockers == ["live_sessions_unknown"])
     }
 }
+
+@Suite struct MergeUniqueIdTests {
+    /// Merging keeps the report unique: live data comes only from the fast scan, history only for sessions
+    /// the fast scan does not have.
+    @Test func combinedReportHasNoRepeatedIds() {
+        var full: Report? = report(live: [liveRow("A")], needs: [need("A", "waiting")], tasks: [task("t1", .running)],
+                                   health: [health("A", live: true, last: 5), health("B", live: false, last: 3)])
+        var a = liveRow("A"); a.pid = 7
+        let fast = report(live: [a], needs: [need("A", "waiting")], tasks: [task("t1", .stuck)],
+                          health: [health("A", live: true, last: 9)])
+        for r in [Merge.combine(full: full, fast: fast, resolve: { $0 }), Merge.step(full: &full, fast: fast, resolve: { $0 })] {
+            #expect(Set(r.live.map(\.pid)).count == r.live.count)
+            #expect(Set(r.needsYou.map(\.pid)).count == r.needsYou.count)
+            #expect(Set(r.backgroundTasks.map { "\($0.sessionId)/\($0.id)" }).count == r.backgroundTasks.count)
+            #expect(r.health.map(\.sessionId).sorted() == ["A", "B"])
+        }
+    }
+}
