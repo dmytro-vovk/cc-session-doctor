@@ -7,22 +7,26 @@ public struct SidebarBadge: Equatable, Sendable {
     public var alert: Bool
     /// The count is not known (live sessions could not be read).
     public var unknown: Bool = false
-    /// Badge text; nil hides it.
-    public var label: String? { unknown ? "?" : count == 0 ? nil : "\(count)" }
+    /// Badge text; nil hides it. "?" when nothing is known, "5?" when 5 are known and there may be more.
+    public var label: String? { unknown ? (count == 0 ? "?" : "\(count)?") : count == 0 ? nil : "\(count)" }
 }
 
 public enum Summaries {
     /// Toolbar summary over all rows (filter and chips ignored). nil while there is no data.
     public static func text(_ s: SidebarSection, _ r: Report?) -> String? {
         guard let r else { return nil }
+        // Live sessions and their tasks come from the sessions folder: with it unreadable nothing is
+        // known, with one file unreadable the counts are a lower bound.
+        let unknown = r.stats.sessionsDirError != nil
+        if unknown && r.live.isEmpty && (s == .sessions || s == .tasks) { return "Can't read live sessions" }
+        let incomplete = unknown ? " · incomplete" : ""
         switch s {
         case .sessions:
-            if r.stats.sessionsDirError != nil { return "Can't read live sessions" }
             let waiting = r.needsYou.filter { $0.status == "waiting" }.count
-            return "\(r.live.count) live · \(waiting) waiting"
+            return "\(r.live.count) live · \(waiting) waiting" + incomplete
         case .tasks:
             let stuck = r.backgroundTasks.filter { $0.state == .stuck }.count
-            return "\(r.backgroundTasks.count) open · \(stuck) stuck"
+            return "\(r.backgroundTasks.count) open · \(stuck) stuck" + incomplete
         case .health:
             return "\(r.health.count) flagged · \(r.health.filter(\.live).count) live"
         case .worktrees:
@@ -40,12 +44,13 @@ public enum Summaries {
     /// Sidebar badge; the view hides it when the count is 0.
     public static func badge(_ s: SidebarSection, _ r: Report?) -> SidebarBadge {
         guard let r else { return SidebarBadge(count: 0, alert: false) }
+        let unknown = r.stats.sessionsDirError != nil
         switch s {
         case .sessions:
-            let unknown = r.stats.sessionsDirError != nil
             return SidebarBadge(count: r.live.count, alert: unknown, unknown: unknown)
         case .tasks: return SidebarBadge(count: r.backgroundTasks.count,
-                                         alert: r.backgroundTasks.contains { $0.state == .stuck })
+                                         alert: unknown || r.backgroundTasks.contains { $0.state == .stuck },
+                                         unknown: unknown)
         case .health: return SidebarBadge(count: r.health.count, alert: false)
         case .worktrees: return SidebarBadge(count: r.leftovers?.worktrees.count ?? 0, alert: false)
         case .folders: return SidebarBadge(count: r.leftovers?.transcriptFolders.filter { $0.cwdState == .gone }.count ?? 0,

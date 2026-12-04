@@ -55,8 +55,9 @@ public enum Merge {
                     resolve: resolve)
         }
         r.windowDays = full.windowDays
-        // Fast scans only read live transcripts, so this count only exists in the full scan.
-        r.stats.openTasksInEndedSessions = full.stats.openTasksInEndedSessions
+        // Fast scans only read live transcripts, so this count only exists in the full scan. It needs the
+        // full live list: while the fast scan's is incomplete, which sessions ended is unknown.
+        r.stats.openTasksInEndedSessions = fast.stats.sessionsDirError == nil ? full.stats.openTasksInEndedSessions : 0
         return r
     }
 
@@ -138,15 +139,7 @@ public enum Merge {
 }
 
 public enum Fmt {
-    public static func duration(_ seconds: Double?) -> String {
-        guard let seconds, !seconds.isNaN else { return "–" }
-        let s = max(0, seconds) // a clock that stepped back
-        if s < 90 { return "\(Int(s))s" }
-        if s < 5400 { return "\(Int(s / 60))m" }
-        if s < 172_800 { return String(format: "%.1fh", s / 3600) }
-        let days = s / 86400
-        return days < 1e9 ? "\(Int(days))d" : "–" // infinite or absurd: Int(_:) would trap
-    }
+    public static func duration(_ seconds: Double?) -> String { DurationText.short(seconds) }
 
     public static func bytes(_ b: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: b, countStyle: .file)

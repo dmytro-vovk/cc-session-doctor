@@ -123,25 +123,19 @@ if json {
     exit(0)
 }
 
-func dur(_ s: Double?) -> String {
-    guard let s else { return "?" }
-    if s < 90 { return "\(Int(s))s" }
-    if s < 5400 { return "\(Int(s / 60))m" }
-    if s < 172_800 { return String(format: "%.1fh", s / 3600) }
-    return "\(Int(s / 86400))d"
-}
+func dur(_ s: Double?) -> String { DurationText.short(s) }
 func size(_ b: Int64) -> String {
     ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
 }
-func short(_ p: String?) -> String {
-    guard let p else { return "?" }
-    return p.replacingOccurrences(of: home.path, with: "~")
-}
+func short(_ p: String?) -> String { PathText.tilde(p, home: home.path) }
 
 print("Live sessions: \(report.live.count)   stale session files: \(report.staleSessionFiles.count)   " +
       "scanned \(report.stats.transcriptsScanned) transcripts (\(size(Int64(report.stats.bytesScanned)))) in \(report.stats.durationMs) ms")
 if let e = report.stats.sessionsDirError {
-    print("Can't read live sessions (\(short(report.claudeDir + "/sessions")): \(e)): live sessions and their tasks are unknown")
+    let dir = short(report.claudeDir + "/sessions")
+    print(report.live.isEmpty
+          ? "Can't read live sessions (\(dir): \(e)): live sessions and their tasks are unknown"
+          : "Can't read all live sessions (\(dir): \(e)): the lists below may be incomplete")
 }
 
 print("\nNeeds you")

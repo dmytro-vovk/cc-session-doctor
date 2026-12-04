@@ -176,3 +176,45 @@ import Testing
         #expect(Summaries.badge(.sessions, report(live: [liveRow("A")])).label == "1")
     }
 }
+
+/// One unreadable session file leaves the sessions that were read: show them, marked incomplete (NOTES.md group B).
+@Suite struct PartialLiveSessionsUITests {
+    func partial() -> Report {
+        var r = report(live: [liveRow("A"), liveRow("B")], needs: [need("A", "waiting")], tasks: [task("t1", .stuck)])
+        r.stats.sessionsDirError = "cannot read 12.json: Permission denied"
+        return r
+    }
+
+    @Test func statusLineKeepsTheKnownCounts() {
+        let s = StatusLine(partial())
+        #expect(s.level == .stuck)
+        #expect(s.title == "Can't read all live sessions")
+        #expect(s.subtitle == "1 waiting · 1 stuck · 2 live sessions · cannot read 12.json: Permission denied")
+        var none = report()
+        none.stats.sessionsDirError = "Permission denied"
+        #expect(StatusLine(none).title == "Can't read live sessions")
+        #expect(StatusLine(none).subtitle == "Permission denied")
+    }
+
+    @Test func toolbarAndBadgesMarkTheCountsIncomplete() {
+        let r = partial()
+        #expect(Summaries.text(.sessions, r) == "2 live · 1 waiting · incomplete")
+        #expect(Summaries.badge(.sessions, r).label == "2?")
+        #expect(Summaries.text(.tasks, r) == "1 open · 1 stuck · incomplete")
+        #expect(Summaries.badge(.tasks, r).label == "1?")
+        var none = report()
+        none.stats.sessionsDirError = "Permission denied"
+        #expect(Summaries.text(.sessions, none) == "Can't read live sessions")
+        #expect(Summaries.text(.tasks, none) == "Can't read live sessions")
+        #expect(Summaries.badge(.tasks, none).label == "?")
+        #expect(Summaries.badge(.tasks, report()).label == nil)
+    }
+
+    /// The ended-session count needs the full live list; a fast scan without it leaves it unknown (0).
+    @Test func combineDropsTheEndedCountWhenTheLiveListIsIncomplete() {
+        var full = report()
+        full.stats.openTasksInEndedSessions = 3
+        #expect(Merge.combine(full: full, fast: report(), resolve: { $0 }).stats.openTasksInEndedSessions == 3)
+        #expect(Merge.combine(full: full, fast: partial(), resolve: { $0 }).stats.openTasksInEndedSessions == 0)
+    }
+}
