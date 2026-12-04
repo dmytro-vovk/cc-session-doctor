@@ -47,3 +47,4 @@
 - Sources/SessionMonitorCore/TextFormat.swift (`PathText.tilde`) — an empty `home` would turn every absolute path into `~/…`; no current caller passes one (Fable).
 - Sources/MonitorUI/Attention.swift — the popover subtitle appends the raw sessions error unbounded (Fable).
 - Sources/MonitorUI/Model.swift (`Fmt.path`) — a path equal to home is shown in full, not as `~` (PathText.tilde does) (Gemini).
+- Sources/MonitorUI/Summaries.swift:49 — `badge` doc says "the view hides it when the count is 0"; with live sessions unknown it shows "?" (stale since d3ac957) (Gemini).
