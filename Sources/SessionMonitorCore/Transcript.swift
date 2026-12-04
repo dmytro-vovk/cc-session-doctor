@@ -433,7 +433,7 @@ struct SubagentAccumulator: LineAccumulator {
             }
             if o["type"] as? String == "assistant" {
                 // Only calls that can start or end a task: this file has no `backgroundTaskId` results, and
-                // remembering every call would add up to 512 refs per subagent file to the saved cache.
+                // remembering every call would add up to 64 refs per subagent file to the saved cache.
                 for item in (msg["content"] as? [[String: Any]]) ?? [] where item["type"] as? String == "tool_use" {
                     let name = item["name"] as? String ?? ""
                     let n = (item["input"] as? [String: Any])?["run_in_background"] as? NSNumber
@@ -532,7 +532,7 @@ public final class TranscriptCache: @unchecked Sendable {
 
     /// `~/Library/Caches/cc-session-monitor/transcripts-v1.plist`. The name is fixed (it is the name the app
     /// has always used, not `fileVersion`): the version inside the file rejects an old layout and the next
-    /// save overwrites it in place, so a bump never orphans a ~35 MB file (the tool deletes nothing).
+    /// save overwrites it in place, so a bump never orphans a ~17 MB file (the tool deletes nothing).
     public static var defaultURL: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("cc-session-monitor", isDirectory: true)

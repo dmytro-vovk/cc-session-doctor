@@ -55,3 +55,8 @@
 - Sources/SessionMonitorCore/Transcript.swift (`TaskTracker.path`) — a parent folder named `<id>.output` followed by a space (`/tmp/b1.output dir/…`) still cuts the path there (Codex).
 - Sources/SessionMonitorCore/Transcript.swift (`TaskTracker.path`) — if the tool's sentence ever puts `)`, `"` or `,` right after the path, the whitespace fallback keeps that character or cuts at a space (Fable P2).
 - Sources/SessionMonitorCore/Transcript.swift (`TaskTracker.init(from:)`) — a saved `otherEnds` list is not capped at `endsKept` until that id's next end (Fable P2); an end with no timestamp counts as after any start (Fable).
+
+- Sources/SessionMonitorCore/UsageLedger.swift (`cacheRebuilds(over:)`) — a rebuild threshold below 100K undercounts folded messages (only writes >= 100K are kept after folding); no caller sets one (Codex, Fable P2).
+- Sources/SessionMonitorCore/Transcript.swift (`toolUseWindow = 64`) — more than 64 tool uses between a background call and its result: the main thread starts the task unlabelled with tool "unknown", a subagent's text-form start is lost. Real data: at most 4 (Codex, Fable P2).
+- Sources/SessionMonitorCore/Transcript.swift (`TranscriptCache.load`) — one undecodable entry discards the whole cache file (full rescan) (Fable).
+- Sources/SessionMonitorCore/Transcript.swift (`SubagentAccumulator.consume`) — counts usage on any line with `message.usage`, not only `type == "assistant"` like the main accumulator (Fable).

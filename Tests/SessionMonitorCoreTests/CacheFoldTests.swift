@@ -62,11 +62,20 @@ private func mid(_ i: Int) -> String { "msg_01" + String(format: "%022d", i) }
         enc.outputFormat = .binary
         e = try PropertyListDecoder().decode(TranscriptCache.Entry.self, from: enc.encode(e))
 
-        var all = first
-        for i in 50..<120 { all.append(assistant(Double(i + 100), id: mid(i), input: i, cacheWrite: i * 5_000)) }
-        all.append(assistant(300, id: mid(3), input: 3, cacheWrite: 15_000))
-        try d.writeJSONL("p/S1.jsonl", all)
+        // Appended in place (same inode), as Claude Code writes: `TempDir.write` replaces the file.
+        var more: [[String: Any]] = []
+        for i in 50..<120 { more.append(assistant(Double(i + 100), id: mid(i), input: i, cacheWrite: i * 5_000)) }
+        more.append(assistant(300, id: mid(3), input: 3, cacheWrite: 15_000))
+        let before = try FileManager.default.attributesOfItem(atPath: f.path)[.size] as! Int
+        let h = try FileHandle(forWritingTo: f)
+        try h.seekToEnd()
+        for m in more {
+            try h.write(contentsOf: JSONSerialization.data(withJSONObject: m, options: [.sortedKeys, .withoutEscapingSlashes]))
+            try h.write(contentsOf: Data("\n".utf8))
+        }
+        try h.close()
         let resumed = try TranscriptScanner.summarise(url: f, entry: &e, thresholds: Thresholds())
+        #expect(resumed.bytesRead == resumed.bytes - before) // read on from the saved offset
         let once = try TranscriptScanner.scan(url: f)
         #expect(resumed.tokens == once.tokens)
         #expect(resumed.assistantTurns == once.assistantTurns)
