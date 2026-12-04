@@ -48,7 +48,7 @@
 - Sources/MonitorUI/Rows.swift:21 — `RowAction.id` is its title: two actions with one title on a row would collide in `ForEach` and `ActionNote.matches` (Gemini).
 - Sources/SessionMonitorCore/Transcript.swift (`TaskTracker.otherEnds`) — grows by one entry per task a file sees ended but did not start; never pruned (bounded by the session's task count) (Fable P2).
 - Sources/SessionMonitorCore/Transcript.swift (`summarise`) — two files of one session starting a task with the same id keep only the first (needs a reused id) (Fable P2).
-- Sources/SessionMonitorCore/Transcript.swift — a reused task id in one file never restarts a task; a background result more than 512 tool uses after its call gets tool "unknown" and no label (Fable).
+- Sources/SessionMonitorCore/Transcript.swift — a reused task id in one file never restarts a task; a background result more than 64 tool uses after its call gets tool "unknown" and no label (Fable).
 - Sources/SessionMonitorCore/Transcript.swift — `rawString(after: "\"timestamp\":\"")` takes the first match on the line, which may be a nested or quoted one (Fable).
 - Sources/SessionMonitorCore/Transcript.swift (`consumeResults`) — the `backgroundTaskId` branch loops over every content item without checking `type == "tool_result"` (Gemini).
 - Sources/SessionMonitorCore/Transcript.swift (`TaskTracker.close`) — with more than 4 ends for an id after its start, the first is dropped, so a closed task's `endStatus`/`endedAt` can read a later kill; never shown (only `isOpen` is used) (Codex P2).
