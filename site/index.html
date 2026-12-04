@@ -148,7 +148,7 @@ Leftover worktrees: 5 (1.7 GB), safe to remove: 2 (760 MB)
 <section id="readonly" class="section">
   <h2>Read‑only by design</h2>
   <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in leftover worktrees with optional locks off, so it never writes to a repository. It never deletes, moves or kills anything — the window can only reveal a path in Finder or copy it — and it makes no network requests.</p>
-  <p>The only file it writes is its own transcript cache in <code>~/Library/Caches/cc-session-monitor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
+  <p>Besides the app's own preferences (popover options, the window's section and size), the only file it writes is its transcript cache in <code>~/Library/Caches/cc-session-monitor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
 </section>
 
 </main>
