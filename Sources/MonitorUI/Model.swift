@@ -7,7 +7,7 @@ public struct Badge: Equatable {
     public var waiting: Int
     public var stuck: Int
     public var loaded: Bool
-    /// The sessions folder could not be read: nothing about live sessions is known.
+    /// Live sessions could not all be read: the counts are what was read (nothing, if the folder was unreadable).
     public var unreadable: Bool
 
     public init(_ r: Report?) {

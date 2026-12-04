@@ -7,8 +7,13 @@ public struct SidebarBadge: Equatable, Sendable {
     public var alert: Bool
     /// The count is not known (live sessions could not be read).
     public var unknown: Bool = false
+    /// With `unknown`: some sessions were read, so `count` is a lower bound even when 0.
+    public var partlyKnown: Bool = false
     /// Badge text; nil hides it. "?" when nothing is known, "5?" when 5 are known and there may be more.
-    public var label: String? { unknown ? (count == 0 ? "?" : "\(count)?") : count == 0 ? nil : "\(count)" }
+    public var label: String? {
+        guard unknown else { return count == 0 ? nil : "\(count)" }
+        return count > 0 || partlyKnown ? "\(count)?" : "?"
+    }
 }
 
 public enum Summaries {
@@ -50,7 +55,7 @@ public enum Summaries {
             return SidebarBadge(count: r.live.count, alert: unknown, unknown: unknown)
         case .tasks: return SidebarBadge(count: r.backgroundTasks.count,
                                          alert: unknown || r.backgroundTasks.contains { $0.state == .stuck },
-                                         unknown: unknown)
+                                         unknown: unknown, partlyKnown: unknown && !r.live.isEmpty)
         case .health: return SidebarBadge(count: r.health.count, alert: false)
         case .worktrees: return SidebarBadge(count: r.leftovers?.worktrees.count ?? 0, alert: false)
         case .folders: return SidebarBadge(count: r.leftovers?.transcriptFolders.filter { $0.cwdState == .gone }.count ?? 0,
@@ -58,9 +63,12 @@ public enum Summaries {
         }
     }
 
-    /// Like `emptyText(_:)`, but an empty Sessions list says when the sessions folder could not be read.
+    /// Like `emptyText(_:)`, but an empty Sessions or Tasks list says when live sessions could not be read.
     public static func emptyText(_ s: SidebarSection, _ r: Report?) -> String {
-        if s == .sessions, let e = r?.stats.sessionsDirError { return "Can't read live sessions: \(e)" }
+        if s == .sessions || s == .tasks, let r, let e = r.stats.sessionsDirError {
+            if r.live.isEmpty { return "Can't read live sessions: \(e)" }
+            if s == .tasks { return "No open background tasks in the sessions that could be read" }
+        }
         return emptyText(s)
     }
 

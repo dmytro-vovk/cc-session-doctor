@@ -43,3 +43,7 @@
 - Sources/SessionMonitorCore/LiveSession.swift (`decode`) — a pid with a fraction below double precision (`5.00000000000000000001`) still decodes as 5; harmless, it is 5 to within precision (Codex, Fable P2).
 - Sources/SessionMonitorCore/LiveSession.swift (`decode`, `ms`) — time fields take JSON booleans as 0 / 0.001 s (Gemini).
 - Sources/SessionMonitorCore/LiveSession.swift (`fileTimeSlack`) — a wall clock stepped back over 1 s between process start and the session file's last write makes a live session without `startedAt` read as dead until its next write (fails open; the 60 s slack had the same case) (Fable P2).
+- Sources/MonitorUI/Model.swift:60 — after a full scan that ran with `sessionsDirError`, `openTasksInEndedSessions` stays 0 once fast scans recover, until the next full scan (Fable).
+- Sources/SessionMonitorCore/TextFormat.swift (`PathText.tilde`) — an empty `home` would turn every absolute path into `~/…`; no current caller passes one (Fable).
+- Sources/MonitorUI/Attention.swift — the popover subtitle appends the raw sessions error unbounded (Fable).
+- Sources/MonitorUI/Model.swift (`Fmt.path`) — a path equal to home is shown in full, not as `~` (PathText.tilde does) (Gemini).

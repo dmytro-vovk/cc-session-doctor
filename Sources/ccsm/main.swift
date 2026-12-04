@@ -139,14 +139,16 @@ if let e = report.stats.sessionsDirError {
 }
 
 print("\nNeeds you")
-let liveUnknown = report.stats.sessionsDirError != nil
-if report.needsYou.isEmpty { print(liveUnknown ? "  unknown (can't read live sessions)" : "  nothing") }
+let liveUnknown = report.stats.sessionsDirError != nil && report.live.isEmpty
+let liveIncomplete = report.stats.sessionsDirError != nil && !report.live.isEmpty
+let unknownLine = "  unknown (can't read live sessions)"
+if report.needsYou.isEmpty { print(liveUnknown ? unknownLine : liveIncomplete ? "  nothing in the sessions that could be read" : "  nothing") }
 for n in report.needsYou {
     print("  \(dur(n.waitSeconds).padding(toLength: 6, withPad: " ", startingAt: 0)) \(n.reason.padding(toLength: 14, withPad: " ", startingAt: 0)) \(n.name ?? n.sessionId)  \(short(n.cwd))")
 }
 
 print("\nBackground tasks (live sessions)")
-if report.backgroundTasks.isEmpty { print(liveUnknown ? "  unknown (can't read live sessions)" : "  none open") }
+if report.backgroundTasks.isEmpty { print(liveUnknown ? unknownLine : liveIncomplete ? "  none open in the sessions that could be read" : "  none open") }
 for t in report.backgroundTasks {
     let idle = t.outputIdleSeconds.map { "output idle \(dur($0))" } ?? "no output file"
     print("  \(t.state.rawValue.padding(toLength: 8, withPad: " ", startingAt: 0)) \(dur(t.ageSeconds).padding(toLength: 6, withPad: " ", startingAt: 0)) \(idle.padding(toLength: 22, withPad: " ", startingAt: 0)) \(t.sessionName ?? t.sessionId): \(t.label)")

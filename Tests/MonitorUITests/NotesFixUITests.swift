@@ -218,3 +218,18 @@ import Testing
         #expect(Merge.combine(full: full, fast: partial(), resolve: { $0 }).stats.openTasksInEndedSessions == 0)
     }
 }
+
+@Suite struct PartialLiveSessionsEmptyTests {
+    /// Some sessions read, none with tasks: zero is known (lower bound), unlike an unreadable folder.
+    @Test func tasksBadgeAndEmptyTextTellPartialFromNothing() {
+        var partial = report(live: [liveRow("A")])
+        partial.stats.sessionsDirError = "cannot read 12.json: Permission denied"
+        #expect(Summaries.badge(.tasks, partial).label == "0?")
+        #expect(Summaries.emptyText(.tasks, partial) == "No open background tasks in the sessions that could be read")
+        var none = report()
+        none.stats.sessionsDirError = "Permission denied"
+        #expect(Summaries.badge(.tasks, none).label == "?")
+        #expect(Summaries.emptyText(.tasks, none) == "Can't read live sessions: Permission denied")
+        #expect(Summaries.emptyText(.tasks, report()) == "No open background tasks")
+    }
+}
