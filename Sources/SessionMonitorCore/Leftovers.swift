@@ -106,9 +106,11 @@ enum Run {
             o.fileHandleForReading.readabilityHandler = nil
             return nil
         }
-        // The child is gone; drain what is left. A grandchild holding the pipe open must not hang us.
-        _ = sink.eof.wait(timeout: .now() + 2)
+        // The child is gone; drain what is left. A grandchild holding the pipe open must not hang us, and
+        // without end of file the output may be cut (even at a line boundary): fail rather than return it.
+        let drained = sink.eof.wait(timeout: .now() + 2) == .success
         o.fileHandleForReading.readabilityHandler = nil
+        guard drained else { return nil }
         return (acceptFailure || p.terminationStatus == 0) ? String(decoding: sink.snapshot, as: UTF8.self) : nil
     }
 

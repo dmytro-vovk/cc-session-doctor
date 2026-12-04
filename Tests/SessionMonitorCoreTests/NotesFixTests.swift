@@ -17,7 +17,8 @@ import Testing
         #expect(WorktreeInspector.coreBools(fromGetRegexp: "core.sparsecheckout true\ncore.sparse") == (sparse: false, fileMode: true))
     }
 
-    /// A directory that can be listed but whose files cannot be opened (no search bit) is an error too.
+    /// A directory with read but no search bit: on macOS listing it fails too (EACCES), so this is
+    /// reported through the same path as an unreadable one, not silently empty.
     @Test func sessionFilesThatCannotBeOpenedAreReported() throws {
         let d = try TempDir()
         try d.write("claude/sessions/123.json", #"{"pid":123,"sessionId":"S"}"#)
@@ -81,5 +82,14 @@ import Testing
         #expect(t.ageSeconds == 0)
         #expect(t.outputIdleSeconds == 0)
         #expect(t.cwd == "/tmp/repo")
+    }
+}
+
+@Suite struct DrainTimeoutTests {
+    /// Output is only complete once the pipe reaches end of file. A grandchild that keeps it open past the
+    /// drain wait can leave lines unread, so the call fails instead of returning a cut result.
+    @Test func outputWithoutEndOfFileIsAFailure() {
+        #expect(Run.out("/bin/sh", ["-c", "echo hi; sleep 5 &"], acceptFailure: true) == nil)
+        #expect(Run.out("/bin/sh", ["-c", "echo hi"], acceptFailure: true) == "hi\n")
     }
 }

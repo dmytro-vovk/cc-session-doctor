@@ -13,6 +13,7 @@ public enum Summaries {
         guard let r else { return nil }
         switch s {
         case .sessions:
+            if r.stats.sessionsDirError != nil { return "Can't read live sessions" }
             let waiting = r.needsYou.filter { $0.status == "waiting" }.count
             return "\(r.live.count) live · \(waiting) waiting"
         case .tasks:

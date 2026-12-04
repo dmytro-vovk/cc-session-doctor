@@ -60,6 +60,7 @@ import Testing
         // The menu bar icon must not look clear either.
         #expect(Badge(r).symbol == "exclamationmark.triangle")
         #expect(Badge(report()).symbol == "bubble.left.and.bubble.right")
+        #expect(Summaries.text(.sessions, r) == "Can't read live sessions")
     }
 }
 
@@ -71,6 +72,11 @@ import Testing
         #expect(f.size == CGSize(width: 96, height: 44))
         let one = ChipFlow.frames(sizes, width: .infinity, spacing: 6, lineSpacing: 4)
         #expect(one.size == CGSize(width: 132, height: 20))
+        // The measured width must be exactly what the wrap test compares against: placing at that
+        // width keeps one line (summing then subtracting the spacing could round 1 ulp low).
+        let odd = [CGSize(width: 194, height: 20), CGSize(width: 50 + pow(2, -46) + pow(2, -47), height: 20)]
+        let m = ChipFlow.frames(odd, width: 300, spacing: 6, lineSpacing: 4)
+        #expect(ChipFlow.frames(odd, width: m.size.width, spacing: 6, lineSpacing: 4).size.height == 20)
         #expect(ChipFlow.frames([CGSize(width: 150, height: 20)], width: 100, spacing: 6, lineSpacing: 4).origins
                 == [CGPoint(x: 0, y: 0)]) // a chip wider than the line still goes first, on its own line
     }

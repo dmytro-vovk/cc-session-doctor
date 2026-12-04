@@ -41,8 +41,8 @@ struct ChipFlow: Layout {
         for s in sizes {
             if x > 0, x + s.width > width { x = 0; y += lineHeight + lineSpacing; lineHeight = 0 }
             origins.append(CGPoint(x: x, y: y))
+            maxX = max(maxX, x + s.width) // the same sum the wrap test uses, so this width fits exactly
             x += s.width + spacing
-            maxX = max(maxX, x - spacing)
             lineHeight = max(lineHeight, s.height)
         }
         return (origins, CGSize(width: maxX, height: sizes.isEmpty ? 0 : y + lineHeight))
