@@ -21,6 +21,7 @@ import Testing
     /// reported through the same path as an unreadable one, not silently empty.
     @Test func sessionFilesThatCannotBeOpenedAreReported() throws {
         let d = try TempDir()
+        defer { withExtendedLifetime(d) {} } // deinit deletes the folder: keep it until the end
         try d.write("claude/sessions/123.json", #"{"pid":123,"sessionId":"S"}"#)
         let dir = d.path("claude/sessions")
         try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: dir.path)
@@ -47,6 +48,7 @@ import Testing
 
     @Test func unreadableSessionsDirIsReportedNotEmpty() throws {
         let d = try TempDir()
+        defer { withExtendedLifetime(d) {} } // deinit deletes the folder: keep it until the end
         let dir = d.path("claude/sessions")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dir.path)
@@ -92,11 +94,14 @@ import Testing
         // The grandchild sleeps far past the 2 s drain wait (no timing margin to lose under load) and is
         // killed by its recorded pid afterwards.
         let d = try TempDir()
+        defer { withExtendedLifetime(d) {} } // deinit deletes the folder: keep it until the end
         let pidFile = d.path("pid").path
         #expect(Run.out("/bin/sh", ["-c", "echo hi; sleep 60 & echo $! > \"$1\"", "sh", pidFile],
                         acceptFailure: true) == nil)
-        if let pid = Int32((try? String(contentsOfFile: pidFile, encoding: .utf8))?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "") { kill(pid, SIGTERM) }
+        let pid = Int32((try? String(contentsOfFile: pidFile, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        #expect(pid != nil) // the shell ran and started the grandchild: nil came from the drain, not a launch failure
+        if let pid { kill(pid, SIGTERM) }
         #expect(Run.out("/bin/sh", ["-c", "echo hi"], acceptFailure: true) == "hi\n")
     }
 }
