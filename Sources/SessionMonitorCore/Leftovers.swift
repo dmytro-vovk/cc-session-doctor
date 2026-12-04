@@ -74,8 +74,9 @@ enum Run {
         var snapshot: Data { lock.lock(); defer { lock.unlock() }; return data }
     }
 
-    /// Runs a tool and returns stdout, or nil on a non-zero exit, launch failure or timeout.
-    /// With `acceptFailure`, stdout is returned whatever the exit status (nil only on launch failure or timeout).
+    /// Runs a tool and returns stdout, or nil on a non-zero exit, launch failure, timeout, or output that did
+    /// not reach end of file within the drain wait (possibly cut). With `acceptFailure`, stdout is returned
+    /// whatever the exit status (nil only in those other cases).
     /// A child still running after `timeout` seconds is terminated (SIGTERM; it is our own child).
     static func out(_ tool: String, _ args: [String], cwd: URL? = nil, timeout: TimeInterval = 30,
                     env extra: [String: String] = [:], acceptFailure: Bool = false,

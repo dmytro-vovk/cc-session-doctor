@@ -1,58 +1,51 @@
 # Notes
 
 ## Observed, not fixed
-- Sources/SessionMonitorCore/Leftovers.swift:226 `fileMode = kv[1] == "true"` turns fileMode off on a truncated value (only reachable if `Run.out`'s drain cuts the last line); fail-closed form is `kv[1] != "false"` (Fable P2, round 7).
 - Tests/SessionMonitorCoreTests/FixRound5Tests.swift:218 comment gives the wrong reason for setting bits before enabling sparse (git clears skip-worktree on present files under sparse).
 
 - Sources/MonitorUI/Model.swift `Merge.carryOver` — a session whose transcript predates a full scan, read clean by it, flagged by a fast scan during it and ended before it finishes loses those flags until the next full scan. Carrying by activity time instead brings back flags the full scan saw cleared (3 reviewers objected); this is the chosen trade-off.
 - Sources/SessionMonitorCore/Leftovers.swift — a change that leaves size, mtime and ctime identical is not detected (git's stat heuristic, as with `git status`); an ignored nested repo's own unpushed work only counts as ignored; a branch with no upstream never gets `unpushed_commits`.
 - Sources/SessionMonitorCore/Leftovers.swift — git output is decoded lossily everywhere: non-UTF-8 paths are mangled in reports and the secret-name match.
 - Sources/SessionMonitorCore/Scanner.swift:170 — a full scan's cache prune uses the set picked at its start, so an entry a concurrent fast scan added for a session that went live meanwhile is dropped and re-read from byte 0 next time (time only; Fable/Gemini P2, 2026-12-03).
-- Sources/SessionMonitorCore/Leftovers.swift — `git status` recurses into submodules; filter drivers configured in a submodule's own config are not neutralised by the per-worktree `-c filter.<name>.clean=` overrides.
-- Sources/SessionMonitorCore/Leftovers.swift:157 — `rev-parse @{u}` failing (incl. timeout) reads as "no upstream", not `git_error` (Gemini, out of scope).
-- Sources/SessionMonitorCore/LiveSession.swift:33 — an unreadable `~/.claude/sessions` (permissions) yields an empty list, shown as "No live sessions"/All clear instead of an error (Codex P2, 2026-12-03). Needs a UI error state.
 - Sources/SessionMonitorCore/Leftovers.swift — `git ls-files --others --ignored` lists every ignored file (node_modules: up to 24k per worktree, 2.9 s serial over 52 worktrees). Kept whole on purpose so secrets inside ignored dirs are seen (Fable P2-10, 2026-12-03).
 - Sources/SessionMonitorCore/Transcript.swift:161 — background tasks started inside subagent transcripts are not tracked (Codex P2, 2026-12-03).
 - Sources/SessionMonitorCore/Leftovers.swift — secret-like ignored-file check flags build-output test fixtures and package files (e.g. Go stdlib `testdata/*.pem`, names containing "secret" in node_modules); 17 of 55 real worktrees blocked by it. Errs safe on purpose (a node_modules exclusion hid real `.env` files, Codex P2). Tune with a content-aware or allowlist rule.
 - A task that finished while its session was busy shows `running` until the session takes in the completion notice (notification is written to the transcript on delivery).
 - Sources/SessionMonitorCore/Transcript.swift — TranscriptCache assumes transcripts are append-only: a file rewritten in place to the same or a larger size (same inode) is not detected (needs same inode and a size no smaller than before). Smaller or replaced files are rescanned.
-- Sources/SessionMonitorCore/Transcript.swift — cache file is ~35 MB, save ~1.2 s, load ~0.7 s; most of it is per-message usage ids kept for dedupe. Streamed updates of one message id are adjacent, so a bounded id window (with running totals) would shrink it a lot. App footprint after loading the cache is ~230 MB vs ~130-160 MB without. Tried 2026-12-03: hashing message ids to UInt64 (v2 file) cut the file only 13.8% (35.4→30.6 MB) but RSS after reload 263→210 MB; not committed, patch at .superpowers/sdd/batch-b-B6-uncommitted.patch (gitignored scratch).
+- Sources/SessionMonitorCore/Transcript.swift — cache file is ~35 MB, save ~1.2 s, load ~0.7 s; most of it is per-message usage ids kept for dedupe. Streamed updates of one message id are adjacent, so a bounded id window (with running totals) would shrink it a lot. App footprint after loading the cache is ~230 MB vs ~130-160 MB without. Tried 2026-12-03: hashing message ids to UInt64 (v2 file) cut the file only 13.8% (35.4→30.6 MB) but RSS after reload 263→210 MB; not committed; the patch was deleted with the .superpowers scratch on 2026-12-04.
 - Sources/SessionMonitorCore/Transcript.swift — TranscriptCache.save: a process killed mid-save leaves a `.transcripts-v1.plist.<UUID>.tmp` (~35 MB) that nothing removes.
-- Sources/SessionMonitorCore/Transcript.swift — `UInt64(st.st_dev)` in Incremental.advance traps if st_dev is negative (dev_t is Int32).
 - ccsm --cache and the app write the same cache file; last writer wins (atomic, no corruption).
 - Sources/SessionMonitorCore/Scanner.swift — cache prune roots are the given projects path and its realpath; a claude dir given in a third form (e.g. /System/Volumes/Data/...) or deleted behind a symlink prunes nothing (keeps entries, never drops others).
 - Sources/ccsm/main.swift — entries from `ccsm --cache --claude-dir <dir>` for a dir never scanned again stay in the shared cache file indefinitely.
 - Tests/SessionMonitorCoreTests/PersistenceTests.swift:206 — RetainBoundaryTests checks only the surviving count, not which entry survived.
-- Sources/MonitorUI/Model.swift:97 — `Fmt.tokens` has no unit above M (1_234_000_000 → "1234.0M"); cosmetic.
 - Sources/MonitorUI/Summaries.swift:22,42, Attention.swift (flagged) — health counts don't dedupe by session id like `Rows.health`; unreachable with real reports (Scanner and `Merge.combine` keep health unique per id), only synthetic ones.
-- Sources/MonitorUI/Model.swift:82 — `Fmt.duration` returns "?" for nil while new columns use "–".
-- Sources/SessionMonitorCore/Assessment.swift:59 — context_bloat detail prints "1200K" where the Context column prints "1.2M".
 - Sources/SessionMonitorCore/Time.swift:57 — `ISOTime.format` truncates to whole seconds, so `Fmt.elapsed` can read up to 1s high.
 - Sources/SessionMonitorCore/LiveSession.swift:35-38 — pid read from the JSON payload, not the `<pid>.json` filename; duplicate pids possible in `Report.live`.
 - Sources/SessionMonitorCore/Scanner.swift:196 — backgroundTasks ordered stuck, unknown, running (window table re-sorts to stuck, running, unknown).
 - Sources/MonitorUI/Store.swift:64-67 — `saveForQuit()` writes the cache synchronously on the main thread at termination.
-- Sources/MonitorUI/Attention.swift:88 — waiting row subtitle uses `Fmt.path(n.cwd)` without the health-cwd fallback the Sessions table now has.
 - Sources/MonitorUI/Attention.swift:107 — flagged item id `f:<sessionId>` is not pid-qualified (health is unique per id, so no duplicate today).
 - Sources/SessionMonitorCore/SampleReports.swift:107 — `openTasksInEndedSessions: 1` with no session-ended task in the sample.
 - docs/superpowers/specs/2026-12-03-popover-and-window-design.md:212 — spec names `Attention.items(report, prefs, limit:)`; code is `Attention.list(_:prefs:now:limit:)`.
 - Sources/SessionMonitorCore/SampleReports.swift:16,21 — s-atlas `compactions: 3` while its compaction_churn detail says "23 compactions".
-- Sources/SessionMonitorCore/Scanner.swift:191,193 — task ageSeconds/outputIdleSeconds not clamped when startedAt or mtime is in the future.
-- Sources/MonitorUI/Rows.swift:185 — `Resume.command` "-" check is grapheme-based; "-" + combining mark passes (quoted; claude gets an arg starting with 0x2D, can't spell a real option). Fix: `sessionId.utf8.first == UInt8(ascii: "-")`.
-- Sources/MonitorUI/Rows.swift:158-159 — live cwd "" and health cwd "" → folder "" instead of "?" (Fmt.path maps only nil to "?"; same at Rows.swift:349 and Scanner.swift:189).
-- Sources/MonitorUI/Rows.swift:189 — `Resume.command` has no `--` before the cwd; a cwd of "-" runs `cd '-'` (previous dir).
 - Sources/MonitorUI/Rows.swift (SessionRow facts) — Compactions 0 / Open tasks 0 shown as facts; spec omits absent values, zeros are known values (left as is).
-- Window: `NSApp.activate()` after `openWindow` leaves the previous app frontmost (cooperative activation, macOS 15); the window is shown on top but not key.
 - Sources/MonitorUI/Attention.swift — flagged items not de-duplicated by health session id (duplicate ForEach ids possible). (Fable, Phase B review)
 - Sources/MonitorUI/Summaries.swift — Health badge/summary count `r.health.count` while `Rows.health` de-duplicates. (Fable)
 - Sources/MonitorUI/Rows.swift — `Rows.sessions` / `Rows.tasks` do not de-duplicate ids (Table duplicate ids if a pid or sessionId/taskId repeats). (Fable)
-- Sources/CCSessionMonitor/main.swift — `--snapshot` as the last argument (no path) silently launches the app instead of printing usage. (Gemini)
-- Sources/MonitorUI/Window/Tables.swift — `emptyState` checks `filter.isEmpty` but `matches` trims, so a whitespace-only filter reads "Nothing matches “   ”". (Gemini)
 - Sources/CCSessionMonitor/main.swift — snapshot leaves an empty ~/Library/Preferences/local.cc-session-monitor.snapshot.plist (keys removed, file stays). (Fable)
 - Sources/MonitorUI/Window/MainWindow.swift — empty-state overlay covers a still-mounted empty Table: it stays in the key-view loop and accessibility tree. (Fable)
 - Sources/MonitorUI/Store.swift — `takeRoute()` mutates @Published `route` from inside onAppear/onChange. (Fable)
 - Sources/MonitorUI/Window/DetailView.swift — rebuilds the section's rows on every body evaluation; the 3 s note Task is not cancelled on disappear; a successful reveal does not clear an earlier "No longer exists" note. (Fable, Gemini)
-- Sources/MonitorUI/Window/MainWindow.swift — "updated/as of Xs ago" not clamped if the clock steps back. (Gemini)
 - ~/Library/Preferences/CCSessionMonitor.plist holds a stray `window.section` from early snapshot runs against real defaults (bare binary domain). (Fable)
 - Sources/MonitorUI/Rows.swift (`Route.resolved`) — a route applied before the first full scan (report or leftovers nil) is kept unvalidated, and the table's onChange handlers don't run on mount, so a missing row/chip can stay armed. Unreachable from today's route producers; adding `initial: true` (or `.task(id:)` / `onChange(of: selection)`) broke cross-section routes in snapshots. (Fable, Gemini)
 - Sources/MonitorUI/Attention.swift:90 — waiting item route uses `needsYou` pids without checking `r.live`; such a route now loses its selection. (Fable)
-- Window/Tables.swift — Health chip bar is clipped at 1100 pt wide with all flag kinds present (it scrolls horizontally).
+- Sources/SessionMonitorCore/Scanner.swift (leftovers) — with an unreadable sessions folder (`stats.sessionsDirError`) no worktree gets the `live_session` blocker, so one in use can read as safe to remove (Fable, 2026-12-04). Priority: safety.
+- Sources/SessionMonitorCore/Scanner.swift — with an unreadable sessions folder every open task counts toward `openTasksInEndedSessions` (Fable).
+- Sources/SessionMonitorCore/LiveSession.swift — a single unreadable `<pid>.json` in a listable folder is skipped silently (Fable).
+- Sources/ccsm/main.swift — the CLI's own `dur`/`short` still print "?" for nil, don't clamp negatives or map an empty path (Fable, Gemini).
+- Sources/MonitorUI/Model.swift — `Fmt.duration(.infinity)` traps in `Int(s / 86400)` (Fable).
+- Sources/SessionMonitorCore/SampleReports.swift — sample `context_bloat` detail is a hard-coded string, not built with `TokenCount.short` (Fable).
+- Sources/MonitorUI/Store.swift:82,188 — "result of 'try?' is unused" compiler warnings (release build).
+- Sources/ccsm/main.swift — `short(_:)` replaces the home path anywhere in the string, not only as a prefix (Gemini).
+- Sources/ccsm/main.swift — with an unreadable sessions folder it still prints "Background tasks (live sessions) / none open" (Gemini).
+- Sources/MonitorUI/Summaries.swift — Sessions sidebar badge is 0 (hidden) when the sessions folder is unreadable (Gemini).
+- Sources/SessionMonitorCore/Leftovers.swift (`diskUsage`) — any `du` failure reads as 0 bytes, same as an empty worktree (Fable).

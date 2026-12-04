@@ -89,7 +89,7 @@ import Testing
     /// Output is only complete once the pipe reaches end of file. A grandchild that keeps it open past the
     /// drain wait can leave lines unread, so the call fails instead of returning a cut result.
     @Test func outputWithoutEndOfFileIsAFailure() {
-        #expect(Run.out("/bin/sh", ["-c", "echo hi; sleep 5 &"], acceptFailure: true) == nil)
+        #expect(Run.out("/bin/sh", ["-c", "echo hi; sleep 3 &"], acceptFailure: true) == nil)
         #expect(Run.out("/bin/sh", ["-c", "echo hi"], acceptFailure: true) == "hi\n")
     }
 }
