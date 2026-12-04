@@ -12,6 +12,8 @@ public struct WorktreeFacts: Sendable {
     /// The index has gitlinks (embedded repos). We never run git inside them (their config could run
     /// commands), so their own uncommitted work is unknown: never safe.
     public var hasSubmodules = false
+    /// The live sessions could not be read (`~/.claude/sessions` unreadable): one may be working here.
+    public var liveSessionsUnknown = false
 }
 
 public enum WorktreeSafety {
@@ -25,6 +27,7 @@ public enum WorktreeSafety {
         if f.upstream != nil, (f.ahead ?? 1) > 0 { b.append("unpushed_commits") }
         if f.hasSubmodules { b.append("submodules_not_checked") }
         if f.liveSession { b.append("live_session") }
+        if f.liveSessionsUnknown { b.append("live_sessions_unknown") }
         if !f.secretLikeIgnored.isEmpty { b.append("secret_like_ignored_files") }
         return b
     }
@@ -168,7 +171,8 @@ public enum WorktreeInspector {
         return out.sorted { $0.path < $1.path }
     }
 
-    public static func inspect(_ dir: URL, liveCwds: [String], now: Double) -> WorktreeReport {
+    /// `liveUnknown`: the live sessions could not be read, so any worktree may be in use.
+    public static func inspect(_ dir: URL, liveCwds: [String], liveUnknown: Bool = false, now: Double) -> WorktreeReport {
         let path = dir.standardizedFileURL.path
         let repo = path.components(separatedBy: "/.claude/worktrees/").first ?? path
         var gitError = false, hasSubmodules = false
@@ -332,7 +336,7 @@ public enum WorktreeInspector {
         }
         let facts = WorktreeFacts(dirtyCount: dirtyPaths.count, headOnBranch: !containing.isEmpty, upstream: upstream,
                                   ahead: ahead, secretLikeIgnored: secrets, liveSession: live, gitError: gitError,
-                                  hasSubmodules: hasSubmodules)
+                                  hasSubmodules: hasSubmodules, liveSessionsUnknown: liveUnknown)
         let mtime = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)?
             .timeIntervalSince1970 ?? now
         return WorktreeReport(path: path, repo: repo, branch: branch, headOnBranch: facts.headOnBranch,

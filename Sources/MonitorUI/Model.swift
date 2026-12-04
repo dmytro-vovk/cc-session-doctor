@@ -50,7 +50,10 @@ public enum Merge {
             }
             .filter { !$0.flags.isEmpty || unreadLiveIds.contains($0.sessionId) }
         r.health = (fast.health + past).sorted(by: healthOrder)
-        r.leftovers = full.leftovers.map { relabel($0, liveCwds: fast.live.compactMap(\.cwd), resolve: resolve) }
+        r.leftovers = full.leftovers.map {
+            relabel($0, liveCwds: fast.live.compactMap(\.cwd), liveUnknown: fast.stats.sessionsDirError != nil,
+                    resolve: resolve)
+        }
         r.windowDays = full.windowDays
         // Fast scans only read live transcripts, so this count only exists in the full scan.
         r.stats.openTasksInEndedSessions = full.stats.openTasksInEndedSessions
@@ -105,15 +108,25 @@ public enum Merge {
     /// Adds the live-session blocker for sessions started since the full scan, so a worktree
     /// someone just started working in stops showing as safe. Never removes it: a session that
     /// ended may have left changes only a new full scan (fresh git facts) can see.
+    /// With `liveUnknown` (the fast scan could not read the sessions folder) every worktree gets
+    /// `live_sessions_unknown` instead, since any of them may be in use.
     /// `resolve` is `realpath` in production (which can block on a stalled mount); the app passes a
     /// lookup precomputed off the main actor.
-    static func relabel(_ l: Leftovers, liveCwds: [String],
+    static func relabel(_ l: Leftovers, liveCwds: [String], liveUnknown: Bool = false,
                         resolve: (String) -> String = WorktreeInspector.resolved) -> Leftovers {
         var l = l
         let cwds = liveCwds.map(resolve)
         l.worktrees = l.worktrees.map { w in
             var w = w
-            guard !w.blockers.contains("git_error"), !w.blockers.contains("live_session") else { return w }
+            guard !w.blockers.contains("git_error") else { return w }
+            if liveUnknown {
+                if !w.blockers.contains("live_sessions_unknown") {
+                    let at = w.blockers.firstIndex(of: "secret_like_ignored_files") ?? w.blockers.endIndex
+                    w.blockers.insert("live_sessions_unknown", at: at)
+                }
+                return w
+            }
+            guard !w.blockers.contains("live_session") else { return w }
             let wp = resolve(w.path)
             guard cwds.contains(where: { $0 == wp || $0.hasPrefix(wp + "/") }) else { return w }
             w.liveSession = true

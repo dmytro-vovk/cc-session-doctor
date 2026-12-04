@@ -81,3 +81,21 @@ import Testing
                 == [CGPoint(x: 0, y: 0)]) // a chip wider than the line still goes first, on its own line
     }
 }
+
+@Suite struct RelabelUnknownTests {
+    /// The app relabels the full scan's worktrees after every fast scan: one that cannot read the
+    /// sessions folder makes every worktree unsafe until a scan can see live sessions again.
+    @Test func fastScanThatCannotReadSessionsBlocksEveryWorktree() {
+        let l = leftovers([worktree("w1", safe: true), worktree("w2", safe: false)])
+        let r = Merge.relabel(l, liveCwds: [], liveUnknown: true, resolve: { $0 })
+        #expect(r.worktrees.map(\.blockers) == [["live_sessions_unknown"], ["unpushed_commits", "live_sessions_unknown"]])
+        #expect(r.safeWorktreeBytes == 0)
+        #expect(Merge.relabel(l, liveCwds: [], liveUnknown: false, resolve: { $0 }).worktrees[0].blockers.isEmpty)
+
+        var full = report(leftovers: l)
+        full.stats.sessionsDirError = nil
+        var fast = report()
+        fast.stats.sessionsDirError = "Permission denied"
+        #expect(Merge.combine(full: full, fast: fast, resolve: { $0 }).leftovers?.worktrees.allSatisfy { !$0.safeToRemove } == true)
+    }
+}

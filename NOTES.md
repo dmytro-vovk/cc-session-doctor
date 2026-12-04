@@ -38,7 +38,6 @@
 - ~/Library/Preferences/CCSessionMonitor.plist holds a stray `window.section` from early snapshot runs against real defaults (bare binary domain). (Fable)
 - Sources/MonitorUI/Rows.swift (`Route.resolved`) — a route applied before the first full scan (report or leftovers nil) is kept unvalidated, and the table's onChange handlers don't run on mount, so a missing row/chip can stay armed. Unreachable from today's route producers; adding `initial: true` (or `.task(id:)` / `onChange(of: selection)`) broke cross-section routes in snapshots. (Fable, Gemini)
 - Sources/MonitorUI/Attention.swift:90 — waiting item route uses `needsYou` pids without checking `r.live`; such a route now loses its selection. (Fable)
-- Sources/SessionMonitorCore/Scanner.swift (leftovers) — with an unreadable sessions folder (`stats.sessionsDirError`) no worktree gets the `live_session` blocker, so one in use can read as safe to remove (Fable, 2026-12-04). Priority: safety.
 - Sources/SessionMonitorCore/Scanner.swift — with an unreadable sessions folder every open task counts toward `openTasksInEndedSessions` (Fable).
 - Sources/SessionMonitorCore/LiveSession.swift — a single unreadable `<pid>.json` in a listable folder is skipped silently (Fable).
 - Sources/ccsm/main.swift — the CLI's own `dur`/`short` still print "?" for nil, don't clamp negatives or map an empty path (Fable, Gemini).

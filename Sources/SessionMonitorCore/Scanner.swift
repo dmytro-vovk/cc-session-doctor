@@ -229,7 +229,7 @@ public enum Scanner {
             let wts = o.projectsDir.map { WorktreeInspector.discover(projectsDir: $0) } ?? []
             let reports = Locked<[WorktreeReport]>([])
             DispatchQueue.concurrentPerform(iterations: wts.count) { i in
-                let r = WorktreeInspector.inspect(wts[i], liveCwds: liveCwds, now: o.now)
+                let r = WorktreeInspector.inspect(wts[i], liveCwds: liveCwds, liveUnknown: sessionsDirError != nil, now: o.now)
                 reports.mutate { $0.append(r) }
             }
             let w = reports.get.sorted { ($0.safeToRemove ? 0 : 1, -$0.sizeBytes) < ($1.safeToRemove ? 0 : 1, -$1.sizeBytes) }

@@ -105,3 +105,41 @@ import Testing
         #expect(Run.out("/bin/sh", ["-c", "echo hi"], acceptFailure: true) == "hi\n")
     }
 }
+
+@Suite struct LiveSessionsUnknownTests {
+    @Test func ruleBlocksWhenLiveSessionsAreUnknown() {
+        var f = WorktreeFacts(dirtyCount: 0, headOnBranch: true, upstream: nil, ahead: nil,
+                              secretLikeIgnored: [], liveSession: false, gitError: false)
+        #expect(WorktreeSafety.blockers(f).isEmpty)
+        f.liveSessionsUnknown = true
+        #expect(WorktreeSafety.blockers(f) == ["live_sessions_unknown"])
+        f.gitError = true
+        #expect(WorktreeSafety.blockers(f) == ["git_error"])
+    }
+
+    /// A clean worktree is not safe to remove while nobody can tell whether a session is working in it.
+    @Test func fullScanBlocksEveryWorktreeWhenSessionsCannotBeRead() throws {
+        let d = try TempDir()
+        defer { withExtendedLifetime(d) {} } // deinit deletes the folder: keep it until the end
+        let repo = d.path("Projects/repo")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        try sh(repo, "git", "init", "-q", "-b", "main")
+        try d.write("Projects/repo/.gitignore", ".claude/\n")
+        try sh(repo, "git", "add", ".gitignore")
+        try sh(repo, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "init")
+        try sh(repo, "git", "worktree", "add", "-q", "-b", "w", ".claude/worktrees/w")
+        let sessions = d.path("claude/sessions")
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        func scan() -> [WorktreeReport] {
+            Scanner.run(ScanOptions(claudeDir: d.path("claude"), projectsDir: d.path("Projects"), days: 14,
+                                    now: Date().timeIntervalSince1970, includeLeftovers: true)).leftovers?.worktrees ?? []
+        }
+        #expect(scan().map(\.blockers) == [[]]) // readable: safe
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sessions.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sessions.path) }
+        let w = scan()
+        #expect(w.map(\.blockers) == [["live_sessions_unknown"]])
+        #expect(w.first?.safeToRemove == false)
+    }
+}
