@@ -23,12 +23,13 @@ struct ActionNote: Equatable {
     let text: String
     let token = UUID()
 
-    /// The note to show after running `a`: "Copied", "No longer exists", or none.
+    /// The note to show after running `a`: "Copied", "No longer exists", none, or `current` unchanged.
     static func after(_ a: RowAction, ok: Bool, section: SidebarSection, rowId: String,
                       current: ActionNote?) -> ActionNote? {
         if case .copy = a { return ActionNote(section: section, rowId: rowId, actionId: a.id, text: "Copied") }
         if !ok { return ActionNote(section: section, rowId: rowId, actionId: a.id, text: "No longer exists") }
-        return nil // it worked: an earlier "No longer exists" is out of date
+        // It worked: this action's earlier "No longer exists" is out of date; any other note stays.
+        return current?.matches(section: section, rowId: rowId, actionId: a.id) == true ? nil : current
     }
 
     func matches(section: SidebarSection, rowId: String?, actionId: String) -> Bool {

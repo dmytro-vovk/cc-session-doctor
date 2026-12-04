@@ -54,7 +54,8 @@ public struct WorktreeReport: Encodable, Sendable {
     public var ignoredCount: Int
     /// Paths only, never contents.
     public var secretLikeIgnored: [String]
-    /// nil when `du` could not measure it.
+    /// nil when `du` gave no total (did not run, timed out). Unreadable subfolders give the size of the
+    /// readable part, as `du` prints it.
     public var sizeBytes: Int64?
     public var ageDays: Int
     public var liveSession: Bool

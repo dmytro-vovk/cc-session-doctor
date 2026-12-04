@@ -91,7 +91,8 @@ own cache file (app always, CLI with `--cache`). Output goes to stdout only; bac
   `submodules_not_checked` (the index has gitlinks; git is never run inside them), `live_session`,
   `live_sessions_unknown` (`~/.claude/sessions` or a session file in it could not be read, so any worktree may be in use;
   `stats.sessionsDirError` says why; the app keeps it until the next full scan, as it does `live_session`), `secret_like_ignored_files` (e.g. `.env`; listed by path), `git_error`.
-  `sizeBytes` is `null` when `du` could not measure the worktree (shown as `?`).
+  `sizeBytes` is `null` when `du` gave no total (shown as `?`); with unreadable subfolders it is
+  the readable part.
 - **leftovers.transcriptFolders**: folders whose recorded `cwd` no longer exists (`gone`) or
   could not be read (`undetermined`).
 

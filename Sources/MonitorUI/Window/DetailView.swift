@@ -75,10 +75,12 @@ struct DetailView: View {
     func run(_ a: RowAction) {
         let ok = a.perform(with: actions)
         guard let id = selectedId else { return }
+        let next = ActionNote.after(a, ok: ok, section: section, rowId: id, current: note)
+        guard next?.token != note?.token else { return } // unchanged: its timer keeps running
         noteTimer?.cancel()
         noteTimer = nil
-        note = ActionNote.after(a, ok: ok, section: section, rowId: id, current: note)
-        guard let n = note else { return }
+        note = next
+        guard let n = next else { return }
         noteTimer = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }

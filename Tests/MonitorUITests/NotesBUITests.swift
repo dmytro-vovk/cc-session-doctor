@@ -60,6 +60,16 @@ import Testing
                                  current: failed)?.text == "Copied")
     }
 
+    /// Only that action's own note goes: "Copied" under another action keeps its full 3 s.
+    @Test func successfulActionLeavesOtherNotes() {
+        let reveal = RowAction.reveal("Reveal in Finder", path: "/p")
+        let copied = ActionNote.after(.copy("Copy path", text: "/p"), ok: true, section: .worktrees, rowId: "w",
+                                      current: nil)
+        #expect(ActionNote.after(reveal, ok: true, section: .worktrees, rowId: "w", current: copied) == copied)
+        let otherRow = ActionNote.after(reveal, ok: false, section: .worktrees, rowId: "x", current: nil)
+        #expect(ActionNote.after(reveal, ok: true, section: .worktrees, rowId: "w", current: otherRow) == otherRow)
+    }
+
     @Test func unknownWorktreeSizeReadsAsQuestionMark() {
         var w = worktree("a", safe: true)
         w.sizeBytes = nil

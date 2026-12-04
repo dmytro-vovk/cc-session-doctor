@@ -39,3 +39,8 @@
 - Sources/SessionMonitorCore/LiveSession.swift (`decode`) — a pid with a fraction below double precision (`5.00000000000000000001`) still decodes as 5; harmless, it is 5 to within precision (Codex, Fable P2).
 - Sources/SessionMonitorCore/LiveSession.swift (`fileTimeSlack`) — a wall clock stepped back over 1 s between process start and the session file's last write makes a live session without `startedAt` read as dead until its next write (fails open; the 60 s slack had the same case) (Fable P2).
 - Sources/SessionMonitorCore/TextFormat.swift (`PathText.tilde`) — an empty `home` would turn every absolute path into `~/…`; no current caller passes one (Fable).
+- Sources/SessionMonitorCore/Scanner.swift:240, Sources/MonitorUI/Model.swift (`relabel`) — `worktreeBytes` / `safeWorktreeBytes` count an unknown worktree size as 0 and are shown as exact (Fable P2).
+- Sources/SessionMonitorCore/Leftovers.swift (`WorktreeReport.sizeBytes`) — now nullable in `--json` while `schemaVersion` stays 1 (no known consumer; README documents it) (Fable P2).
+- Sources/MonitorUI/Window/DetailView.swift — `onChange` of selection/section sets `note = nil` without cancelling `noteTimer` (harmless: token check) (Fable).
+- Sources/SessionMonitorCore/Scanner.swift:239 — transcript-folder sort has no stable tiebreak (Fable).
+- docs/superpowers/plans/2026-12-03-popover-and-window.md:282 — sample code uses non-optional `sizeBytes` (Fable).
