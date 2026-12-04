@@ -105,7 +105,9 @@ func liveRow(_ id: String) -> LiveSessionReport {
         let full = report(leftovers: l)
         var row = liveRow("s1"); row.cwd = "/r/.claude/worktrees/a/sub"
         let m = Merge.combine(full: full, fast: report(live: [row]))
-        let a = m.leftovers!.worktrees[0], b = m.leftovers!.worktrees[1]
+        let w = m.leftovers!.worktrees // re-sorted: the newly blocked one goes after the safe one
+        #expect(w.map(\.path) == ["/r/.claude/worktrees/b", "/r/.claude/worktrees/a"])
+        let a = w[1], b = w[0]
         #expect(a.liveSession && !a.safeToRemove && a.blockers == ["live_session"])
         #expect(b.safeToRemove)
         #expect(m.leftovers!.safeWorktreeBytes == 10)

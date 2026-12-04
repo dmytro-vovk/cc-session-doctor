@@ -234,11 +234,11 @@ public enum Scanner {
                 let r = WorktreeInspector.inspect(wts[i], liveCwds: liveCwds, liveUnknown: sessionsDirError != nil, now: o.now)
                 reports.mutate { $0.append(r) }
             }
-            let w = reports.get.sorted { ($0.safeToRemove ? 0 : 1, -$0.sizeBytes) < ($1.safeToRemove ? 0 : 1, -$1.sizeBytes) }
+            let w = Leftovers.ordered(reports.get)
             let folders = TranscriptFolders.index(projectsRoot: projects).filter { $0.cwdState != .exists }
                 .sorted { ($0.cwdState == .gone ? 0 : 1, -$0.sizeBytes) < ($1.cwdState == .gone ? 0 : 1, -$1.sizeBytes) }
-            leftovers = Leftovers(worktrees: w, worktreeBytes: w.reduce(0) { $0 + $1.sizeBytes },
-                                  safeWorktreeBytes: w.filter(\.safeToRemove).reduce(0) { $0 + $1.sizeBytes },
+            leftovers = Leftovers(worktrees: w, worktreeBytes: w.reduce(0) { $0 + ($1.sizeBytes ?? 0) },
+                                  safeWorktreeBytes: w.filter(\.safeToRemove).reduce(0) { $0 + ($1.sizeBytes ?? 0) },
                                   transcriptFolders: folders,
                                   goneFolderBytes: folders.filter { $0.cwdState == .gone }.reduce(0) { $0 + $1.sizeBytes })
         }

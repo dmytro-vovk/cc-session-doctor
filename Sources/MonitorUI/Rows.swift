@@ -259,20 +259,21 @@ public struct WorktreeRow: Identifiable, Equatable, SortableRow, FilterableRow, 
     public var ahead: Int?
     public var secretLike: [String]
     public var liveSession: Bool
-    public var size: Int64
+    /// nil when it could not be measured.
+    public var size: Int64?
     public var ageDays: Int
 
     public var isSafe: Bool { blockers.isEmpty }
     /// First blocker in words, or "safe".
     public var status: String { blockers.first.map { $0.replacingOccurrences(of: "_", with: " ") } ?? "safe" }
-    public var sizeText: String { Fmt.bytes(size) }
+    public var sizeText: String { size.map(Fmt.bytes) ?? "?" }
     public var modifiedText: String { "\(ageDays)d" }
 
     public func sortValue(_ c: Column) -> SortValue? {
         switch c {
         case .worktree: .text(title.lowercased())
         case .status: .number(isSafe ? 0 : 1)
-        case .size: .number(Double(size))
+        case .size: .number(Double(size ?? -1)) // unknown sorts below an empty worktree
         case .modified: .number(Double(ageDays))
         }
     }

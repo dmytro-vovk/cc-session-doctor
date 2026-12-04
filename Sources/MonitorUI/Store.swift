@@ -79,7 +79,7 @@ public final class Store: ObservableObject {
     /// with an empty cache (the first full scan saves on its own).
     func saveForQuit() {
         guard cacheReady else { return }
-        try? cache.saveIfDirty(to: cacheURL)
+        _ = try? cache.saveIfDirty(to: cacheURL)
     }
 
     enum TickAction: Equatable { case full, fast }
@@ -91,6 +91,15 @@ public final class Store: ObservableObject {
                                        fullScanning: Bool) -> TickAction {
         if !fullScanning, let last = lastFullScan, now.timeIntervalSince(last) >= fullInterval { return .full }
         return .fast
+    }
+
+    /// A full scan that could not read the sessions folder has no count of open tasks in ended sessions
+    /// (a fast scan cannot make one). Once a fast scan reads the folder again, run a full scan early,
+    /// at most once a minute in case the folder keeps flapping.
+    nonisolated static func fullAfterRecovery(fullHadError: Bool, fastHasError: Bool, lastFullScan: Date?,
+                                              now: Date) -> Bool {
+        guard fullHadError, !fastHasError, let last = lastFullScan else { return false }
+        return now.timeIntervalSince(last) >= 60
     }
 
     private func tick() {
@@ -165,6 +174,11 @@ public final class Store: ObservableObject {
                 self.report = Merge.step(full: &self.full, fast: r, resolve: { resolvedMap[$0] ?? $0 })
                 self.lastFastScan = Date()
                 self.lastFast = (r, seq, resolvedMap)
+                if Self.fullAfterRecovery(fullHadError: self.full?.stats.sessionsDirError != nil,
+                                          fastHasError: r.stats.sessionsDirError != nil,
+                                          lastFullScan: self.lastFullScan, now: Date()) {
+                    self.refreshFull()
+                }
             }
         }
     }
@@ -185,7 +199,7 @@ public final class Store: ObservableObject {
         Task.detached(priority: .utility) {
             if loadFirst { cache.load(from: cacheURL) }
             let r = Scanner.run(opts)
-            try? cache.saveIfDirty(to: cacheURL)
+            _ = try? cache.saveIfDirty(to: cacheURL)
             // realpath can block on a stalled mount: resolve the new worktrees off the main actor.
             var fullMap: [String: String] = [:]
             for w in r.leftovers?.worktrees ?? [] { fullMap[w.path] = WorktreeInspector.resolved(w.path) }

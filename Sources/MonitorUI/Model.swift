@@ -133,7 +133,8 @@ public enum Merge {
             w.blockers = WorktreeSafety.ordered(w.blockers + ["live_session"])
             return w
         }
-        l.safeWorktreeBytes = l.worktrees.filter(\.safeToRemove).reduce(0) { $0 + $1.sizeBytes }
+        l.worktrees = Leftovers.ordered(l.worktrees) // a newly blocked worktree leaves the safe group
+        l.safeWorktreeBytes = l.worktrees.filter(\.safeToRemove).reduce(0) { $0 + ($1.sizeBytes ?? 0) }
         return l
     }
 }
@@ -165,6 +166,6 @@ public enum Fmt {
             let wt = parts[1].split(separator: "/").first.map(String.init) ?? parts[1]
             return "\(repo) › \(wt)"
         }
-        return p.hasPrefix(home + "/") ? "~" + p.dropFirst(home.count) : p
+        return PathText.tilde(p, home: home)
     }
 }

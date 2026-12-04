@@ -13,6 +13,13 @@ public struct StatusLine: Equatable {
         self.level = level; self.title = title; self.subtitle = subtitle
     }
 
+    /// The raw sessions error (a file name and strerror) is cut to this many characters.
+    static let maxErrorLength = 120
+
+    static func clip(_ e: String) -> String {
+        e.count <= maxErrorLength ? e : String(e.prefix(maxErrorLength - 1)) + "…"
+    }
+
     public init(_ r: Report?) {
         guard let r else {
             self.init(level: .loading, title: "Scanning transcripts…", subtitle: nil)
@@ -22,7 +29,7 @@ public struct StatusLine: Equatable {
         let stuck = r.backgroundTasks.filter { $0.state == .stuck }.count
         let live = r.live.count
         let lives = Fmt.plural(live, "live session")
-        if let e = r.stats.sessionsDirError { // an empty list would read as "All clear"
+        if let e = r.stats.sessionsDirError.map(Self.clip) { // an empty list would read as "All clear"
             guard live > 0 else {
                 self.init(level: .stuck, title: "Can't read live sessions", subtitle: e)
                 return

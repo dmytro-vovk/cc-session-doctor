@@ -46,7 +46,7 @@ public enum Summaries {
         }
     }
 
-    /// Sidebar badge; the view hides it when the count is 0.
+    /// Sidebar badge; the view hides it when its `label` is nil (count 0 with everything known).
     public static func badge(_ s: SidebarSection, _ r: Report?) -> SidebarBadge {
         guard let r else { return SidebarBadge(count: 0, alert: false) }
         let unknown = r.stats.sessionsDirError != nil

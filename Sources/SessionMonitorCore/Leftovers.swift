@@ -54,7 +54,8 @@ public struct WorktreeReport: Encodable, Sendable {
     public var ignoredCount: Int
     /// Paths only, never contents.
     public var secretLikeIgnored: [String]
-    public var sizeBytes: Int64
+    /// nil when `du` could not measure it.
+    public var sizeBytes: Int64?
     public var ageDays: Int
     public var liveSession: Bool
     public var blockers: [String]
@@ -73,6 +74,16 @@ public struct WorktreeReport: Encodable, Sendable {
         try c.encode(secretLikeIgnored, forKey: .secretLikeIgnored); try c.encode(sizeBytes, forKey: .sizeBytes)
         try c.encode(ageDays, forKey: .ageDays); try c.encode(liveSession, forKey: .liveSession)
         try c.encode(blockers, forKey: .blockers); try c.encode(safeToRemove, forKey: .safeToRemove)
+    }
+}
+
+extension Leftovers {
+    /// Safe to remove first, then largest first; an unknown size after the known ones of its group.
+    public static func ordered(_ w: [WorktreeReport]) -> [WorktreeReport] {
+        w.enumerated().sorted {
+            ($0.element.safeToRemove ? 0 : 1, -($0.element.sizeBytes ?? -1), $0.offset)
+                < ($1.element.safeToRemove ? 0 : 1, -($1.element.sizeBytes ?? -1), $1.offset)
+        }.map(\.element)
     }
 }
 
@@ -443,9 +454,9 @@ public enum WorktreeInspector {
         return env
     }
 
-    static func diskUsage(_ path: String) -> Int64 {
+    static func diskUsage(_ path: String) -> Int64? {
         guard let o = Run.out("/usr/bin/du", ["-sk", path], timeout: 300, acceptFailure: true),
-              let kb = Int64(o.split(whereSeparator: { $0 == "\t" || $0 == " " }).first ?? "") else { return 0 }
+              let kb = Int64(o.split(whereSeparator: { $0 == "\t" || $0 == " " }).first ?? "") else { return nil }
         return kb * 1024
     }
 }

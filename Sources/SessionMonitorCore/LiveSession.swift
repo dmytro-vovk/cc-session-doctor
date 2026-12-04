@@ -25,7 +25,10 @@ public struct LiveSession: Codable, Sendable, Equatable {
               let pid = Int32(exactly: pidN.doubleValue), pidN == NSNumber(value: pid), // no bool, fraction or wrap
               let sid = o["sessionId"] as? String else { return nil }
         func s(_ k: String) -> String? { o[k] as? String }
-        func ms(_ k: String) -> Double? { (o[k] as? NSNumber).map { $0.doubleValue / 1000 } }
+        func ms(_ k: String) -> Double? { // a JSON boolean also arrives as an NSNumber
+            guard let n = o[k] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+            return n.doubleValue / 1000
+        }
         return LiveSession(pid: pid, sessionId: sid, cwd: s("cwd"), kind: s("kind"),
                            entrypoint: s("entrypoint"), status: s("status"), waitingFor: s("waitingFor"),
                            name: s("name"), startedAt: ms("startedAt"), updatedAt: ms("updatedAt"),

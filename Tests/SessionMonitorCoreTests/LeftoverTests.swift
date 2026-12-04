@@ -82,7 +82,7 @@ func sh(_ dir: URL, _ args: String...) throws -> String {
         #expect(secret.secretLikeIgnored == [".env"])
         #expect(secret.ignoredCount == 2)
         #expect(secret.blockers == ["secret_like_ignored_files"])
-        #expect(secret.sizeBytes > 0)
+        #expect((secret.sizeBytes ?? 0) > 0)
 
         // A secret inside a wholly ignored directory must still be found.
         try sh(repo, "git", "worktree", "add", "-q", "--detach", ".claude/worktrees/nested")

@@ -68,8 +68,8 @@ func worktree(_ name: String, safe: Bool, size: Int64 = 100) -> WorktreeReport {
 }
 
 func leftovers(_ w: [WorktreeReport], folders: [TranscriptFolder] = []) -> Leftovers {
-    Leftovers(worktrees: w, worktreeBytes: w.reduce(0) { $0 + $1.sizeBytes },
-              safeWorktreeBytes: w.filter(\.safeToRemove).reduce(0) { $0 + $1.sizeBytes },
+    Leftovers(worktrees: w, worktreeBytes: w.reduce(0) { $0 + ($1.sizeBytes ?? 0) },
+              safeWorktreeBytes: w.filter(\.safeToRemove).reduce(0) { $0 + ($1.sizeBytes ?? 0) },
               transcriptFolders: folders,
               goneFolderBytes: folders.filter { $0.cwdState == .gone }.reduce(0) { $0 + $1.sizeBytes })
 }

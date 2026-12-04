@@ -169,7 +169,7 @@ if let l = report.leftovers {
     print("\nLeftover worktrees: \(l.worktrees.count) (\(size(l.worktreeBytes))), safe to remove: \(safe.count) (\(size(l.safeWorktreeBytes)))")
     for w in l.worktrees.prefix(20) {
         let why = w.safeToRemove ? "safe" : w.blockers.joined(separator: ",")
-        print("  \(size(w.sizeBytes).padding(toLength: 9, withPad: " ", startingAt: 0)) \(String(w.ageDays).padding(toLength: 4, withPad: " ", startingAt: 0))d \(short(w.path))  [\(why)]")
+        print("  \((w.sizeBytes.map(size) ?? "?").padding(toLength: 9, withPad: " ", startingAt: 0)) \(String(w.ageDays).padding(toLength: 4, withPad: " ", startingAt: 0))d \(short(w.path))  [\(why)]")
     }
     if l.worktrees.count > 20 { print("  ... \(l.worktrees.count - 20) more (see --json)") }
     let gone = l.transcriptFolders.filter { $0.cwdState == .gone }

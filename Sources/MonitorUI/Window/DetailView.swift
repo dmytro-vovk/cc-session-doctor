@@ -9,6 +9,7 @@ struct DetailView: View {
     let section: SidebarSection
     let selectedId: String?
     @State private var note: ActionNote?
+    @State private var noteTimer: Task<Void, Never>?
 
     struct Selected {
         var title: String
@@ -68,17 +69,19 @@ struct DetailView: View {
         }
         .onChange(of: selectedId) { note = nil }
         .onChange(of: section) { note = nil }
+        .onDisappear { noteTimer?.cancel(); noteTimer = nil }
     }
 
     func run(_ a: RowAction) {
         let ok = a.perform(with: actions)
         guard let id = selectedId else { return }
-        let text: String
-        if case .copy = a { text = "Copied" } else if !ok { text = "No longer exists" } else { return }
-        let n = ActionNote(section: section, rowId: id, actionId: a.id, text: text)
-        note = n
-        Task { @MainActor in
+        noteTimer?.cancel()
+        noteTimer = nil
+        note = ActionNote.after(a, ok: ok, section: section, rowId: id, current: note)
+        guard let n = note else { return }
+        noteTimer = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
             if note?.token == n.token { note = nil } // a newer note keeps its own full 3 s
         }
     }

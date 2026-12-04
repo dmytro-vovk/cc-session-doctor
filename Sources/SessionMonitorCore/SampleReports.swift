@@ -94,8 +94,8 @@ public enum SampleReports {
                    .gone, size: 300_000_000, sessions: 4),
             folder("-Users-me-tmp-x", cwd: nil, .undetermined, size: 2_000_000, sessions: 1),
         ]
-        let leftovers = Leftovers(worktrees: worktrees, worktreeBytes: worktrees.reduce(0) { $0 + $1.sizeBytes },
-                                  safeWorktreeBytes: worktrees.filter(\.safeToRemove).reduce(0) { $0 + $1.sizeBytes },
+        let leftovers = Leftovers(worktrees: worktrees, worktreeBytes: worktrees.reduce(0) { $0 + ($1.sizeBytes ?? 0) },
+                                  safeWorktreeBytes: worktrees.filter(\.safeToRemove).reduce(0) { $0 + ($1.sizeBytes ?? 0) },
                                   transcriptFolders: folders,
                                   goneFolderBytes: folders.filter { $0.cwdState == .gone }.reduce(0) { $0 + $1.sizeBytes })
         return Report(generatedAt: ISOTime.format(now), claudeDir: "/Users/me/.claude", windowDays: 14,

@@ -99,7 +99,7 @@ private func plainRepo() throws -> (root: URL, wt: URL) {
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
             try? FileManager.default.removeItem(at: root)
         }
-        #expect(WorktreeInspector.diskUsage(root.path) > 0)
+        #expect((WorktreeInspector.diskUsage(root.path) ?? 0) > 0)
     }
 }
 
