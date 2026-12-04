@@ -5,6 +5,10 @@ public struct SidebarBadge: Equatable, Sendable {
     public var count: Int
     /// Coloured: only background tasks with at least one stuck task.
     public var alert: Bool
+    /// The count is not known (live sessions could not be read).
+    public var unknown: Bool = false
+    /// Badge text; nil hides it.
+    public var label: String? { unknown ? "?" : count == 0 ? nil : "\(count)" }
 }
 
 public enum Summaries {
@@ -37,7 +41,9 @@ public enum Summaries {
     public static func badge(_ s: SidebarSection, _ r: Report?) -> SidebarBadge {
         guard let r else { return SidebarBadge(count: 0, alert: false) }
         switch s {
-        case .sessions: return SidebarBadge(count: r.live.count, alert: false)
+        case .sessions:
+            let unknown = r.stats.sessionsDirError != nil
+            return SidebarBadge(count: r.live.count, alert: unknown, unknown: unknown)
         case .tasks: return SidebarBadge(count: r.backgroundTasks.count,
                                          alert: r.backgroundTasks.contains { $0.state == .stuck })
         case .health: return SidebarBadge(count: r.health.count, alert: false)

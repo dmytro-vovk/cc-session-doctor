@@ -16,20 +16,25 @@ public struct LiveSession: Codable, Sendable, Equatable {
     public var updatedAt: Double?
     public var statusUpdatedAt: Double?
     public var version: String?
+    /// When the session file was last written (seconds since epoch); set by `list`, not read from JSON.
+    public var fileModifiedAt: Double?
 
     public static func decode(_ data: Data) -> LiveSession? {
         guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let pidN = o["pid"] as? NSNumber, let sid = o["sessionId"] as? String else { return nil }
+              let pidN = o["pid"] as? NSNumber, CFGetTypeID(pidN) != CFBooleanGetTypeID(),
+              let pid = Int32(exactly: pidN.doubleValue), pidN == NSNumber(value: pid), // no bool, fraction or wrap
+              let sid = o["sessionId"] as? String else { return nil }
         func s(_ k: String) -> String? { o[k] as? String }
         func ms(_ k: String) -> Double? { (o[k] as? NSNumber).map { $0.doubleValue / 1000 } }
-        return LiveSession(pid: pidN.int32Value, sessionId: sid, cwd: s("cwd"), kind: s("kind"),
+        return LiveSession(pid: pid, sessionId: sid, cwd: s("cwd"), kind: s("kind"),
                            entrypoint: s("entrypoint"), status: s("status"), waitingFor: s("waitingFor"),
                            name: s("name"), startedAt: ms("startedAt"), updatedAt: ms("updatedAt"),
                            statusUpdatedAt: ms("statusUpdatedAt"), version: s("version"))
     }
 
     /// Reads every `<pid>.json` in the sessions directory whose payload names that pid (canonical
-    /// positive numbers only). Unreadable or inconsistent files are skipped.
+    /// positive numbers only). Unparseable or inconsistent files are skipped; one that cannot be read is
+    /// skipped and reported as the error, since the live list is then incomplete.
     public static func load(sessionsDir: URL) -> [LiveSession] { list(sessionsDir: sessionsDir).sessions }
 
     /// Like `load`, plus why the directory could not be listed. A directory that does not exist yet
@@ -49,13 +54,28 @@ public struct LiveSession: Codable, Sendable, Equatable {
         // Claude Code writes `<its pid>.json` holding that pid. Only such files count: file names are
         // unique, so pids are. A copied or stale file whose payload names another pid would otherwise be a
         // second row with that pid, or a phantom session of whatever process now has the file-name pid.
+        var unreadable: String?
         let sessions = names.sorted().compactMap { name -> LiveSession? in
-            guard name.hasSuffix(".json"), let pid = Int32(name.dropLast(5)), "\(pid).json" == name, pid > 0,
-                  let d = try? Data(contentsOf: sessionsDir.appendingPathComponent(name)),
-                  let s = decode(d), s.pid == pid else { return nil }
+            guard name.hasSuffix(".json"), let pid = Int32(name.dropLast(5)), "\(pid).json" == name, pid > 0
+            else { return nil }
+            let url = sessionsDir.appendingPathComponent(name)
+            let d: Data
+            do {
+                d = try Data(contentsOf: url)
+            } catch let e as CocoaError where e.code == .fileReadNoSuchFile {
+                return nil // the session ended between listing and reading
+            } catch {
+                let posix = ((error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError)
+                    .flatMap { $0.domain == NSPOSIXErrorDomain ? $0.code : nil }
+                unreadable = unreadable ?? "cannot read \(name): " + (posix.map { String(cString: strerror(Int32($0))) } ?? "read failed")
+                return nil
+            }
+            guard var s = decode(d), s.pid == pid else { return nil }
+            s.fileModifiedAt = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate?.timeIntervalSince1970
             return s
         }
-        return (sessions, nil)
+        return (sessions, unreadable)
     }
 }
 
@@ -90,8 +110,10 @@ public enum ProcessProbe {
     }
 
     /// Whether this session's own process is still running (not just some process with the same PID).
+    /// Without `startedAt` the file's last write stands in: the session's process wrote it, so it started
+    /// before then; a process that took the pid over started after.
     public static func isAlive(_ s: LiveSession) -> Bool {
-        isAlive(pid: s.pid) && matches(processStart: startTime(pid: s.pid), sessionStartedAt: s.startedAt)
+        isAlive(pid: s.pid) && matches(processStart: startTime(pid: s.pid), sessionStartedAt: s.startedAt ?? s.fileModifiedAt)
     }
 }
 

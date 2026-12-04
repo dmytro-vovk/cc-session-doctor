@@ -184,7 +184,8 @@ public enum Scanner {
         var stuckBySession: [String: Int] = [:]
         for s in summaries.values {
             for t in s.backgroundTasks where t.isOpen {
-                guard let ls = liveById[s.sessionId] else { endedOpen += 1; continue }
+                // With the live list incomplete an unmatched session may still be running: not counted.
+                guard let ls = liveById[s.sessionId] else { if sessionsDirError == nil { endedOpen += 1 }; continue }
                 let out = OutputFileState.stat(t.outputPath)
                 let st = TaskAssessment.state(t, sessionAlive: true, output: out, now: o.now, thresholds: th)
                 if st == .stuck { stuckBySession[s.sessionId, default: 0] += 1 }

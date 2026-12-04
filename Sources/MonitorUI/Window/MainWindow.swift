@@ -61,7 +61,7 @@ public struct MainWindow: View {
                     ForEach(SidebarSection.allCases.filter { $0.group == group }, id: \.self) { s in
                         let b = Summaries.badge(s, store.report)
                         Label(s.title, systemImage: s.systemImage)
-                            .badge(b.count == 0 ? nil : Text("\(b.count)").foregroundStyle(b.alert ? .red : .secondary))
+                            .badge(b.label.map { Text($0).foregroundStyle(b.alert ? .red : .secondary) })
                             .tag(s)
                     }
                 }

@@ -140,12 +140,13 @@ public enum Merge {
 
 public enum Fmt {
     public static func duration(_ seconds: Double?) -> String {
-        guard let seconds else { return "–" }
+        guard let seconds, !seconds.isNaN else { return "–" }
         let s = max(0, seconds) // a clock that stepped back
         if s < 90 { return "\(Int(s))s" }
         if s < 5400 { return "\(Int(s / 60))m" }
         if s < 172_800 { return String(format: "%.1fh", s / 3600) }
-        return "\(Int(s / 86400))d"
+        let days = s / 86400
+        return days < 1e9 ? "\(Int(days))d" : "–" // infinite or absurd: Int(_:) would trap
     }
 
     public static func bytes(_ b: Int64) -> String {

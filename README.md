@@ -67,7 +67,7 @@ and `CCSessionMonitor --snapshot out.png --window sessions|tasks|health|worktree
 
 | Source | Used for |
 |---|---|
-| `~/.claude/sessions/<pid>.json` + `kill(pid, 0)` | Live sessions. `status` is `idle` / `busy` / `waiting` (with `waitingFor`, e.g. `input needed`) in 2.1.334. Files whose PID is gone are reported as `staleSessionFiles`. |
+| `~/.claude/sessions/<pid>.json` + `kill(pid, 0)` | Live sessions. `status` is `idle` / `busy` / `waiting` (with `waitingFor`, e.g. `input needed`) in 2.1.334. Files whose PID is gone, or whose PID now belongs to a process started after the session (after its `startedAt`, or after the file's last write when that is missing), are reported as `staleSessionFiles`. A file that exists but cannot be read sets `stats.sessionsDirError`. |
 | `~/.claude/projects/*/<session>.jsonl` | Timestamps, cwd, token usage, compactions, background tasks. Subagents from `<session>/subagents/*.jsonl`. |
 | `git` in each `<repo>/.claude/worktrees/*` (one nested level too) | Leftover worktrees. Runs with `GIT_OPTIONAL_LOCKS=0`, never writes. |
 
@@ -89,7 +89,7 @@ own cache file (app always, CLI with `--cache`). Output goes to stdout only; bac
 - **leftovers.worktrees**: `safeToRemove` when there are no `blockers`:
   `uncommitted_changes`, `head_not_on_any_branch`, `unpushed_commits`,
   `submodules_not_checked` (the index has gitlinks; git is never run inside them), `live_session`,
-  `live_sessions_unknown` (`~/.claude/sessions` could not be read, so any worktree may be in use;
+  `live_sessions_unknown` (`~/.claude/sessions` or a session file in it could not be read, so any worktree may be in use;
   `stats.sessionsDirError` says why; the app keeps it until the next full scan, as it does `live_session`), `secret_like_ignored_files` (e.g. `.env`; listed by path), `git_error`.
 - **leftovers.transcriptFolders**: folders whose recorded `cwd` no longer exists (`gone`) or
   could not be read (`undetermined`).

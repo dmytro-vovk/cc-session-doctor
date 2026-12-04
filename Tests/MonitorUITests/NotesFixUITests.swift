@@ -145,3 +145,23 @@ import Testing
         }
     }
 }
+
+@Suite struct UnknownLiveSessionsUITests {
+    @Test func durationOfANonFiniteOrHugeValueDoesNotTrap() {
+        #expect(Fmt.duration(.infinity) == "–")
+        #expect(Fmt.duration(.nan) == "–")
+        #expect(Fmt.duration(1e300) == "–")
+        #expect(Fmt.duration(3 * 86400) == "3d")
+    }
+
+    /// The Sessions badge must not vanish (count 0) when the folder cannot be read.
+    @Test func sessionsBadgeShowsUnknown() {
+        var r = report()
+        r.stats.sessionsDirError = "Permission denied"
+        let b = Summaries.badge(.sessions, r)
+        #expect(b.label == "?")
+        #expect(b.alert)
+        #expect(Summaries.badge(.sessions, report()).label == nil)
+        #expect(Summaries.badge(.sessions, report(live: [liveRow("A")])).label == "1")
+    }
+}
