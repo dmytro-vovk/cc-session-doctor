@@ -83,7 +83,8 @@ own cache file (app always, CLI with `--cache`). Output goes to stdout only; bac
   closed by a genuine `<task-notification>` entry (queue-operation, queued task-notification command or notification-origin user message; quoted text is ignored) with that id or a KillShell/TaskStop call naming it,
   in the session's own transcript or any of its subagents' (a subagent's task is often noticed only by the
   main thread). `subagent: true` marks a task a subagent started (the key is absent otherwise); the app
-  shows "· subagent" after the session name and `ccsm` "(subagent)".
+  shows "· subagent" after the session name and `ccsm` "(subagent)". Subagent tasks also count in
+  `stats.openTasksInEndedSessions`, so that number can be higher than before this was tracked.
   `state`: `stuck` (older than 30 min and output file unchanged for 30 min), `running`, or
   `unknown` (no output file to judge by; never guessed).
 - **health**: sessions in the window with flags: `long_session` (> 8 h active, gaps of 30

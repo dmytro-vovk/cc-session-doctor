@@ -133,7 +133,7 @@ public struct TaskRow: Identifiable, Equatable, SortableRow, FilterableRow {
     public func sortValue(_ c: Column) -> SortValue? {
         switch c {
         case .command: .text(command.lowercased())
-        case .session: .text(session.lowercased())
+        case .session: .text(sessionText.lowercased())
         case .state: .number(stateRank)
         case .age: age.map { .number($0) }
         case .outputIdle: outputIdle.map { .number($0) }

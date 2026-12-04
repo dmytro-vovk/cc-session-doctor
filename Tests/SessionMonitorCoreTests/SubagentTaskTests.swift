@@ -91,6 +91,51 @@ func subagentBgResult(_ t: Double, toolUseId: String, taskId: String, outputPath
         #expect(s.backgroundTasks.isEmpty)
     }
 
+    /// A kill call or notice for an id this file did not start is kept only when the id looks like a task
+    /// id: a kill's `task_id` is model input and could be any text, and `otherEnds` is saved to disk.
+    @Test func otherEndsKeepOnlyTaskIdShapedIds() throws {
+        var t = TaskTracker()
+        for id in ["curl -H Authorization: SECRET", "", String(repeating: "a", count: 65), "b/../x"] {
+            t.sawToolUse(["type": "tool_use", "id": "k", "name": "TaskStop", "input": ["task_id": id]], offset: 0, at: 1)
+        }
+        t.close("bsub12345", status: "completed", at: 2)
+        #expect(Array(t.otherEnds.keys) == ["bsub12345"])
+    }
+
+    /// The output path runs to `<id>.output`, spaces and all; without that ending, to the next space.
+    @Test func outputPathWithASpace() {
+        let text = "Command running in background with ID: b123. Output is being written to: /tmp/task outputs/b123.output. You will be notified."
+        #expect(TaskTracker.path(after: TaskTracker.outputText, in: text, id: "b123") == "/tmp/task outputs/b123.output")
+        #expect(TaskTracker.path(after: TaskTracker.outputText, in: "Output is being written to: /tmp/x/o.log. Later", id: "b9")
+                == "/tmp/x/o.log")
+        #expect(TaskTracker.path(after: TaskTracker.outputText, in: "Output is being written to: relative.output.", id: "b9") == nil)
+    }
+
+    /// A kill of an id that was not running (a typo, an id reused later) must not end a task that starts
+    /// afterwards with that id.
+    @Test func anEndBeforeTheStartDoesNotCloseIt() throws {
+        let d = try TempDir()
+        defer { withExtendedLifetime(d) {} }
+        let kill: [String: Any] = ["type": "tool_use", "id": "tk", "name": "KillShell", "input": ["shell_id": "bsub12345"]]
+        let s = try summary(main: [userPrompt(0), assistant(0.5, id: "m0", content: [kill])], sub: subStart, d: d)
+        #expect(s.backgroundTasks.first?.isOpen == true)
+    }
+
+    /// Subagent files keep only the tool calls that can start or end a task (the cache stays small).
+    @Test func subagentFilesRememberOnlyBackgroundCalls() throws {
+        let d = try TempDir()
+        defer { withExtendedLifetime(d) {} }
+        var fg = bashToolUse("tu1", command: "ls")
+        fg["input"] = ["command": "ls"]
+        let read: [String: Any] = ["type": "tool_use", "id": "tu2", "name": "Read", "input": ["file_path": "/x"]]
+        let f = try d.writeJSONL("a.jsonl", [assistant(1, id: "a", content: [fg, read]),
+                                             assistant(2, id: "b", content: [bashToolUse("tu3", command: "make")])])
+        var cursor: FileCursor?
+        var acc = SubagentAccumulator()
+        let r = try Incremental.advance(f, cursor: &cursor, acc: &acc)
+        #expect(Array(r.view.tracker.toolUses.keys) == ["tu3"])
+    }
+
     /// Incremental reads and a save/load round trip keep the task and its marker.
     @Test func cacheKeepsSubagentTasks() throws {
         let d = try TempDir()

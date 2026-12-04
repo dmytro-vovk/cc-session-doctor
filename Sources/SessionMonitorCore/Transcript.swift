@@ -139,7 +139,8 @@ struct TaskTracker: Codable {
 
     mutating func close(_ id: String, status: String, at ts: Double?) {
         guard var t = tasks[id] else {
-            if otherEnds[id] == nil { otherEnds[id] = TaskEnd(status: status, at: ts) }
+            // Saved to disk: a kill's id is model input, so keep only what looks like a task id.
+            if Self.isTaskId(id), otherEnds[id] == nil { otherEnds[id] = TaskEnd(status: status, at: ts) }
             return
         }
         guard t.isOpen else { return }
@@ -210,7 +211,7 @@ struct TaskTracker: Codable {
                 guard let tu = c["tool_use_id"] as? String, let known = toolUses[tu], known.background == true,
                       let text = c["content"] as? String, text.hasPrefix(Self.backgroundText),
                       let tid = Self.word(after: Self.backgroundText, in: text) else { continue }
-                start(tid, tool: known.name, ref: known, outputPath: Self.path(after: Self.outputText, in: text),
+                start(tid, tool: known.name, ref: known, outputPath: Self.path(after: Self.outputText, in: text, id: tid),
                       timedOutAfterMs: nil, at: ts)
             }
         }
@@ -222,18 +223,29 @@ struct TaskTracker: Codable {
         }
     }
 
-    /// The task id after `marker`: ASCII letters, digits, `-` and `_` (the sentence goes on with ". Output…").
+    static func isIdChar(_ c: Character) -> Bool { c.isASCII && (c.isLetter || c.isNumber || c == "-" || c == "_") }
+
+    /// Task ids are short runs of ASCII letters, digits, `-` and `_`.
+    static func isTaskId(_ s: String) -> Bool { !s.isEmpty && s.count <= 64 && s.allSatisfy(isIdChar) }
+
+    /// The task id after `marker` (the sentence goes on with ". Output…").
     static func word(after marker: String, in text: String) -> String? {
         guard let r = text.range(of: marker) else { return nil }
-        let id = text[r.upperBound...].prefix { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
-        return id.isEmpty || id.count > 64 ? nil : String(id)
+        let id = String(text[r.upperBound...].prefix(while: isIdChar))
+        return isTaskId(id) ? id : nil
     }
 
-    /// The absolute path after `marker`, up to the next whitespace, without the full stop that ends the
-    /// sentence ("Output is being written to: /…/id.output. You will be notified…").
-    static func path(after marker: String, in text: String) -> String? {
+    /// The absolute path after `marker` ("Output is being written to: /…/<id>.output. You will be notified…"):
+    /// up to `/<id>.output` when the text has it (a folder name may hold a space), else up to the next
+    /// whitespace without the full stop that ends the sentence.
+    static func path(after marker: String, in text: String, id: String) -> String? {
         guard let r = text.range(of: marker) else { return nil }
-        var p = text[r.upperBound...].prefix { !$0.isWhitespace }
+        let rest = text[r.upperBound...]
+        if let end = rest.range(of: "/\(id).output") {
+            let p = rest[..<end.upperBound]
+            return p.hasPrefix("/") && !p.contains("\n") ? String(p) : nil
+        }
+        var p = rest.prefix { !$0.isWhitespace }
         if p.hasSuffix(".") { p = p.dropLast() }
         return p.hasPrefix("/") && p.count > 1 ? String(p) : nil
     }
@@ -408,8 +420,14 @@ struct SubagentAccumulator: LineAccumulator {
                 if let id = msg["id"] as? String { byId[id] = t } else { anon += t }
             }
             if o["type"] as? String == "assistant" {
+                // Only calls that can start or end a task: this file has no `backgroundTaskId` results, and
+                // remembering every call would add up to 512 refs per subagent file to the saved cache.
                 for item in (msg["content"] as? [[String: Any]]) ?? [] where item["type"] as? String == "tool_use" {
-                    tracker.sawToolUse(item, offset: line.offset, at: lastTs)
+                    let name = item["name"] as? String ?? ""
+                    let bg = (item["input"] as? [String: Any])?["run_in_background"] as? Bool == true
+                    if bg || TaskTracker.killTools.contains(name) {
+                        tracker.sawToolUse(item, offset: line.offset, at: lastTs)
+                    }
                 }
             }
         }
@@ -652,7 +670,9 @@ public enum TranscriptScanner {
         for i in s.backgroundTasks.indices {
             // A task can be ended in another file than the one that started it: a subagent's task is
             // often noticed by the main thread too, and sometimes only there.
-            if s.backgroundTasks[i].isOpen, let end = ends[s.backgroundTasks[i].id] {
+            // An end from before the start (a kill of an id that was not running yet) does not count.
+            if s.backgroundTasks[i].isOpen, let end = ends[s.backgroundTasks[i].id],
+               (end.at ?? .infinity) >= (s.backgroundTasks[i].startedAt ?? -.infinity) {
                 s.backgroundTasks[i].endStatus = end.status
                 s.backgroundTasks[i].endedAt = end.at
             }
