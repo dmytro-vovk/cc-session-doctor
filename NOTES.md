@@ -44,3 +44,5 @@
 - Sources/MonitorUI/Window/DetailView.swift — `onChange` of selection/section sets `note = nil` without cancelling `noteTimer` (harmless: token check) (Fable).
 - Sources/SessionMonitorCore/Scanner.swift:239 — transcript-folder sort has no stable tiebreak (Fable).
 - docs/superpowers/plans/2026-12-03-popover-and-window.md:282 — sample code uses non-optional `sizeBytes` (Fable).
+- Sources/MonitorUI/Summaries.swift:69 — `emptyText` interpolates `sessionsDirError` uncapped (the status line now clips it) (Gemini).
+- Sources/SessionMonitorCore/Leftovers.swift (`diskUsage`) — `kb * 1024` has no overflow guard (Gemini).

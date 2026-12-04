@@ -75,5 +75,10 @@ import Testing
         w.sizeBytes = nil
         let row = Rows.worktrees(report(leftovers: leftovers([w])))[0]
         #expect(row.sizeText == "?")
+        // Last whichever way the Size column is sorted.
+        let rows = Rows.worktrees(report(leftovers: leftovers([w, worktree("b", safe: true, size: 0)])))
+        for order in [SortOrder.forward, .reverse] {
+            #expect(rows.sorted(using: ColumnComparator<WorktreeRow>(.size, order: order)).map(\.id) == ["/p/b", "/p/a"])
+        }
     }
 }

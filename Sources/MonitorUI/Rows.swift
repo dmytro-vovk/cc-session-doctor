@@ -273,7 +273,7 @@ public struct WorktreeRow: Identifiable, Equatable, SortableRow, FilterableRow, 
         switch c {
         case .worktree: .text(title.lowercased())
         case .status: .number(isSafe ? 0 : 1)
-        case .size: .number(Double(size ?? -1)) // unknown sorts below an empty worktree
+        case .size: size.map { .number(Double($0)) } // unknown: missing, sorted last either way
         case .modified: .number(Double(ageDays))
         }
     }
