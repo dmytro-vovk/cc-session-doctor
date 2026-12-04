@@ -52,3 +52,8 @@
 - Sources/SessionMonitorCore/Transcript.swift (`summarise`) — two files of one session starting a task with the same id keep only the first (needs a reused id) (Fable P2).
 - Sources/SessionMonitorCore/Transcript.swift — a reused task id in one file never restarts a task; a background result more than 512 tool uses after its call gets tool "unknown" and no label (Fable).
 - Sources/SessionMonitorCore/Transcript.swift — `rawString(after: "\"timestamp\":\"")` takes the first match on the line, which may be a nested or quoted one (Fable).
+- Sources/SessionMonitorCore/Transcript.swift (`consumeResults`) — the `backgroundTaskId` branch loops over every content item without checking `type == "tool_result"` (Gemini).
+- Sources/SessionMonitorCore/Transcript.swift (`TaskTracker.close`) — with more than 4 ends for an id after its start, the first is dropped, so a closed task's `endStatus`/`endedAt` can read a later kill; never shown (only `isOpen` is used) (Codex P2).
+- Sources/SessionMonitorCore/Transcript.swift (`TaskTracker.path`) — a parent folder named `<id>.output` followed by a space (`/tmp/b1.output dir/…`) still cuts the path there (Codex).
+- Sources/SessionMonitorCore/Transcript.swift (`TaskTracker.path`) — if the tool's sentence ever puts `)`, `"` or `,` right after the path, the whitespace fallback keeps that character or cuts at a space (Fable P2).
+- Sources/SessionMonitorCore/Transcript.swift (`TaskTracker.init(from:)`) — a saved `otherEnds` list is not capped at `endsKept` until that id's next end (Fable P2); an end with no timestamp counts as after any start (Fable).
