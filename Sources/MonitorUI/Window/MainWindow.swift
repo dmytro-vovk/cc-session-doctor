@@ -136,7 +136,7 @@ public struct MainWindow: View {
             // The table stays mounted so its sort order survives an empty filter result.
             make(shown)
                 .overlay {
-                    if let empty = emptyState(total: rows.count, shown: shown.count, filter: filter, section: section) {
+                    if let empty = emptyState(total: rows.count, shown: shown.count, filter: filter, section: section, report: store.report) {
                         ContentUnavailableView(empty, systemImage: section.systemImage)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color(nsColor: .windowBackgroundColor))

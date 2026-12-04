@@ -123,8 +123,9 @@ public enum Merge {
 }
 
 public enum Fmt {
-    public static func duration(_ s: Double?) -> String {
-        guard let s else { return "?" }
+    public static func duration(_ seconds: Double?) -> String {
+        guard let seconds else { return "–" }
+        let s = max(0, seconds) // a clock that stepped back
         if s < 90 { return "\(Int(s))s" }
         if s < 5400 { return "\(Int(s / 60))m" }
         if s < 172_800 { return String(format: "%.1fh", s / 3600) }
@@ -137,12 +138,8 @@ public enum Fmt {
 
     public static func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
 
-    /// 999, 966K, 1.3M
-    public static func tokens(_ n: Int) -> String {
-        if n >= 1_000_000 { return String(format: "%.1fM", (Double(n) / 100_000).rounded() / 10) }
-        if n >= 1_000 { return "\(n / 1_000)K" }
-        return "\(n)"
-    }
+    /// 999, 966K, 1.3M, 1.2B
+    public static func tokens(_ n: Int) -> String { TokenCount.short(n) }
 
     /// Seconds since the report was generated (never negative). Ages in the report are as of
     /// `generatedAt`; adding this keeps them moving between scans.
@@ -152,7 +149,7 @@ public enum Fmt {
 
     /// `repo › worktree` for Claude worktrees, else the path with `~` for home.
     public static func path(_ p: String?, home: String = NSHomeDirectory()) -> String {
-        guard let p else { return "?" }
+        guard let p, !p.isEmpty else { return "?" }
         let parts = p.components(separatedBy: "/.claude/worktrees/")
         if parts.count == 2 {
             let repo = (parts[0] as NSString).lastPathComponent

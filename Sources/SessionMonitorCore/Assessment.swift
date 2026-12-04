@@ -49,6 +49,17 @@ public struct HealthFlag: Codable, Sendable, Equatable {
     public var detail: String
 }
 
+public enum TokenCount {
+    /// 999, 966K, 1.3M, 1.2B (tenths rounded half-up).
+    public static func short(_ n: Int) -> String {
+        let millionTenths = (Double(n) / 100_000).rounded()
+        if millionTenths >= 10_000 { return String(format: "%.1fB", (Double(n) / 100_000_000).rounded() / 10) }
+        if n >= 1_000_000 { return String(format: "%.1fM", millionTenths / 10) }
+        if n >= 1_000 { return "\(n / 1_000)K" }
+        return "\(n)"
+    }
+}
+
 public enum Health {
     public static func flags(for s: TranscriptSummary, stuckTasks: Int, thresholds th: Thresholds) -> [HealthFlag] {
         var f: [HealthFlag] = []
@@ -56,7 +67,7 @@ public enum Health {
             f.append(.init(kind: "long_session", detail: String(format: "%.1f h active", s.activeSeconds / 3600)))
         }
         if s.maxContextTokens > th.contextBloatTokens {
-            f.append(.init(kind: "context_bloat", detail: "max context \(s.maxContextTokens / 1000)K"))
+            f.append(.init(kind: "context_bloat", detail: "max context \(TokenCount.short(s.maxContextTokens))"))
         }
         if s.compactions >= th.compactionChurn {
             f.append(.init(kind: "compaction_churn", detail: "\(s.compactions) compactions"))

@@ -7,8 +7,8 @@ struct ChipBar: View {
     @Binding var selected: String
     var body: some View {
         if !chips.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            // Wraps onto more lines rather than scrolling: a sideways scroll hid the last chips.
+            ChipFlow(spacing: 6, lineSpacing: 4) {
                 ForEach(chips) { c in
                     Button { selected = c.id } label: {
                         Text(c.id == "all" ? c.title : "\(c.title) \(c.count)")
@@ -19,20 +19,55 @@ struct ChipBar: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Spacer()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
-            }
             .font(.callout)
             .padding(.top, 8).padding(.bottom, 4)
         }
     }
 }
 
+/// Lays subviews out left to right, starting a new line when the next one would not fit.
+struct ChipFlow: Layout {
+    var spacing: CGFloat
+    var lineSpacing: CGFloat
+
+    /// Origin of each subview and the total size, for a given width.
+    static func frames(_ sizes: [CGSize], width: CGFloat, spacing: CGFloat, lineSpacing: CGFloat)
+        -> (origins: [CGPoint], size: CGSize) {
+        var origins: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0, maxX: CGFloat = 0
+        for s in sizes {
+            if x > 0, x + s.width > width { x = 0; y += lineHeight + lineSpacing; lineHeight = 0 }
+            origins.append(CGPoint(x: x, y: y))
+            x += s.width + spacing
+            maxX = max(maxX, x - spacing)
+            lineHeight = max(lineHeight, s.height)
+        }
+        return (origins, CGSize(width: maxX, height: sizes.isEmpty ? 0 : y + lineHeight))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return Self.frames(sizes, width: proposal.width ?? .infinity, spacing: spacing, lineSpacing: lineSpacing).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let f = Self.frames(sizes, width: bounds.width, spacing: spacing, lineSpacing: lineSpacing)
+        for (i, v) in subviews.enumerated() {
+            v.place(at: CGPoint(x: bounds.minX + f.origins[i].x, y: bounds.minY + f.origins[i].y),
+                    proposal: ProposedViewSize(sizes[i]))
+        }
+    }
+}
+
 /// Empty and no-match states; nil when there are rows to show.
-func emptyState(total: Int, shown: Int, filter: String, section: SidebarSection) -> String? {
-    if total == 0 { return Summaries.emptyText(section) }
-    if shown == 0 { return filter.isEmpty ? "Nothing matches this chip" : "Nothing matches “\(filter)”" }
+func emptyState(total: Int, shown: Int, filter: String, section: SidebarSection, report: Report? = nil) -> String? {
+    if total == 0 { return Summaries.emptyText(section, report) }
+    let f = filter.trimmingCharacters(in: .whitespaces) // as `matches` reads it
+    if shown == 0 { return f.isEmpty ? "Nothing matches this chip" : "Nothing matches “\(f)”" }
     return nil
 }
 

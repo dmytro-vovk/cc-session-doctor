@@ -29,13 +29,28 @@ public struct LiveSession: Codable, Sendable, Equatable {
     }
 
     /// Reads every `<digits>.json` in the sessions directory. Unreadable files are skipped.
-    public static func load(sessionsDir: URL) -> [LiveSession] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: sessionsDir.path)) ?? []
-        return names.sorted().compactMap { name -> LiveSession? in
+    public static func load(sessionsDir: URL) -> [LiveSession] { list(sessionsDir: sessionsDir).sessions }
+
+    /// Like `load`, plus why the directory could not be listed. A directory that does not exist yet
+    /// (no session has run) is not an error.
+    public static func list(sessionsDir: URL) -> (sessions: [LiveSession], error: String?) {
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: sessionsDir.path)
+        } catch let e as CocoaError where e.code == .fileReadNoSuchFile {
+            return ([], nil)
+        } catch let e as CocoaError {
+            let posix = (e.userInfo[NSUnderlyingErrorKey] as? NSError).flatMap { $0.domain == NSPOSIXErrorDomain ? $0.code : nil }
+            return ([], posix.map { String(cString: strerror(Int32($0))) } ?? "cannot list \(sessionsDir.path)")
+        } catch {
+            return ([], "cannot list \(sessionsDir.path)")
+        }
+        let sessions = names.sorted().compactMap { name -> LiveSession? in
             guard name.hasSuffix(".json"), Int32(name.dropLast(5)) != nil,
                   let d = try? Data(contentsOf: sessionsDir.appendingPathComponent(name)) else { return nil }
             return decode(d)
         }
+        return (sessions, nil)
     }
 }
 

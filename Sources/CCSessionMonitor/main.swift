@@ -24,6 +24,11 @@ struct CCSessionMonitorApp: App {
     }
 }
 
+func snapshotUsage() -> Int32 {
+    FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window sessions|tasks|health|worktrees|folders [--select <row id>]\n".utf8))
+    return 2
+}
+
 /// `--snapshot out.png --popover attention|clear` renders the popover from a sample report.
 /// `--snapshot out.png --window <section>` renders the window (Task 8).
 @MainActor func snapshot(to path: String, args: [String]) -> Int32 {
@@ -52,8 +57,7 @@ struct CCSessionMonitorApp: App {
                                 .background(Color(nsColor: .windowBackgroundColor)),
                             width: 1100, height: 640, chrome: true)
     } else {
-        FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window sessions|tasks|health|worktrees|folders [--select <row id>]\n".utf8))
-        return 2
+        return snapshotUsage()
     }
     guard let data else { return 1 }
     do { try data.write(to: URL(fileURLWithPath: path)) } catch { return 1 }
@@ -61,7 +65,9 @@ struct CCSessionMonitorApp: App {
 }
 
 let args = CommandLine.arguments
-if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
+if let i = args.firstIndex(of: "--snapshot") {
+    // A missing path (or the next flag where the path should be) prints usage instead of launching the app.
+    guard i + 1 < args.count, !args[i + 1].hasPrefix("--") else { exit(snapshotUsage()) }
     NSApplication.shared.setActivationPolicy(.accessory)
     exit(MainActor.assumeIsolated { snapshot(to: args[i + 1], args: args) })
 }

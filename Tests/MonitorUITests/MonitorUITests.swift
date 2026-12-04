@@ -78,7 +78,7 @@ func liveRow(_ id: String) -> LiveSessionReport {
 
 @Suite struct FormatTests {
     @Test func durations() {
-        #expect(Fmt.duration(nil) == "?")
+        #expect(Fmt.duration(nil) == "–")
         #expect(Fmt.duration(42) == "42s")
         #expect(Fmt.duration(600) == "10m")
         #expect(Fmt.duration(3 * 3600) == "3.0h")

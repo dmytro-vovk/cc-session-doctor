@@ -46,6 +46,12 @@ public enum Summaries {
         }
     }
 
+    /// Like `emptyText(_:)`, but an empty Sessions list says when the sessions folder could not be read.
+    public static func emptyText(_ s: SidebarSection, _ r: Report?) -> String {
+        if s == .sessions, let e = r?.stats.sessionsDirError { return "Can't read live sessions: \(e)" }
+        return emptyText(s)
+    }
+
     public static func emptyText(_ s: SidebarSection) -> String {
         switch s {
         case .sessions: "No live sessions"

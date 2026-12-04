@@ -90,6 +90,8 @@ public struct ScanStats: Codable, Sendable {
     public var scanErrors: Int
     public var openTasksInEndedSessions: Int
     public var durationMs: Int
+    /// Why `~/.claude/sessions` could not be listed (nil when it was read, or does not exist yet).
+    public var sessionsDirError: String? = nil
 }
 
 public struct Report: Encodable, Sendable {
@@ -131,7 +133,7 @@ public enum Scanner {
         let th = o.thresholds
         let fm = FileManager.default
 
-        let sessions = LiveSession.load(sessionsDir: o.claudeDir.appendingPathComponent("sessions"))
+        let (sessions, sessionsDirError) = LiveSession.list(sessionsDir: o.claudeDir.appendingPathComponent("sessions"))
         let alivePids = Set(sessions.filter { ProcessProbe.isAlive($0) }.map(\.pid))
         let live = sessions.filter { alivePids.contains($0.pid) }
         let liveIds = Set(live.map(\.sessionId))
@@ -186,11 +188,11 @@ public enum Scanner {
                 let out = OutputFileState.stat(t.outputPath)
                 let st = TaskAssessment.state(t, sessionAlive: true, output: out, now: o.now, thresholds: th)
                 if st == .stuck { stuckBySession[s.sessionId, default: 0] += 1 }
-                tasks.append(TaskReport(id: t.id, sessionId: s.sessionId, sessionName: ls.name, cwd: ls.cwd ?? s.cwd,
+                tasks.append(TaskReport(id: t.id, sessionId: s.sessionId, sessionName: ls.name, cwd: ls.cwd.flatMap { $0.isEmpty ? nil : $0 } ?? s.cwd,
                                         tool: t.tool, label: t.label, startedAt: t.startedAt,
-                                        ageSeconds: t.startedAt.map { o.now - $0 }, state: st,
+                                        ageSeconds: t.startedAt.map { max(0, o.now - $0) }, state: st,
                                         outputPath: t.outputPath, outputBytes: out?.size,
-                                        outputIdleSeconds: out.map { o.now - $0.mtime }))
+                                        outputIdleSeconds: out.map { max(0, o.now - $0.mtime) }))
             }
         }
         let stateRank: [TaskState: Int] = [.stuck: 0, .unknown: 1, .running: 2, .sessionEnded: 3]
@@ -248,6 +250,7 @@ public enum Scanner {
                                        bytesScanned: summaries.values.reduce(0) { $0 + $1.bytes + $1.subagentBytes },
                                        bytesRead: summaries.values.reduce(0) { $0 + $1.bytesRead },
                                        scanErrors: errors.get, openTasksInEndedSessions: endedOpen,
-                                       durationMs: Int(Date().timeIntervalSince(started) * 1000)))
+                                       durationMs: Int(Date().timeIntervalSince(started) * 1000),
+                                       sessionsDirError: sessionsDirError))
     }
 }

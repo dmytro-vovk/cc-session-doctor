@@ -18,6 +18,10 @@ public struct StatusLine: Equatable {
             self.init(level: .loading, title: "Scanning transcripts…", subtitle: nil)
             return
         }
+        if let e = r.stats.sessionsDirError { // an empty list would read as "All clear"
+            self.init(level: .stuck, title: "Can't read live sessions", subtitle: e)
+            return
+        }
         let waiting = r.needsYou.filter { $0.status == "waiting" }.count
         let stuck = r.backgroundTasks.filter { $0.state == .stuck }.count
         let live = r.live.count
@@ -83,9 +87,11 @@ public enum Attention {
         var items: [AttentionItem] = []
 
         for n in r.needsYou where n.status == "waiting" {
+            // Same folder fallback as the Sessions table.
+            let cwd = n.cwd.flatMap { $0.isEmpty ? nil : $0 } ?? r.health.first { $0.sessionId == n.sessionId }?.cwd
             items.append(AttentionItem(
                 id: "w:\(n.pid)/\(n.sessionId)", kind: .waiting, title: n.name ?? n.sessionId,
-                subtitle: [n.reason, Fmt.path(n.cwd)].joined(separator: " · "),
+                subtitle: [n.reason, Fmt.path(cwd)].joined(separator: " · "),
                 trailing: Fmt.duration(n.waitSeconds.map { $0 + dt }),
                 route: Route(.sessions, selectedId: "\(n.pid)")))
         }

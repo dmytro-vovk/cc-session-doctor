@@ -217,14 +217,9 @@ public enum WorktreeInspector {
             let canHash = !names.contains { $0.contains("\u{FFFD}") }
             // Effective booleans as git reads them (`yes`/`on`/`1`/bare key are true; the last value across
             // scopes wins). Exit 1 when neither is set; a failure means not sparse and fileMode on (both err dirty).
-            var sparse = false, fileMode = true
-            for line in (Run.gitOut(["-C", path, "config", "--type=bool", "--get-regexp", #"^core\.(sparsecheckout|filemode)$"#],
-                                    env: Run.gitEnv, acceptFailure: true) ?? "").split(separator: "\n") {
-                let kv = line.split(separator: " ", maxSplits: 1).map(String.init)
-                guard kv.count == 2 else { continue }
-                if kv[0] == "core.sparsecheckout" { sparse = kv[1] == "true" }
-                if kv[0] == "core.filemode" { fileMode = kv[1] == "true" }
-            }
+            let (sparse, fileMode) = coreBools(fromGetRegexp: Run.gitOut(
+                ["-C", path, "config", "--type=bool", "--get-regexp", #"^core\.(sparsecheckout|filemode)$"#],
+                env: Run.gitEnv, acceptFailure: true) ?? "")
             if !canHash { gitError = true }
             // 1. A gitlink (mode 160000) is an embedded repo: we never run git inside it (diff-files passes
             // --ignore-submodules=all; diff-index --cached compares index and HEAD only), and such a
@@ -365,6 +360,19 @@ public enum WorktreeInspector {
     /// Filter driver names from `git config --null --list` output (entries `key\nvalue\0`). A driver is any
     /// `filter.<name>.<clean|process|smudge|required>` key; the name may contain dots, `=` or spaces and is
     /// everything between `filter.` and the last `.`. Git lowercases the section and variable, not the name.
+    /// `core.sparsecheckout` / `core.filemode` from `config --type=bool --get-regexp` output. Each
+    /// defaults to the value that counts more as dirt: not sparse, fileMode on.
+    static func coreBools(fromGetRegexp out: String) -> (sparse: Bool, fileMode: Bool) {
+        var sparse = false, fileMode = true
+        for line in out.split(separator: "\n") {
+            let kv = line.split(separator: " ", maxSplits: 1).map(String.init)
+            guard kv.count == 2 else { continue }
+            if kv[0] == "core.sparsecheckout" { sparse = kv[1] == "true" }
+            if kv[0] == "core.filemode" { fileMode = kv[1] != "false" } // a cut value keeps it on
+        }
+        return (sparse, fileMode)
+    }
+
     static func filterDriverNames(fromNullConfig out: String) -> [String] {
         var names: [String] = []
         for entry in out.split(separator: "\0", omittingEmptySubsequences: true) {

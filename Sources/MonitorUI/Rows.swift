@@ -179,10 +179,11 @@ public enum Rows {
 }
 
 public enum Resume {
-    /// `cd '<cwd>' && claude --resume <id>`, with the folder single-quoted. nil without a folder,
-    /// or for an empty id or one starting with "-" (claude would read it as an option).
+    /// `cd '<cwd>' && claude --resume <id>`, with the folder single-quoted. nil unless the folder is an
+    /// absolute path (`cd -`, even after `--`, goes to the previous directory), and for an empty id or one
+    /// whose first byte is "-" (claude would read it as an option).
     public static func command(sessionId: String, cwd: String?) -> String? {
-        guard let cwd, !cwd.isEmpty, !sessionId.isEmpty, !sessionId.hasPrefix("-") else { return nil }
+        guard let cwd, cwd.hasPrefix("/"), let first = sessionId.utf8.first, first != UInt8(ascii: "-") else { return nil }
         let quoted = "'" + cwd.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
         let safe = !sessionId.isEmpty && sessionId.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }
         let id = safe ? sessionId : "'" + sessionId.replacingOccurrences(of: "'", with: #"'\''"#) + "'"

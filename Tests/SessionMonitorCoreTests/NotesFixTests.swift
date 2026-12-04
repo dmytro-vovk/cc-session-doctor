@@ -1,0 +1,69 @@
+import Foundation
+import Testing
+@testable import SessionMonitorCore
+
+/// Fixes for items triaged from NOTES.md "Observed, not fixed".
+@Suite struct NotesFixCoreTests {
+    /// A truncated or odd value must leave fileMode on (fail closed: exec-bit changes still count as dirt).
+    @Test func coreBoolsFailClosedOnFileMode() {
+        #expect(WorktreeInspector.coreBools(fromGetRegexp: "core.filemode false\n") == (sparse: false, fileMode: false))
+        #expect(WorktreeInspector.coreBools(fromGetRegexp: "core.filemode tru") == (sparse: false, fileMode: true))
+        #expect(WorktreeInspector.coreBools(fromGetRegexp: "core.sparsecheckout true\ncore.filemode true\n")
+                == (sparse: true, fileMode: true))
+        #expect(WorktreeInspector.coreBools(fromGetRegexp: "") == (sparse: false, fileMode: true))
+    }
+
+    @Test func shortTokenCounts() {
+        #expect(TokenCount.short(999) == "999")
+        #expect(TokenCount.short(966_000) == "966K")
+        #expect(TokenCount.short(1_250_000) == "1.3M")
+        #expect(TokenCount.short(1_234_000_000) == "1.2B")
+        #expect(TokenCount.short(999_960_000) == "1.0B")
+    }
+
+    @Test func contextBloatDetailUsesTheSameUnitsAsTheContextColumn() {
+        var s = TranscriptSummary(sessionId: "S", path: "/t/S.jsonl")
+        s.maxContextTokens = 1_200_000
+        let f = Health.flags(for: s, stuckTasks: 0, thresholds: Thresholds())
+        #expect(f.first { $0.kind == "context_bloat" }?.detail == "max context 1.2M")
+    }
+
+    @Test func unreadableSessionsDirIsReportedNotEmpty() throws {
+        let d = try TempDir()
+        let dir = d.path("claude/sessions")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+        let r = Scanner.run(ScanOptions(claudeDir: d.path("claude"), projectsDir: nil, days: 14, now: base,
+                                        includeLeftovers: false))
+        #expect(r.live.isEmpty)
+        #expect(r.stats.sessionsDirError != nil)
+
+        let missing = Scanner.run(ScanOptions(claudeDir: d.path("nothing"), projectsDir: nil, days: 14, now: base,
+                                              includeLeftovers: false))
+        #expect(missing.stats.sessionsDirError == nil) // no sessions dir yet is not an error
+    }
+
+    @Test func futureTaskTimesClampToZeroAndEmptyLiveCwdFallsBack() throws {
+        let d = try TempDir()
+        let now = base + 60
+        let pid = getpid()
+        try d.write("claude/sessions/\(pid).json", """
+        {"pid":\(pid),"sessionId":"S1","cwd":"","status":"busy","statusUpdatedAt":\(Int(now * 1000))}
+        """)
+        let out = try d.write("out/b1.out", "x\n")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: now + 500)],
+                                              ofItemAtPath: out.path)
+        try d.writeJSONL("claude/projects/-tmp-repo/S1.jsonl", [
+            userPrompt(0),
+            assistant(1, id: "m1", content: [bashToolUse("tu1", command: "make")]),
+            bgResult(600, toolUseId: "tu1", taskId: "b1", outputPath: out.path),
+        ])
+        let r = Scanner.run(ScanOptions(claudeDir: d.path("claude"), projectsDir: nil, days: 14, now: now,
+                                        includeLeftovers: false))
+        let t = try #require(r.backgroundTasks.first)
+        #expect(t.ageSeconds == 0)
+        #expect(t.outputIdleSeconds == 0)
+        #expect(t.cwd == "/tmp/repo")
+    }
+}
