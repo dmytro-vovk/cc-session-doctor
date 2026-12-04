@@ -131,6 +131,12 @@ import Testing
         var a = liveRow("A"); a.pid = 7
         let fast = report(live: [a], needs: [need("A", "waiting")], tasks: [task("t1", .stuck)],
                           health: [health("A", live: true, last: 9)])
+        // A new full scan carrying over the old one's entries (one in both, one only in the old).
+        var old = report(health: [health("A", live: true, last: 5), health("C", live: false, last: 2)])
+        old.health[1].transcriptPath = "/t/C.jsonl"
+        let carried = Merge.carryOver(oldFull: old, newFull: report(health: [health("A", live: true, last: 9)]),
+                                      since: 0, bornAfter: { _ in true })
+        #expect(carried.health.map(\.sessionId).sorted() == ["A", "C"])
         for r in [Merge.combine(full: full, fast: fast, resolve: { $0 }), Merge.step(full: &full, fast: fast, resolve: { $0 })] {
             #expect(Set(r.live.map(\.pid)).count == r.live.count)
             #expect(Set(r.needsYou.map(\.pid)).count == r.needsYou.count)

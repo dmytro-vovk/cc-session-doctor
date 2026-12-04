@@ -28,7 +28,8 @@ public struct LiveSession: Codable, Sendable, Equatable {
                            statusUpdatedAt: ms("statusUpdatedAt"), version: s("version"))
     }
 
-    /// Reads every `<digits>.json` in the sessions directory. Unreadable files are skipped.
+    /// Reads every `<pid>.json` in the sessions directory whose payload names that pid (canonical
+    /// positive numbers only). Unreadable or inconsistent files are skipped.
     public static func load(sessionsDir: URL) -> [LiveSession] { list(sessionsDir: sessionsDir).sessions }
 
     /// Like `load`, plus why the directory could not be listed. A directory that does not exist yet
@@ -45,13 +46,13 @@ public struct LiveSession: Codable, Sendable, Equatable {
         } catch {
             return ([], "cannot list \(sessionsDir.path)")
         }
-        // The pid is the file name's (`<pid>.json`, canonical digits only), which the filesystem keeps
-        // unique; the payload's own pid could repeat across files (a copied or stale file).
+        // Claude Code writes `<its pid>.json` holding that pid. Only such files count: file names are
+        // unique, so pids are. A copied or stale file whose payload names another pid would otherwise be a
+        // second row with that pid, or a phantom session of whatever process now has the file-name pid.
         let sessions = names.sorted().compactMap { name -> LiveSession? in
             guard name.hasSuffix(".json"), let pid = Int32(name.dropLast(5)), "\(pid).json" == name, pid > 0,
                   let d = try? Data(contentsOf: sessionsDir.appendingPathComponent(name)),
-                  var s = decode(d) else { return nil }
-            s.pid = pid
+                  let s = decode(d), s.pid == pid else { return nil }
             return s
         }
         return (sessions, nil)

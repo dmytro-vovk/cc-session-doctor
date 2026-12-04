@@ -45,3 +45,5 @@
 - Tests/SessionMonitorCoreTests — tests that pass only `d.path(...)` onward (e.g. NotesFixTests futureTaskTimes…, ReportPathTests) may let ARC release `TempDir` (deinit deletes the folder) before the scan runs; would fail, not pass falsely (Gemini). Pin with `withExtendedLifetime`.
 - Sources/MonitorUI/Model.swift (`Merge.relabel`) — worktrees newly blocked after a fast scan are not re-sorted, so the safe-first order goes stale until the next full scan (Fable).
 - Tests/SessionMonitorCoreTests — chmod-000 tests for an unreadable sessions folder would not make it unreadable when run as root (Fable).
+- Sources/SessionMonitorCore/Scanner.swift, Attention.swift — two live pids sharing one session id (one session resumed in two processes) give two Sessions rows with the same transcript facts; tasks and the flagged row take the first pid's name/cwd (Fable).
+- Sources/SessionMonitorCore/LiveSession.swift (`ProcessProbe.matches`) — returns true when `startedAt` is missing, so pid reuse goes undetected for such files (Fable).

@@ -12,8 +12,9 @@ func expectUniqueIds(_ r: Report, sourceLocation: SourceLocation = #_sourceLocat
 }
 
 @Suite struct UniqueIdTests {
-    /// The pid comes from the `<pid>.json` file name, which the filesystem keeps unique; a payload that
-    /// names another pid (a copied or stale file) cannot make two rows with one id.
+    /// Only a `<pid>.json` whose payload names that same pid counts: file names are unique, so pids are.
+    /// A copied or stale file naming another pid is neither a duplicate row nor a phantom session of
+    /// whatever process now has the file-name pid.
     @Test func livePidComesFromTheFileName() throws {
         let d = try TempDir()
         defer { withExtendedLifetime(d) {} } // deinit deletes the folder: keep it until the end
@@ -22,8 +23,7 @@ func expectUniqueIds(_ r: Report, sourceLocation: SourceLocation = #_sourceLocat
         try d.write("claude/sessions/\(parent).json", #"{"pid":\#(me),"sessionId":"B","status":"waiting"}"#)
         try d.write("claude/sessions/0\(me).json", #"{"pid":\#(me),"sessionId":"C","status":"idle"}"#) // not canonical
         let l = LiveSession.list(sessionsDir: d.path("claude/sessions"))
-        #expect(l.sessions.map(\.pid).sorted() == [me, parent].sorted())
-        #expect(l.sessions.map { "\($0.pid):\($0.sessionId)" }.sorted() == ["\(me):A", "\(parent):B"].sorted())
+        #expect(l.sessions.map { "\($0.pid):\($0.sessionId)" } == ["\(me):A"])
         let r = Scanner.run(ScanOptions(claudeDir: d.path("claude"), projectsDir: nil, days: 14, now: base,
                                         includeLeftovers: false))
         expectUniqueIds(r)
@@ -45,6 +45,7 @@ func expectUniqueIds(_ r: Report, sourceLocation: SourceLocation = #_sourceLocat
         let r = Scanner.run(ScanOptions(claudeDir: d.path("claude"), projectsDir: nil, days: 14, now: base + 60,
                                         includeLeftovers: false))
         #expect(r.backgroundTasks.count == 1)
+        #expect(r.health.map(\.sessionId) == ["S1"]) // flagged (context bloat), once
         expectUniqueIds(r)
     }
 }
