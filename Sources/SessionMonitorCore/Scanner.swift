@@ -56,6 +56,8 @@ public struct TaskReport: Codable, Sendable {
     public var outputPath: String?
     public var outputBytes: Int64?
     public var outputIdleSeconds: Double?
+    /// true when a subagent of the session started it; absent for the session's own tasks.
+    public var subagent: Bool?
 }
 
 public struct SessionHealth: Codable, Sendable {
@@ -194,7 +196,8 @@ public enum Scanner {
                                         tool: t.tool, label: t.label, startedAt: t.startedAt,
                                         ageSeconds: t.startedAt.map { max(0, o.now - $0) }, state: st,
                                         outputPath: t.outputPath, outputBytes: out?.size,
-                                        outputIdleSeconds: out.map { max(0, o.now - $0.mtime) }))
+                                        outputIdleSeconds: out.map { max(0, o.now - $0.mtime) },
+                                        subagent: t.subagent))
             }
         }
         let stateRank: [TaskState: Int] = [.stuck: 0, .unknown: 1, .running: 2, .sessionEnded: 3]

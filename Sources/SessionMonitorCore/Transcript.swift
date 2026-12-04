@@ -35,6 +35,8 @@ public struct BackgroundTask: Codable, Sendable, Equatable {
     public var endStatus: String?
     public var outputPath: String?
     public var timedOutAfterMs: Int?
+    /// true when a subagent of the session started it (nil: the session itself).
+    public var subagent: Bool?
     public var isOpen: Bool { endStatus == nil }
 }
 
@@ -83,35 +85,66 @@ struct ToolRef: Codable, Equatable {
     var name: String
     /// Byte offset of the transcript line holding the tool_use.
     var offset: Int
+    /// The call asked to run in the background (`run_in_background: true`).
+    var background: Bool? = nil
 }
 
-/// Everything the scanner keeps about one main-thread transcript, resumable at a line boundary.
-/// Holds metadata only, never message content (it is saved to disk by `TranscriptCache.save`).
-struct TranscriptAccumulator: LineAccumulator {
+/// How a task ended, when the file that ended it did not start it.
+struct TaskEnd: Codable, Equatable {
+    var status: String
+    var at: Double?
+}
+
+/// Background tasks of one transcript file (main thread or subagent): started by a tool result, closed by
+/// a kill call or a genuine task notification. Metadata only, never command text.
+struct TaskTracker: Codable {
     static let killTools: Set<String> = ["KillShell", "KillBash", "TaskStop"]
     static let killIdKeys = ["task_id", "shell_id", "bash_id"]
     /// Tool uses kept to label background tasks; their results arrive within the same turn.
     static let toolUseWindow = 512
+    /// Start of the result text of a background Bash call. Subagent transcripts carry the task id only
+    /// here (no `toolUseResult.backgroundTaskId`).
+    static let backgroundText = "Command running in background with ID: "
+    static let outputText = "Output is being written to: "
 
-    var cwd: String?
-    var times: [Double] = []
-    var lastTs: Double?
-    var compactions = 0
-    var usageById: [String: TokenTotals] = [:]
-    var anonUsage: [TokenTotals] = []
     var toolUses: [String: ToolRef] = [:]
     var toolUseOrder: [String] = []
     /// Labels are always empty here; see `taskRefs`.
     var tasks: [String: BackgroundTask] = [:]
     var taskRefs: [String: ToolRef] = [:]
     var order: [String] = []
+    /// Kill calls and notifications for tasks this file did not start (a subagent's task noticed by
+    /// the main thread, or the other way round). The first one counts.
+    var otherEnds: [String: TaskEnd] = [:]
+
+    var ordered: [BackgroundTask] { order.compactMap { tasks[$0] } }
 
     init() {}
 
-    mutating func close(_ id: String, status: String) {
-        guard var t = tasks[id], t.isOpen else { return }
+    enum CodingKeys: String, CodingKey { case toolUses, toolUseOrder, tasks, taskRefs, order, otherEnds }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        toolUses = try c.decode([String: ToolRef].self, forKey: .toolUses)
+        toolUseOrder = try c.decode([String].self, forKey: .toolUseOrder)
+        tasks = try c.decode([String: BackgroundTask].self, forKey: .tasks)
+        taskRefs = try c.decode([String: ToolRef].self, forKey: .taskRefs)
+        order = try c.decode([String].self, forKey: .order)
+        otherEnds = try c.decode([String: TaskEnd].self, forKey: .otherEnds)
+        // Statuses are keywords; anything else in a saved file (an older layout, a hand edit) must not
+        // reach the report.
+        for (id, t) in tasks { if let st = t.endStatus { tasks[id]?.endStatus = TranscriptScanner.keyword(st) } }
+        for (id, e) in otherEnds { otherEnds[id]?.status = TranscriptScanner.keyword(e.status) }
+    }
+
+    mutating func close(_ id: String, status: String, at ts: Double?) {
+        guard var t = tasks[id] else {
+            if otherEnds[id] == nil { otherEnds[id] = TaskEnd(status: status, at: ts) }
+            return
+        }
+        guard t.isOpen else { return }
         t.endStatus = status
-        t.endedAt = lastTs
+        t.endedAt = ts
         tasks[id] = t
     }
 
@@ -123,6 +156,101 @@ struct TranscriptAccumulator: LineAccumulator {
             toolUses[toolUseOrder.removeFirst()] = nil
         }
     }
+
+    /// One `tool_use` item of an assistant message on the line at `offset`.
+    mutating func sawToolUse(_ item: [String: Any], offset: Int, at ts: Double?) {
+        guard let name = item["name"] as? String else { return }
+        let input = item["input"] as? [String: Any] ?? [:]
+        if Self.killTools.contains(name) {
+            for k in Self.killIdKeys { if let id = input[k] as? String { close(id, status: "kill_requested", at: ts) } }
+        } else if let id = item["id"] as? String {
+            let n = input["run_in_background"] as? NSNumber
+            let bg = n.map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false
+            remember(ToolRef(toolUseId: id, name: name, offset: offset, background: bg ? true : nil))
+        }
+    }
+
+    mutating func start(_ tid: String, tool: String, ref: ToolRef?, outputPath: String?, timedOutAfterMs: Int?,
+                        at ts: Double?) {
+        guard tasks[tid] == nil else { return }
+        if let ref { taskRefs[tid] = ref }
+        tasks[tid] = BackgroundTask(id: tid, label: "", tool: tool, startedAt: ts, endedAt: nil, endStatus: nil,
+                                    outputPath: outputPath, timedOutAfterMs: timedOutAfterMs)
+        order.append(tid)
+    }
+
+    /// Task starts and ends found on a line (tool results and notifications).
+    mutating func consumeResults(_ line: LineView, at ts: Double?) {
+        var parsed: [String: Any]??
+        func json() -> [String: Any]? {
+            if parsed == nil { parsed = .some(line.json()) }
+            return parsed ?? nil
+        }
+        if line.contains("\"backgroundTaskId\""), let o = json(),
+           let tr = o["toolUseResult"] as? [String: Any], let tid = tr["backgroundTaskId"] as? String,
+           tasks[tid] == nil {
+            var tool = "unknown"
+            var ref: ToolRef?
+            if let msg = o["message"] as? [String: Any], let content = msg["content"] as? [[String: Any]] {
+                for c in content {
+                    if let tu = c["tool_use_id"] as? String, let known = toolUses[tu] {
+                        tool = known.name
+                        ref = known
+                    }
+                }
+            }
+            start(tid, tool: tool, ref: ref, outputPath: tr["backgroundOutputPath"] as? String,
+                  timedOutAfterMs: (tr["timedOutAfterMs"] as? NSNumber)?.intValue, at: ts)
+        }
+        // The text form: only the result of a call that asked for the background, and only when the
+        // result starts with the tool's own sentence (a command's output could quote it anywhere).
+        if line.contains("Command running in background with ID: "), let o = json(), o["type"] as? String == "user",
+           let msg = o["message"] as? [String: Any], let content = msg["content"] as? [[String: Any]] {
+            for c in content where c["type"] as? String == "tool_result" {
+                guard let tu = c["tool_use_id"] as? String, let known = toolUses[tu], known.background == true,
+                      let text = c["content"] as? String, text.hasPrefix(Self.backgroundText),
+                      let tid = Self.word(after: Self.backgroundText, in: text) else { continue }
+                start(tid, tool: known.name, ref: known, outputPath: Self.path(after: Self.outputText, in: text),
+                      timedOutAfterMs: nil, at: ts)
+            }
+        }
+        // Only genuine notification entries close a task. The text also shows up quoted in tool output,
+        // api-request blobs, prompt snapshots and pasted text, so the entry shape is checked (parsing the
+        // line only when it mentions a notification, which is rare).
+        if line.contains("<task-notification>"), let o = json(), TranscriptAccumulator.isGenuineNotification(o) {
+            for (id, status) in TranscriptScanner.notifications(in: line.string) { close(id, status: status, at: ts) }
+        }
+    }
+
+    /// The task id after `marker`: ASCII letters, digits, `-` and `_` (the sentence goes on with ". Output…").
+    static func word(after marker: String, in text: String) -> String? {
+        guard let r = text.range(of: marker) else { return nil }
+        let id = text[r.upperBound...].prefix { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+        return id.isEmpty || id.count > 64 ? nil : String(id)
+    }
+
+    /// The absolute path after `marker`, up to the next whitespace, without the full stop that ends the
+    /// sentence ("Output is being written to: /…/id.output. You will be notified…").
+    static func path(after marker: String, in text: String) -> String? {
+        guard let r = text.range(of: marker) else { return nil }
+        var p = text[r.upperBound...].prefix { !$0.isWhitespace }
+        if p.hasSuffix(".") { p = p.dropLast() }
+        return p.hasPrefix("/") && p.count > 1 ? String(p) : nil
+    }
+}
+
+/// Everything the scanner keeps about one main-thread transcript, resumable at a line boundary.
+/// Holds metadata only, never message content (it is saved to disk by `TranscriptCache.save`).
+struct TranscriptAccumulator: LineAccumulator {
+    var cwd: String?
+    var times: [Double] = []
+    var lastTs: Double?
+    var compactions = 0
+    var usageById: [String: TokenTotals] = [:]
+    var anonUsage: [TokenTotals] = []
+    var tracker = TaskTracker()
+
+    init() {}
 
     /// Measured on real transcripts, genuine notifications are only: `queue-operation` entries; `attachment`
     /// entries with `attachment.type == "queued_command"` and `commandMode == "task-notification"`; `user`
@@ -163,47 +291,16 @@ struct TranscriptAccumulator: LineAccumulator {
                 if let id = msg["id"] as? String { usageById[id] = tt } else { anonUsage.append(tt) }
             }
             for item in (msg["content"] as? [[String: Any]]) ?? [] where item["type"] as? String == "tool_use" {
-                guard let name = item["name"] as? String else { continue }
-                let input = item["input"] as? [String: Any] ?? [:]
-                if Self.killTools.contains(name) {
-                    for k in Self.killIdKeys { if let id = input[k] as? String { close(id, status: "kill_requested") } }
-                } else if let id = item["id"] as? String {
-                    remember(ToolRef(toolUseId: id, name: name, offset: line.offset))
-                }
+                tracker.sawToolUse(item, offset: line.offset, at: lastTs)
             }
         }
-
-        if line.contains("\"backgroundTaskId\""), let o = line.json(),
-           let tr = o["toolUseResult"] as? [String: Any], let tid = tr["backgroundTaskId"] as? String,
-           tasks[tid] == nil {
-            var tool = "unknown"
-            if let msg = o["message"] as? [String: Any], let content = msg["content"] as? [[String: Any]] {
-                for c in content {
-                    if let tu = c["tool_use_id"] as? String, let known = toolUses[tu] {
-                        tool = known.name
-                        taskRefs[tid] = known
-                    }
-                }
-            }
-            tasks[tid] = BackgroundTask(id: tid, label: "", tool: tool, startedAt: lastTs, endedAt: nil,
-                                        endStatus: nil, outputPath: tr["backgroundOutputPath"] as? String,
-                                        timedOutAfterMs: (tr["timedOutAfterMs"] as? NSNumber)?.intValue)
-            order.append(tid)
-        }
-
-        // Only genuine notification entries close a task. The text also shows up quoted in tool output,
-        // api-request blobs, prompt snapshots and pasted text, so the entry shape is checked (parsing the
-        // line only when it mentions a notification, which is rare).
-        if line.contains("<task-notification>"), let o = line.json(), Self.isGenuineNotification(o) {
-            for (id, status) in TranscriptScanner.notifications(in: line.string) { close(id, status: status) }
-        }
+        tracker.consumeResults(line, at: lastTs)
     }
 
     // Saved layout: the large arrays are packed into binary blobs (property-list arrays of
     // numbers are slow and large to encode for ~10^6 timestamps).
     enum CodingKeys: String, CodingKey {
-        case cwd, times, lastTs, compactions, usageIds, usageValues, anonUsage, toolUses, toolUseOrder,
-             tasks, taskRefs, order
+        case cwd, times, lastTs, compactions, usageIds, usageValues, anonUsage, tracker
     }
 
     func encode(to encoder: Encoder) throws {
@@ -216,11 +313,7 @@ struct TranscriptAccumulator: LineAccumulator {
         try c.encode(ids, forKey: .usageIds)
         try c.encode(Pack.tokens(ids.map { usageById[$0]! }), forKey: .usageValues)
         try c.encode(Pack.tokens(anonUsage), forKey: .anonUsage)
-        try c.encode(toolUses, forKey: .toolUses)
-        try c.encode(toolUseOrder, forKey: .toolUseOrder)
-        try c.encode(tasks, forKey: .tasks)
-        try c.encode(taskRefs, forKey: .taskRefs)
-        try c.encode(order, forKey: .order)
+        try c.encode(tracker, forKey: .tracker)
     }
 
     init(from decoder: Decoder) throws {
@@ -236,13 +329,7 @@ struct TranscriptAccumulator: LineAccumulator {
         }
         usageById = Dictionary(zip(ids, values), uniquingKeysWith: { _, b in b })
         anonUsage = Pack.tokens(try c.decode(Data.self, forKey: .anonUsage))
-        toolUses = try c.decode([String: ToolRef].self, forKey: .toolUses)
-        toolUseOrder = try c.decode([String].self, forKey: .toolUseOrder)
-        tasks = try c.decode([String: BackgroundTask].self, forKey: .tasks)
-        // Saves from before statuses were restricted to keywords may hold other text.
-        for (id, t) in tasks { if let st = t.endStatus { tasks[id]?.endStatus = TranscriptScanner.keyword(st) } }
-        taskRefs = try c.decode([String: ToolRef].self, forKey: .taskRefs)
-        order = try c.decode([String].self, forKey: .order)
+        tracker = try c.decode(TaskTracker.self, forKey: .tracker)
     }
 
     func summary(sessionId: String, path: String, thresholds: Thresholds) -> TranscriptSummary {
@@ -266,7 +353,7 @@ struct TranscriptAccumulator: LineAccumulator {
             s.maxCacheWrite = max(s.maxCacheWrite, u.cacheCreation)
             if u.cacheCreation > thresholds.cacheRebuildTokens { s.cacheRebuilds += 1 }
         }
-        s.backgroundTasks = order.compactMap { tasks[$0] }
+        s.backgroundTasks = tracker.ordered
         return s
     }
 }
@@ -305,16 +392,28 @@ enum Pack {
     }
 }
 
-/// Token total of one subagent transcript (deduped by message.id).
+/// Token total of one subagent transcript (deduped by message.id), and the background tasks it started.
 struct SubagentAccumulator: LineAccumulator {
     var byId: [String: Int] = [:]
     var anon = 0
+    var lastTs: Double?
+    var tracker = TaskTracker()
     init() {}
     mutating func consume(_ line: LineView) {
-        guard line.contains("\"usage\""), let o = line.json(),
-              let msg = o["message"] as? [String: Any], let u = msg["usage"] as? [String: Any] else { return }
-        let t = TokenTotals(usage: u).total
-        if let id = msg["id"] as? String { byId[id] = t } else { anon += t }
+        if let raw = line.rawString(after: "\"timestamp\":\""), let t = ISOTime.parse(raw) { lastTs = t }
+        if line.contains("\"usage\"") || line.contains("\"tool_use\""), let o = line.json(),
+           let msg = o["message"] as? [String: Any] {
+            if let u = msg["usage"] as? [String: Any] {
+                let t = TokenTotals(usage: u).total
+                if let id = msg["id"] as? String { byId[id] = t } else { anon += t }
+            }
+            if o["type"] as? String == "assistant" {
+                for item in (msg["content"] as? [[String: Any]]) ?? [] where item["type"] as? String == "tool_use" {
+                    tracker.sawToolUse(item, offset: line.offset, at: lastTs)
+                }
+            }
+        }
+        tracker.consumeResults(line, at: lastTs)
     }
     var total: Int { byId.values.reduce(anon, +) }
 }
@@ -391,7 +490,8 @@ public final class TranscriptCache: @unchecked Sendable {
     /// 2: entries saved before the escaped-cwd fallback have `acc.cwd == nil` for good, so they are
     /// ignored (version mismatch) and every transcript is rescanned once.
     /// 3: saved accumulators may hold tasks closed by quoted `<task-notification>` text.
-    static let fileVersion = 3
+    /// 4: task state moved into `TaskTracker`; subagent files track background tasks too.
+    static let fileVersion = 4
 
     struct SavedFile: Codable {
         var version: Int
@@ -521,35 +621,53 @@ public enum TranscriptScanner {
                                   thresholds: thresholds)
         s.bytes = main.size
         s.bytesRead = main.read
-        for i in s.backgroundTasks.indices {
-            let t = s.backgroundTasks[i]
-            // Only open tasks are ever shown, so only they are worth a read back.
-            guard t.isOpen, let ref = main.view.taskRefs[t.id] else { continue }
-            let key = "\(t.id)@\(ref.offset)"
-            if let known = e.labels[key] {
-                s.backgroundTasks[i].label = known
-            } else {
-                let l = label(of: ref, in: url)
-                e.labels[key] = l
-                s.backgroundTasks[i].label = l
-            }
-        }
-
         let subDir = url.deletingPathExtension().appendingPathComponent("subagents")
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: subDir.path)) ?? [])
-            .filter { $0.hasSuffix(".jsonl") }
+            .filter { $0.hasSuffix(".jsonl") }.sorted()
         var subs: [String: TranscriptCache.SubEntry] = [:]
+        // Where each task's start line is, to read its label back.
+        var refs: [String: (ref: ToolRef, file: URL)] = [:]
+        for (id, ref) in main.view.tracker.taskRefs { refs[id] = (ref, url) }
+        var ends = main.view.tracker.otherEnds
         for name in names {
+            let file = subDir.appendingPathComponent(name)
             var st = e.subs[name] ?? TranscriptCache.SubEntry()
-            guard let r = try? Incremental.advance(subDir.appendingPathComponent(name), cursor: &st.cursor,
-                                                   acc: &st.acc) else { continue }
+            guard let r = try? Incremental.advance(file, cursor: &st.cursor, acc: &st.acc) else { continue }
             subs[name] = st
             s.subagentCount += 1
             s.subagentTokens += r.view.total
             s.subagentBytes += r.size
             s.bytesRead += r.read
+            if r.reset { e.labels = e.labels.filter { !$0.key.hasSuffix("@\(name)") } }
+            for t in r.view.tracker.ordered where !s.backgroundTasks.contains(where: { $0.id == t.id }) {
+                var t = t
+                t.subagent = true
+                s.backgroundTasks.append(t)
+                if let ref = r.view.tracker.taskRefs[t.id] { refs[t.id] = (ref, file) }
+            }
+            ends.merge(r.view.tracker.otherEnds) { a, _ in a }
         }
         e.subs = subs
+
+        for i in s.backgroundTasks.indices {
+            // A task can be ended in another file than the one that started it: a subagent's task is
+            // often noticed by the main thread too, and sometimes only there.
+            if s.backgroundTasks[i].isOpen, let end = ends[s.backgroundTasks[i].id] {
+                s.backgroundTasks[i].endStatus = end.status
+                s.backgroundTasks[i].endedAt = end.at
+            }
+            let t = s.backgroundTasks[i]
+            // Only open tasks are ever shown, so only they are worth a read back.
+            guard t.isOpen, let ref = refs[t.id] else { continue }
+            let key = "\(t.id)@\(ref.ref.offset)" + (ref.file == url ? "" : "@\(ref.file.lastPathComponent)")
+            if let known = e.labels[key] {
+                s.backgroundTasks[i].label = known
+            } else {
+                let l = label(of: ref.ref, in: ref.file)
+                e.labels[key] = l
+                s.backgroundTasks[i].label = l
+            }
+        }
         return s
     }
 

@@ -112,6 +112,11 @@ public struct TaskRow: Identifiable, Equatable, SortableRow, FilterableRow {
     public var outputPath: String?
     public var outputBytes: Int64?
     public var outputIdle: Double?
+    /// Started by one of the session's subagents.
+    public var subagent = false
+
+    /// The session, marked when a subagent of it started the task.
+    public var sessionText: String { subagent ? "\(session) · subagent" : session }
 
     var stateRank: Double {
         switch state {
@@ -135,11 +140,12 @@ public struct TaskRow: Identifiable, Equatable, SortableRow, FilterableRow {
         }
     }
 
-    public var searchText: [String] { [command, session, state.rawValue, ageText, outputIdleText] }
+    public var searchText: [String] { [command, sessionText, state.rawValue, ageText, outputIdleText] }
 
     public var facts: [Fact] {
         MonitorUI.facts([
-            ("Command", command), ("Tool", tool), ("Session", session), ("Started", date(startedAt)),
+            ("Command", command), ("Tool", tool), ("Session", session),
+            ("Started by", subagent ? "a subagent" : nil), ("Started", date(startedAt)),
             ("State", state.rawValue), ("Output size", outputBytes.map { Fmt.bytes($0) }),
             ("Output idle", outputIdle.map { Fmt.duration($0) }),
         ])
@@ -173,7 +179,7 @@ public enum Rows {
                     command: t.label.isEmpty ? t.tool : t.label, tool: t.tool,
                     session: t.sessionName ?? Fmt.path(t.cwd), state: t.state, startedAt: t.startedAt,
                     age: t.ageSeconds.map { $0 + dt }, outputPath: t.outputPath, outputBytes: t.outputBytes,
-                    outputIdle: t.outputIdleSeconds.map { $0 + dt })
+                    outputIdle: t.outputIdleSeconds.map { $0 + dt }, subagent: t.subagent == true)
         }
     }
 }

@@ -106,7 +106,7 @@ struct TasksTable: View {
             TableColumn("Command", sortUsing: ColumnComparator<TaskRow>(.command)) { r in
                 Text(r.command).font(.system(.body, design: .monospaced)).lineLimit(1)
             }
-            TableColumn("Session", sortUsing: ColumnComparator<TaskRow>(.session)) { r in Text(r.session).lineLimit(1) }
+            TableColumn("Session", sortUsing: ColumnComparator<TaskRow>(.session)) { r in Text(r.sessionText).lineLimit(1) }
             TableColumn("State", sortUsing: ColumnComparator<TaskRow>(.state)) { r in
                 Pill(r.state.rawValue, tint: r.state == .stuck ? .red : r.state == .running ? .green : .secondary)
             }.width(80)

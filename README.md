@@ -77,8 +77,13 @@ own cache file (app always, CLI with `--cache`). Output goes to stdout only; bac
 ## Report sections
 
 - **needsYou**: live sessions with status `waiting` (first) or `idle`, longest wait first.
-- **backgroundTasks**: open tasks of live sessions. Start = `toolUseResult.backgroundTaskId`;
-  closed by a genuine `<task-notification>` entry (queue-operation, queued task-notification command or notification-origin user message; quoted text is ignored) with that id or a KillShell/TaskStop call naming it.
+- **backgroundTasks**: open tasks of live sessions. Start = `toolUseResult.backgroundTaskId`, or in a
+  subagent transcript (which has no such field) the result of a `run_in_background` Bash call that starts
+  with "Command running in background with ID: <id>. Output is being written to: <path>.";
+  closed by a genuine `<task-notification>` entry (queue-operation, queued task-notification command or notification-origin user message; quoted text is ignored) with that id or a KillShell/TaskStop call naming it,
+  in the session's own transcript or any of its subagents' (a subagent's task is often noticed only by the
+  main thread). `subagent: true` marks a task a subagent started (the key is absent otherwise); the app
+  shows "· subagent" after the session name and `ccsm` "(subagent)".
   `state`: `stuck` (older than 30 min and output file unchanged for 30 min), `running`, or
   `unknown` (no output file to judge by; never guessed).
 - **health**: sessions in the window with flags: `long_session` (> 8 h active, gaps of 30
@@ -102,7 +107,6 @@ Thresholds are the starting points from the research and are included in the rep
 
 - A task that finished while its session was busy shows `running` until the session takes
   in the completion notice.
-- Background tasks started by subagents are not tracked yet.
 - The secret check errs safe, except in vendored or build folders (`node_modules`, `vendor`,
   `testdata`, `goroot`, `.build`, `dist`): there only `.env` and `.env.*` / `.env-*` / `.env_*`
   files count (not `.envrc`), so a real key saved inside one of them does not block removal.

@@ -151,7 +151,7 @@ print("\nBackground tasks (live sessions)")
 if report.backgroundTasks.isEmpty { print(liveUnknown ? unknownLine : liveIncomplete ? "  none open in the sessions that could be read" : "  none open") }
 for t in report.backgroundTasks {
     let idle = t.outputIdleSeconds.map { "output idle \(dur($0))" } ?? "no output file"
-    print("  \(t.state.rawValue.padding(toLength: 8, withPad: " ", startingAt: 0)) \(dur(t.ageSeconds).padding(toLength: 6, withPad: " ", startingAt: 0)) \(idle.padding(toLength: 22, withPad: " ", startingAt: 0)) \(t.sessionName ?? t.sessionId): \(t.label)")
+    print("  \(t.state.rawValue.padding(toLength: 8, withPad: " ", startingAt: 0)) \(dur(t.ageSeconds).padding(toLength: 6, withPad: " ", startingAt: 0)) \(idle.padding(toLength: 22, withPad: " ", startingAt: 0)) \(t.sessionName ?? t.sessionId)\(t.subagent == true ? " (subagent)" : ""): \(t.label)")
 }
 if report.stats.openTasksInEndedSessions > 0 {
     print("  (\(report.stats.openTasksInEndedSessions) tasks never closed in sessions that have ended)")

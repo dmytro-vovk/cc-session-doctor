@@ -160,7 +160,7 @@ import Testing
         ])
         var e = TranscriptCache.Entry()
         _ = try TranscriptScanner.summarise(url: f, entry: &e, thresholds: Thresholds())
-        e.acc.tasks["b1"]?.endStatus = "old SECRET_OLD_status"
+        e.acc.tracker.tasks["b1"]?.endStatus = "old SECRET_OLD_status"
         let old = TranscriptCache.SavedFile(version: TranscriptCache.fileVersion, entries: [f.path: e])
         let enc = PropertyListEncoder()
         enc.outputFormat = .binary
