@@ -90,7 +90,7 @@ own cache file (app always, CLI with `--cache`). Output goes to stdout only; bac
   `uncommitted_changes`, `head_not_on_any_branch`, `unpushed_commits`,
   `submodules_not_checked` (the index has gitlinks; git is never run inside them), `live_session`,
   `live_sessions_unknown` (`~/.claude/sessions` could not be read, so any worktree may be in use;
-  the app keeps it until the next full scan, as it does `live_session`), `secret_like_ignored_files` (e.g. `.env`; listed by path), `git_error`.
+  `stats.sessionsDirError` says why; the app keeps it until the next full scan, as it does `live_session`), `secret_like_ignored_files` (e.g. `.env`; listed by path), `git_error`.
 - **leftovers.transcriptFolders**: folders whose recorded `cwd` no longer exists (`gone`) or
   could not be read (`undetermined`).
 
