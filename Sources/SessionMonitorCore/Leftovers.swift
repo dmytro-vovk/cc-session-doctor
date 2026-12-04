@@ -161,6 +161,22 @@ public enum WorktreeInspector {
     static let secretish = try! NSRegularExpression(
         pattern: #"(^|/)\.env|secret|\.pem$|\.key$|credentials|id_rsa|id_ed25519"#, options: [.caseInsensitive])
 
+    /// Folders holding other people's code or build output: dependencies, toolchain copies, test
+    /// fixtures. Their test keys, `secret*.go` sources and `user-secret.svg` icons are not the
+    /// worktree's own secrets.
+    static let vendoredDirs: Set<Substring> = ["node_modules", "vendor", "testdata", "goroot", ".build", "dist"]
+
+    /// Whether an ignored file (path relative to the worktree) may hold a secret. Outside vendored trees
+    /// any part of the path counts (`secrets/prod.yml`); inside one only a `.env*` file does, since a
+    /// real environment file can still sit in a package folder. Errs safe: a match only blocks removal.
+    static func isSecretLike(_ path: String) -> Bool {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        if parts.dropLast().contains(where: vendoredDirs.contains) {
+            return parts.last?.lowercased().hasPrefix(".env") == true
+        }
+        return secretish.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil
+    }
+
     /// `<projects>/*/.claude/worktrees/*` and one nested level (`a/b/.claude/worktrees/*`).
     public static func discover(projectsDir: URL) -> [URL] {
         let fm = FileManager.default
@@ -332,12 +348,10 @@ public enum WorktreeInspector {
             .split(separator: "\n").filter { !$0.hasSuffix("/HEAD") } ?? []
         // Every ignored file, not just top-level entries: `--ignored=matching` shows a wholly
         // ignored directory as `config/` and would hide `config/.env`. No directory is skipped:
-        // a false positive only asks for a human look, a miss loses a secret.
+        // a false positive only asks for a human look, a miss loses a secret (see `isSecretLike`).
         let allIgnored = (g("ls-files", "--others", "--ignored", "--exclude-standard", "-z") ?? "")
             .split(separator: "\0").map(String.init)
-        let secrets = allIgnored.filter { p in
-            secretish.firstMatch(in: p, range: NSRange(p.startIndex..., in: p)) != nil
-        }.sorted()
+        let secrets = allIgnored.filter(isSecretLike).sorted()
         let realPath = resolved(path)
         let live = liveCwds.contains { c in
             let rc = resolved(c)

@@ -101,7 +101,9 @@ Thresholds are the starting points from the research and are included in the rep
 - A task that finished while its session was busy shows `running` until the session takes
   in the completion notice.
 - Background tasks started by subagents are not tracked yet.
-- The secret check errs safe: test certificates in build output also block removal.
+- The secret check errs safe, except in vendored or build folders (`node_modules`, `vendor`,
+  `testdata`, `goroot`, `.build`, `dist`): there only `.env*` files count, so a real key saved
+  inside one of them does not block removal.
 
 ## Not yet
 
