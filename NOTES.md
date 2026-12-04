@@ -50,3 +50,4 @@
 - Sources/MonitorUI/Summaries.swift — Sessions sidebar badge is 0 (hidden) when the sessions folder is unreadable (Gemini).
 - Sources/SessionMonitorCore/Leftovers.swift (`diskUsage`) — any `du` failure reads as 0 bytes, same as an empty worktree (Fable).
 - Sources/SessionMonitorCore/Leftovers.swift (`Run.out`) — doc mentions only SIGTERM, the code escalates to SIGKILL after 2 s; `readabilityHandler` is cleared without synchronising with an in-flight callback (Gemini).
+- Tests/SessionMonitorCoreTests — tests that pass only `d.path(...)` onward (e.g. NotesFixTests futureTaskTimes…, ReportPathTests) may let ARC release `TempDir` (deinit deletes the folder) before the scan runs; would fail, not pass falsely (Gemini). Pin with `withExtendedLifetime`.
