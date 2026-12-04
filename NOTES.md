@@ -47,3 +47,4 @@
 - Sources/MonitorUI/Summaries.swift:69 — `emptyText` interpolates `sessionsDirError` uncapped (the status line now clips it) (Gemini).
 - Sources/SessionMonitorCore/Leftovers.swift (`diskUsage`) — `kb * 1024` has no overflow guard (Gemini).
 - Sources/SessionMonitorCore/Leftovers.swift (`diskUsage`) — a worktree whose top folder is unreadable gets `du` 0, shown as 0 rather than `?` (Fable).
+- Sources/MonitorUI/Rows.swift:21 — `RowAction.id` is its title: two actions with one title on a row would collide in `ForEach` and `ActionNote.matches` (Gemini).
