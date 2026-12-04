@@ -166,13 +166,22 @@ public enum WorktreeInspector {
     /// worktree's own secrets.
     static let vendoredDirs: Set<Substring> = ["node_modules", "vendor", "testdata", "goroot", ".build", "dist"]
 
+    /// `.env`, or `.env` followed by a separator (`.env.local`, `.env-prod`, `.env_test`); not `.envrc`.
+    static func isEnvFile(_ name: String) -> Bool {
+        let n = name.lowercased()
+        guard n.hasPrefix(".env") else { return false }
+        let rest = n.dropFirst(4)
+        return rest.isEmpty || [".", "-", "_"].contains(rest.first!)
+    }
+
     /// Whether an ignored file (path relative to the worktree) may hold a secret. Outside vendored trees
-    /// any part of the path counts (`secrets/prod.yml`); inside one only a `.env*` file does, since a
-    /// real environment file can still sit in a package folder. Errs safe: a match only blocks removal.
+    /// any part of the path counts (`secrets/prod.yml`); inside one only an `.env` file does (see
+    /// `isEnvFile`), since a real environment file can still sit in a package folder. Errs safe: a match
+    /// only blocks removal.
     static func isSecretLike(_ path: String) -> Bool {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         if parts.dropLast().contains(where: vendoredDirs.contains) {
-            return parts.last?.lowercased().hasPrefix(".env") == true
+            return parts.last.map { isEnvFile(String($0)) } == true
         }
         return secretish.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil
     }

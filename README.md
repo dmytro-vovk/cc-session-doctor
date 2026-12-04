@@ -102,8 +102,8 @@ Thresholds are the starting points from the research and are included in the rep
   in the completion notice.
 - Background tasks started by subagents are not tracked yet.
 - The secret check errs safe, except in vendored or build folders (`node_modules`, `vendor`,
-  `testdata`, `goroot`, `.build`, `dist`): there only `.env*` files count, so a real key saved
-  inside one of them does not block removal.
+  `testdata`, `goroot`, `.build`, `dist`): there only `.env` and `.env.*` / `.env-*` / `.env_*`
+  files count (not `.envrc`), so a real key saved inside one of them does not block removal.
 
 ## Not yet
 

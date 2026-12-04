@@ -33,6 +33,18 @@ import Testing
         }
     }
 
+    /// A direnv `.envrc` shipped inside a package (summernote has one) is the package's, not a secret
+    /// of this worktree; `.env` with a separator after it still is. Outside vendored trees `.envrc` counts.
+    @Test func vendoredEnvrcDoesNotCountButEnvVariantsDo() {
+        #expect(!WorktreeInspector.isSecretLike("node_modules/summernote/.envrc"))
+        #expect(!WorktreeInspector.isSecretLike("vendor/x/.envs/readme"))
+        for p in ["node_modules/x/.ENV", "node_modules/x/.env-prod", "node_modules/x/.env_local", "dist/.env.local"] {
+            #expect(WorktreeInspector.isSecretLike(p), "\(p)")
+        }
+        #expect(WorktreeInspector.isSecretLike(".envrc"))
+        #expect(WorktreeInspector.isSecretLike("tools/.envrc"))
+    }
+
     /// A folder whose name only contains a vendored name is not a vendored tree.
     @Test func onlyWholeFolderNamesMarkAVendoredTree() {
         #expect(WorktreeInspector.isSecretLike("my_node_modules_backup/server.pem"))
