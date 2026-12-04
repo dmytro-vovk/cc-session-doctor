@@ -121,6 +121,34 @@ func subagentBgResult(_ t: Double, toolUseId: String, taskId: String, outputPath
         #expect(s.backgroundTasks.first?.isOpen == true)
     }
 
+    /// A stale early end must not hide the real one that comes after the start.
+    @Test func aLaterEndStillClosesItAfterAStaleOne() throws {
+        let d = try TempDir()
+        defer { withExtendedLifetime(d) {} }
+        let kill: [String: Any] = ["type": "tool_use", "id": "tk", "name": "KillShell", "input": ["shell_id": "bsub12345"]]
+        let s = try summary(main: [userPrompt(0), assistant(0.5, id: "m0", content: [kill]),
+                                   notification(7, taskId: "bsub12345", status: "completed")], sub: subStart, d: d)
+        #expect(s.backgroundTasks.first?.endStatus == "completed")
+    }
+
+    /// A saved file with an id that is not task-id shaped (an older build, a hand edit) is cleaned on load.
+    @Test func loadDropsOddOtherEndIds() throws {
+        var t = TaskTracker()
+        t.otherEnds = ["curl -H SECRET": [TaskEnd(status: "kill_requested", at: 1)], "b1": [TaskEnd(status: "completed", at: 2)]]
+        let back = try PropertyListDecoder().decode(TaskTracker.self, from: PropertyListEncoder().encode(t))
+        #expect(Array(back.otherEnds.keys) == ["b1"])
+    }
+
+    /// The path that ends the sentence wins over an earlier folder with the same name.
+    @Test func outputPathPicksTheOneThatEndsTheSentence() {
+        let text = "Output is being written to: /tmp/b123.output-dir/tasks/b123.output. You will be notified."
+        #expect(TaskTracker.path(after: TaskTracker.outputText, in: text, id: "b123") == "/tmp/b123.output-dir/tasks/b123.output")
+        #expect(TaskTracker.path(after: TaskTracker.outputText, in: "Output is being written to: /x/b123.output", id: "b123")
+                == "/x/b123.output")
+        let long = "Output is being written to: /" + String(repeating: "a", count: 2000) + "/b123.output."
+        #expect(TaskTracker.path(after: TaskTracker.outputText, in: long, id: "b123") == nil)
+    }
+
     /// Subagent files keep only the tool calls that can start or end a task (the cache stays small).
     @Test func subagentFilesRememberOnlyBackgroundCalls() throws {
         let d = try TempDir()

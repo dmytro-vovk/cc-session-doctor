@@ -106,6 +106,8 @@ struct TaskTracker: Codable {
     /// here (no `toolUseResult.backgroundTaskId`).
     static let backgroundText = "Command running in background with ID: "
     static let outputText = "Output is being written to: "
+    /// Longer than any real output path (PATH_MAX is 1024).
+    static let maxPath = 1024
 
     var toolUses: [String: ToolRef] = [:]
     var toolUseOrder: [String] = []
@@ -114,8 +116,10 @@ struct TaskTracker: Codable {
     var taskRefs: [String: ToolRef] = [:]
     var order: [String] = []
     /// Kill calls and notifications for tasks this file did not start (a subagent's task noticed by
-    /// the main thread, or the other way round). The first one counts.
-    var otherEnds: [String: TaskEnd] = [:]
+    /// the main thread, or the other way round), oldest first. The last few are kept: an early stale one
+    /// (a kill of an id that was not running yet) must not hide the real end after the start.
+    var otherEnds: [String: [TaskEnd]] = [:]
+    static let endsKept = 4
 
     var ordered: [BackgroundTask] { order.compactMap { tasks[$0] } }
 
@@ -130,17 +134,20 @@ struct TaskTracker: Codable {
         tasks = try c.decode([String: BackgroundTask].self, forKey: .tasks)
         taskRefs = try c.decode([String: ToolRef].self, forKey: .taskRefs)
         order = try c.decode([String].self, forKey: .order)
-        otherEnds = try c.decode([String: TaskEnd].self, forKey: .otherEnds)
+        otherEnds = try c.decode([String: [TaskEnd]].self, forKey: .otherEnds).filter { Self.isTaskId($0.key) }
         // Statuses are keywords; anything else in a saved file (an older layout, a hand edit) must not
         // reach the report.
         for (id, t) in tasks { if let st = t.endStatus { tasks[id]?.endStatus = TranscriptScanner.keyword(st) } }
-        for (id, e) in otherEnds { otherEnds[id]?.status = TranscriptScanner.keyword(e.status) }
+        for (id, list) in otherEnds {
+            otherEnds[id] = list.map { TaskEnd(status: TranscriptScanner.keyword($0.status), at: $0.at) }
+        }
     }
 
     mutating func close(_ id: String, status: String, at ts: Double?) {
         guard var t = tasks[id] else {
             // Saved to disk: a kill's id is model input, so keep only what looks like a task id.
-            if Self.isTaskId(id), otherEnds[id] == nil { otherEnds[id] = TaskEnd(status: status, at: ts) }
+            if Self.isTaskId(id) { otherEnds[id, default: []].append(TaskEnd(status: status, at: ts)) }
+            if let n = otherEnds[id]?.count, n > Self.endsKept { otherEnds[id]?.removeFirst(n - Self.endsKept) }
             return
         }
         guard t.isOpen else { return }
@@ -241,13 +248,21 @@ struct TaskTracker: Codable {
     static func path(after marker: String, in text: String, id: String) -> String? {
         guard let r = text.range(of: marker) else { return nil }
         let rest = text[r.upperBound...]
-        if let end = rest.range(of: "/\(id).output") {
-            let p = rest[..<end.upperBound]
-            return p.hasPrefix("/") && !p.contains("\n") ? String(p) : nil
+        // The occurrence that ends the sentence (followed by ". ", a space or the end), not a folder of
+        // the same name earlier in the path.
+        var from = rest.startIndex
+        while let end = rest.range(of: "/\(id).output", range: from..<rest.endIndex) {
+            let after = rest[end.upperBound...]
+            let tail = after.hasPrefix(".") ? after.dropFirst() : after
+            if tail.isEmpty || tail.first!.isWhitespace {
+                let p = rest[..<end.upperBound]
+                return p.hasPrefix("/") && !p.contains("\n") && p.count <= Self.maxPath ? String(p) : nil
+            }
+            from = end.upperBound
         }
         var p = rest.prefix { !$0.isWhitespace }
         if p.hasSuffix(".") { p = p.dropLast() }
-        return p.hasPrefix("/") && p.count > 1 ? String(p) : nil
+        return p.hasPrefix("/") && p.count > 1 && p.count <= Self.maxPath ? String(p) : nil
     }
 }
 
@@ -424,7 +439,8 @@ struct SubagentAccumulator: LineAccumulator {
                 // remembering every call would add up to 512 refs per subagent file to the saved cache.
                 for item in (msg["content"] as? [[String: Any]]) ?? [] where item["type"] as? String == "tool_use" {
                     let name = item["name"] as? String ?? ""
-                    let bg = (item["input"] as? [String: Any])?["run_in_background"] as? Bool == true
+                    let n = (item["input"] as? [String: Any])?["run_in_background"] as? NSNumber
+                    let bg = n.map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false
                     if bg || TaskTracker.killTools.contains(name) {
                         tracker.sawToolUse(item, offset: line.offset, at: lastTs)
                     }
@@ -663,16 +679,19 @@ public enum TranscriptScanner {
                 s.backgroundTasks.append(t)
                 if let ref = r.view.tracker.taskRefs[t.id] { refs[t.id] = (ref, file) }
             }
-            ends.merge(r.view.tracker.otherEnds) { a, _ in a }
+            ends.merge(r.view.tracker.otherEnds) { a, b in a + b }
         }
         e.subs = subs
 
         for i in s.backgroundTasks.indices {
             // A task can be ended in another file than the one that started it: a subagent's task is
             // often noticed by the main thread too, and sometimes only there.
-            // An end from before the start (a kill of an id that was not running yet) does not count.
-            if s.backgroundTasks[i].isOpen, let end = ends[s.backgroundTasks[i].id],
-               (end.at ?? .infinity) >= (s.backgroundTasks[i].startedAt ?? -.infinity) {
+            // The first end at or after the start; one from before it (a kill of an id that was not
+            // running yet) does not count.
+            let started = s.backgroundTasks[i].startedAt ?? -.infinity
+            if s.backgroundTasks[i].isOpen,
+               let end = ends[s.backgroundTasks[i].id]?.filter({ ($0.at ?? .infinity) >= started })
+                   .min(by: { ($0.at ?? .infinity) < ($1.at ?? .infinity) }) {
                 s.backgroundTasks[i].endStatus = end.status
                 s.backgroundTasks[i].endedAt = end.at
             }
