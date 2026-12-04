@@ -88,8 +88,15 @@ import Testing
 @Suite struct DrainTimeoutTests {
     /// Output is only complete once the pipe reaches end of file. A grandchild that keeps it open past the
     /// drain wait can leave lines unread, so the call fails instead of returning a cut result.
-    @Test func outputWithoutEndOfFileIsAFailure() {
-        #expect(Run.out("/bin/sh", ["-c", "echo hi; sleep 3 &"], acceptFailure: true) == nil)
+    @Test func outputWithoutEndOfFileIsAFailure() throws {
+        // The grandchild sleeps far past the 2 s drain wait (no timing margin to lose under load) and is
+        // killed by its recorded pid afterwards.
+        let d = try TempDir()
+        let pidFile = d.path("pid").path
+        #expect(Run.out("/bin/sh", ["-c", "echo hi; sleep 60 & echo $! > \"$1\"", "sh", pidFile],
+                        acceptFailure: true) == nil)
+        if let pid = Int32((try? String(contentsOfFile: pidFile, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "") { kill(pid, SIGTERM) }
         #expect(Run.out("/bin/sh", ["-c", "echo hi"], acceptFailure: true) == "hi\n")
     }
 }
