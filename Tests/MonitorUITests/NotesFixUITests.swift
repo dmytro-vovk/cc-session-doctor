@@ -57,6 +57,9 @@ import Testing
         #expect(s.subtitle == "Permission denied")
         #expect(Summaries.emptyText(.sessions, r) == "Can't read live sessions: Permission denied")
         #expect(Summaries.emptyText(.sessions, report()) == "No live sessions")
+        // The menu bar icon must not look clear either.
+        #expect(Badge(r).symbol == "exclamationmark.triangle")
+        #expect(Badge(report()).symbol == "bubble.left.and.bubble.right")
     }
 }
 

@@ -11,6 +11,22 @@ import Testing
         #expect(WorktreeInspector.coreBools(fromGetRegexp: "core.sparsecheckout true\ncore.filemode true\n")
                 == (sparse: true, fileMode: true))
         #expect(WorktreeInspector.coreBools(fromGetRegexp: "") == (sparse: false, fileMode: true))
+        // A later scope's line cut right after the key must not leave an earlier `false` standing.
+        #expect(WorktreeInspector.coreBools(fromGetRegexp: "core.filemode false\ncore.filemode") == (sparse: false, fileMode: true))
+        #expect(WorktreeInspector.coreBools(fromGetRegexp: "core.filemode false\ncore.filemode ") == (sparse: false, fileMode: true))
+        #expect(WorktreeInspector.coreBools(fromGetRegexp: "core.sparsecheckout true\ncore.sparse") == (sparse: false, fileMode: true))
+    }
+
+    /// A directory that can be listed but whose files cannot be opened (no search bit) is an error too.
+    @Test func sessionFilesThatCannotBeOpenedAreReported() throws {
+        let d = try TempDir()
+        try d.write("claude/sessions/123.json", #"{"pid":123,"sessionId":"S"}"#)
+        let dir = d.path("claude/sessions")
+        try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+        let l = LiveSession.list(sessionsDir: dir)
+        #expect(l.sessions.isEmpty)
+        #expect(l.error != nil)
     }
 
     @Test func shortTokenCounts() {

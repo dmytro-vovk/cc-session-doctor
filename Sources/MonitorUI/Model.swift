@@ -7,9 +7,12 @@ public struct Badge: Equatable {
     public var waiting: Int
     public var stuck: Int
     public var loaded: Bool
+    /// The sessions folder could not be read: nothing about live sessions is known.
+    public var unreadable: Bool
 
     public init(_ r: Report?) {
         loaded = r != nil
+        unreadable = r?.stats.sessionsDirError != nil
         waiting = r?.needsYou.filter { $0.status == "waiting" }.count ?? 0
         stuck = r?.backgroundTasks.filter { $0.state == .stuck }.count ?? 0
     }
@@ -18,6 +21,7 @@ public struct Badge: Equatable {
     public var title: String { count > 0 ? "\(count)" : "" }
     public var symbol: String {
         if !loaded { return "hourglass" }
+        if unreadable { return "exclamationmark.triangle" }
         return count > 0 ? "exclamationmark.bubble" : "bubble.left.and.bubble.right"
     }
 }

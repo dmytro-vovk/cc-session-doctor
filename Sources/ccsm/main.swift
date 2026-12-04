@@ -140,6 +140,9 @@ func short(_ p: String?) -> String {
 
 print("Live sessions: \(report.live.count)   stale session files: \(report.staleSessionFiles.count)   " +
       "scanned \(report.stats.transcriptsScanned) transcripts (\(size(Int64(report.stats.bytesScanned)))) in \(report.stats.durationMs) ms")
+if let e = report.stats.sessionsDirError {
+    print("Can't read live sessions (\(short(report.claudeDir + "/sessions")): \(e)): live sessions and their tasks are unknown")
+}
 
 print("\nNeeds you")
 if report.needsYou.isEmpty { print("  nothing") }
