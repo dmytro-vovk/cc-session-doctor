@@ -26,8 +26,8 @@ and prints timings and memory footprint.
 ### Transcript cache
 
 `~/Library/Caches/cc-session-monitor/transcripts-v1.plist` (directory created `0700`, file `0600`,
-about 35 MB for 733 transcripts). It holds per-file read offsets, device/inode/size, counters,
-timestamps, token counts, message/tool/task ids, byte offsets of tool-call lines, tool names,
+about 17 MB for 736 transcripts). It holds per-file read offsets, device/inode/size, counters,
+timestamps, token counts, 64-bit hashes of message ids, tool/task ids, byte offsets of tool-call lines, tool names,
 task end statuses (keywords such as `completed`; anything else is stored as `other`) and
 paths (working directory, task output file): no prompt, command or output text. Background-task labels are read back from the transcript line when needed
 and kept in memory only. Deleting the file is safe; the next scan reads everything again.
@@ -50,7 +50,7 @@ when sessions are waiting on you or background tasks are stuck. Live data refres
 every 10 min, and from the refresh button. The app keeps a transcript cache, so each scan
 reads only bytes appended since the last one (on the author's machine: first-ever full scan
 ~5 s for 5.5 GB, later scans ~50-130 ms). The cache is saved after each full scan and on
-quit, and loaded at launch (~0.7 s), so a restart does not read everything again. Read-only.
+quit, and loaded at launch (~0.3 s), so a restart does not read everything again. Read-only.
 
 The menu bar popover lists only what needs you: sessions waiting on you and stuck
 background tasks ("All clear" otherwise). Flagged live sessions and safe-to-remove
@@ -110,6 +110,9 @@ Thresholds are the starting points from the research and are included in the rep
 
 - A task that finished while its session was busy shows `running` until the session takes
   in the completion notice.
+- Token counts keep the usage of only the last 16 messages per transcript; older ones are folded
+  into totals. A message that shows up again much later with different usage keeps its first usage
+  (2 of 195,000 messages on the author's machine).
 - The secret check errs safe, except in vendored or build folders (`node_modules`, `vendor`,
   `testdata`, `goroot`, `.build`, `dist`): there only `.env` and `.env.*` / `.env-*` / `.env_*`
   files count (not `.envrc`), so a real key saved inside one of them does not block removal.

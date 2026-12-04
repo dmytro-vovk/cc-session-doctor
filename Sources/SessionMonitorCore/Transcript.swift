@@ -100,8 +100,9 @@ struct TaskEnd: Codable, Equatable {
 struct TaskTracker: Codable {
     static let killTools: Set<String> = ["KillShell", "KillBash", "TaskStop"]
     static let killIdKeys = ["task_id", "shell_id", "bash_id"]
-    /// Tool uses kept to label background tasks; their results arrive within the same turn.
-    static let toolUseWindow = 512
+    /// Tool uses kept to label background tasks. Their results arrive within the same turn: on the
+    /// author's machine every start came at most 4 tool uses after its call.
+    static let toolUseWindow = 64
     /// Start of the result text of a background Bash call. Subagent transcripts carry the task id only
     /// here (no `toolUseResult.backgroundTaskId`).
     static let backgroundText = "Command running in background with ID: "
@@ -273,8 +274,7 @@ struct TranscriptAccumulator: LineAccumulator {
     var times: [Double] = []
     var lastTs: Double?
     var compactions = 0
-    var usageById: [String: TokenTotals] = [:]
-    var anonUsage: [TokenTotals] = []
+    var usage = UsageLedger()
     var tracker = TaskTracker()
 
     init() {}
@@ -314,8 +314,7 @@ struct TranscriptAccumulator: LineAccumulator {
            let o = line.json(), o["type"] as? String == "assistant",
            let msg = o["message"] as? [String: Any] {
             if let u = msg["usage"] as? [String: Any] {
-                let tt = TokenTotals(usage: u)
-                if let id = msg["id"] as? String { usageById[id] = tt } else { anonUsage.append(tt) }
+                usage.add(id: msg["id"] as? String, TokenTotals(usage: u))
             }
             for item in (msg["content"] as? [[String: Any]]) ?? [] where item["type"] as? String == "tool_use" {
                 tracker.sawToolUse(item, offset: line.offset, at: lastTs)
@@ -327,7 +326,7 @@ struct TranscriptAccumulator: LineAccumulator {
     // Saved layout: the large arrays are packed into binary blobs (property-list arrays of
     // numbers are slow and large to encode for ~10^6 timestamps).
     enum CodingKeys: String, CodingKey {
-        case cwd, times, lastTs, compactions, usageIds, usageValues, anonUsage, tracker
+        case cwd, times, lastTs, compactions, usage, tracker
     }
 
     func encode(to encoder: Encoder) throws {
@@ -336,10 +335,7 @@ struct TranscriptAccumulator: LineAccumulator {
         try c.encode(Pack.doubles(times), forKey: .times)
         try c.encodeIfPresent(lastTs, forKey: .lastTs)
         try c.encode(compactions, forKey: .compactions)
-        let ids = Array(usageById.keys)
-        try c.encode(ids, forKey: .usageIds)
-        try c.encode(Pack.tokens(ids.map { usageById[$0]! }), forKey: .usageValues)
-        try c.encode(Pack.tokens(anonUsage), forKey: .anonUsage)
+        try c.encode(usage, forKey: .usage)
         try c.encode(tracker, forKey: .tracker)
     }
 
@@ -349,13 +345,7 @@ struct TranscriptAccumulator: LineAccumulator {
         times = Pack.doubles(try c.decode(Data.self, forKey: .times))
         lastTs = try c.decodeIfPresent(Double.self, forKey: .lastTs)
         compactions = try c.decode(Int.self, forKey: .compactions)
-        let ids = try c.decode([String].self, forKey: .usageIds)
-        let values = Pack.tokens(try c.decode(Data.self, forKey: .usageValues))
-        guard ids.count == values.count else {
-            throw DecodingError.dataCorruptedError(forKey: .usageValues, in: c, debugDescription: "count mismatch")
-        }
-        usageById = Dictionary(zip(ids, values), uniquingKeysWith: { _, b in b })
-        anonUsage = Pack.tokens(try c.decode(Data.self, forKey: .anonUsage))
+        usage = try c.decode(UsageLedger.self, forKey: .usage)
         tracker = try c.decode(TaskTracker.self, forKey: .tracker)
     }
 
@@ -372,14 +362,11 @@ struct TranscriptAccumulator: LineAccumulator {
                 if g < thresholds.activeGapSeconds { s.activeSeconds += g }
             }
         }
-        let usages = Array(usageById.values) + anonUsage
-        s.assistantTurns = usages.count
-        for u in usages {
-            s.tokens = s.tokens + u
-            s.maxContextTokens = max(s.maxContextTokens, u.context)
-            s.maxCacheWrite = max(s.maxCacheWrite, u.cacheCreation)
-            if u.cacheCreation > thresholds.cacheRebuildTokens { s.cacheRebuilds += 1 }
-        }
+        s.assistantTurns = usage.turns
+        s.tokens = usage.tokens
+        s.maxContextTokens = usage.maxContext
+        s.maxCacheWrite = usage.maxCacheWrite
+        s.cacheRebuilds = usage.cacheRebuilds(over: thresholds.cacheRebuildTokens)
         s.backgroundTasks = tracker.ordered
         return s
     }
@@ -396,6 +383,18 @@ enum Pack {
     static func doubles(_ d: Data) -> [Double] {
         stride(from: 0, to: d.count - d.count % 8, by: 8).map { i in
             Double(bitPattern: UInt64(littleEndian: d.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: i, as: UInt64.self) }))
+        }
+    }
+
+    static func uints(_ v: [UInt64]) -> Data {
+        var d = Data(capacity: v.count * 8)
+        for x in v { withUnsafeBytes(of: x.littleEndian) { d.append(contentsOf: $0) } }
+        return d
+    }
+
+    static func uints(_ d: Data) -> [UInt64] {
+        stride(from: 0, to: d.count - d.count % 8, by: 8).map { i in
+            UInt64(littleEndian: d.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: i, as: UInt64.self) })
         }
     }
 
@@ -421,8 +420,7 @@ enum Pack {
 
 /// Token total of one subagent transcript (deduped by message.id), and the background tasks it started.
 struct SubagentAccumulator: LineAccumulator {
-    var byId: [String: Int] = [:]
-    var anon = 0
+    var usage = UsageLedger()
     var lastTs: Double?
     var tracker = TaskTracker()
     init() {}
@@ -431,8 +429,7 @@ struct SubagentAccumulator: LineAccumulator {
         if line.contains("\"usage\"") || line.contains("\"tool_use\""), let o = line.json(),
            let msg = o["message"] as? [String: Any] {
             if let u = msg["usage"] as? [String: Any] {
-                let t = TokenTotals(usage: u).total
-                if let id = msg["id"] as? String { byId[id] = t } else { anon += t }
+                usage.add(id: msg["id"] as? String, TokenTotals(usage: u))
             }
             if o["type"] as? String == "assistant" {
                 // Only calls that can start or end a task: this file has no `backgroundTaskId` results, and
@@ -449,7 +446,7 @@ struct SubagentAccumulator: LineAccumulator {
         }
         tracker.consumeResults(line, at: lastTs)
     }
-    var total: Int { byId.values.reduce(anon, +) }
+    var total: Int { usage.tokens.total }
 }
 
 /// Where the last read of a file stopped, and which file that was.
@@ -525,7 +522,8 @@ public final class TranscriptCache: @unchecked Sendable {
     /// ignored (version mismatch) and every transcript is rescanned once.
     /// 3: saved accumulators may hold tasks closed by quoted `<task-notification>` text.
     /// 4: task state moved into `TaskTracker`; subagent files track background tasks too.
-    static let fileVersion = 4
+    /// 5: per-message usage folded into `UsageLedger`; 64 tool uses kept instead of 512.
+    static let fileVersion = 5
 
     struct SavedFile: Codable {
         var version: Int

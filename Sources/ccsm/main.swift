@@ -73,8 +73,8 @@ if bench {
         let r = Scanner.run(o)
         print("\(name): \(r.stats.transcriptsScanned) transcripts, read \(r.stats.bytesRead) of \(r.stats.bytesScanned) bytes in \(r.stats.durationMs) ms, footprint \(footprintMB()) MB")
     }
-    let cache = TranscriptCache()
-    o.cache = cache
+    o.cache = TranscriptCache()
+    print("start: footprint \(footprintMB()) MB")
     run("cold")
     run("warm")
     let benchDir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-bench-\(getpid())")
@@ -82,13 +82,16 @@ if bench {
     // Not `defer`: exit() and fail() below would skip it.
     func cleanUp() { try? FileManager.default.removeItem(at: benchDir) }
     var t = Date()
-    do { try cache.save(to: file) } catch { cleanUp(); fail("save failed: \(error)") }
+    do { try o.cache!.save(to: file) } catch { cleanUp(); fail("save failed: \(error)") }
     let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
     print("save: \(size / 1024) KB in \(Int(Date().timeIntervalSince(t) * 1000)) ms")
+    // Drop the first cache so the numbers below are what a fresh launch holds.
+    o.cache = nil
+    print("released: footprint \(footprintMB()) MB")
     let reloaded = TranscriptCache()
     t = Date()
     guard reloaded.load(from: file) else { cleanUp(); fail("load failed") }
-    print("load: \(reloaded.count) files in \(Int(Date().timeIntervalSince(t) * 1000)) ms")
+    print("load: \(reloaded.count) files in \(Int(Date().timeIntervalSince(t) * 1000)) ms, footprint \(footprintMB()) MB")
     o.cache = reloaded
     run("after reload")
     cleanUp()
