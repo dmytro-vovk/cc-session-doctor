@@ -56,12 +56,14 @@ The menu bar popover lists only what needs you: sessions waiting on you and stuc
 background tasks ("All clear" otherwise). Flagged live sessions and safe-to-remove
 worktrees can be shown as rows or as one hint line from the gear menu. "Open window"
 (⌘O) or any row opens the window: a sidebar (Sessions, Background tasks, Health,
-Worktrees, Transcript folders), sortable tables with a filter, and a detail pane whose
-only actions are Reveal in Finder and Copy. Requires macOS 15.
+Worktrees, Transcript folders), sortable tables with a filter that take any extra width
+when the window grows, and a details inspector on the right (about 300 pt; hide or show it
+from the toolbar) whose only actions are Reveal in Finder and Copy. While the window is
+open the app also has a Dock icon and a ⌘-Tab entry. Requires macOS 15.
 
 Snapshots from built-in sample data (no scan):
 `CCSessionMonitor --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]`
-and `CCSessionMonitor --snapshot out.png --window sessions|tasks|health|worktrees|folders [--select <row id>]`.
+and `CCSessionMonitor --snapshot out.png --window sessions|tasks|health|worktrees|folders [--select <row id>] [--width <points>]`.
 
 ## What it reads
 

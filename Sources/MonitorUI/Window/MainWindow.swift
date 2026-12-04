@@ -8,6 +8,8 @@ public struct MainWindow: View {
     @State private var filter = ""
     @State private var chip = "all"
     @State private var selection: String?
+    /// The details inspector on the right; hidden or shown from the toolbar, remembered.
+    @AppStorage("window.details") private var showDetails = true
     private let initial: Route?
 
     /// `section`/`selectedId` are for snapshots; the app opens it without them.
@@ -18,17 +20,20 @@ public struct MainWindow: View {
     }
 
     public var body: some View {
+        // Two columns, so the table is the column that takes any extra width when the window grows; the
+        // details sit in a fixed-width inspector beside it (a third split column would take it instead).
         NavigationSplitView {
             sidebar
-        } content: {
+        } detail: {
             TimelineView(.periodic(from: .now, by: 60)) { ctx in
                 content(now: ctx.date.timeIntervalSince1970)
             }
             .id(section) // switching section restores each table's default order
-            .navigationSplitViewColumnWidth(min: 420, ideal: 560)
-        } detail: {
+            .frame(minWidth: 420)
+        }
+        .inspector(isPresented: $showDetails) {
             DetailView(store: store, actions: actions, section: section, selectedId: selection)
-                .navigationSplitViewColumnWidth(min: 240, ideal: 280)
+                .inspectorColumnWidth(min: 240, ideal: Self.detailsWidth, max: 440)
         }
         .navigationTitle(section.title)
         .toolbar { toolbar }
@@ -39,6 +44,9 @@ public struct MainWindow: View {
         // frame is restored and autosaved by name. Not for snapshots: they use their own window.
         .background { if initial == nil { FrameAutosave(name: "CCSessionMonitor.main") } }
     }
+
+    /// Ideal width of the details inspector.
+    static let detailsWidth: CGFloat = 300
 
     func apply(_ route: Route) {
         // A row or chip the section no longer has is dropped, not left armed.
@@ -92,6 +100,10 @@ public struct MainWindow: View {
                 if store.fullScanning { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
             }
             .help("Full rescan").disabled(store.fullScanning)
+        }
+        ToolbarItem {
+            Button { showDetails.toggle() } label: { Image(systemName: "sidebar.trailing") }
+                .help(showDetails ? "Hide details" : "Show details")
         }
     }
 

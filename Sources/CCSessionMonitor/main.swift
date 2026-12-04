@@ -17,6 +17,9 @@ struct CCSessionMonitorApp: App {
 
         Window("Claude sessions", id: "main") {
             MainWindow(store: store, actions: SystemActions())
+                // A Dock icon only while the window is open (snapshots never get here).
+                .onAppear { DockPresence.windowOpened() }
+                .onDisappear { DockPresence.windowClosed() }
         }
         .defaultSize(width: 1100, height: 640)
         .defaultLaunchBehavior(.suppressed)
@@ -25,7 +28,7 @@ struct CCSessionMonitorApp: App {
 }
 
 func snapshotUsage() -> Int32 {
-    FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window sessions|tasks|health|worktrees|folders [--select <row id>]\n".utf8))
+    FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window sessions|tasks|health|worktrees|folders [--select <row id>] [--width <points>]\n".utf8))
     return 2
 }
 
@@ -55,7 +58,8 @@ func snapshotUsage() -> Int32 {
                                        selectedId: value("--select"))
                                 .defaultAppStorage(defaults)
                                 .background(Color(nsColor: .windowBackgroundColor)),
-                            width: 1100, height: 640, chrome: true)
+                            width: value("--width").flatMap(Double.init).map { CGFloat($0) } ?? 1100, height: 640,
+                            chrome: true)
     } else {
         return snapshotUsage()
     }
@@ -72,6 +76,7 @@ if let i = args.firstIndex(of: "--snapshot") {
     exit(MainActor.assumeIsolated { snapshot(to: args[i + 1], args: args) })
 }
 
-// No Dock icon even when run outside the .app bundle (LSUIElement covers the bundle).
+// No Dock icon at launch even when run outside the .app bundle (LSUIElement covers the bundle); the
+// window adds one while it is open (DockPresence).
 NSApplication.shared.setActivationPolicy(.accessory)
 CCSessionMonitorApp.main()
