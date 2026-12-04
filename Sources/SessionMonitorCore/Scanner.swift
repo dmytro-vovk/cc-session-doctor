@@ -90,7 +90,8 @@ public struct ScanStats: Codable, Sendable {
     public var scanErrors: Int
     public var openTasksInEndedSessions: Int
     public var durationMs: Int
-    /// Why `~/.claude/sessions` could not be listed (nil when it was read, or does not exist yet).
+    /// Why `~/.claude/sessions` could not be listed, or a session file in it could not be read: the live
+    /// list is then incomplete (nil when everything was read, or the folder does not exist yet).
     public var sessionsDirError: String? = nil
 }
 

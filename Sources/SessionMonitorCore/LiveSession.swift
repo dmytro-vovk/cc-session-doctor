@@ -37,7 +37,8 @@ public struct LiveSession: Codable, Sendable, Equatable {
     /// skipped and reported as the error, since the live list is then incomplete.
     public static func load(sessionsDir: URL) -> [LiveSession] { list(sessionsDir: sessionsDir).sessions }
 
-    /// Like `load`, plus why the directory could not be listed. A directory that does not exist yet
+    /// Like `load`, plus why the directory could not be listed or a session file in it could not be read
+    /// (the sessions that were read are still returned). A directory that does not exist yet
     /// (no session has run) is not an error.
     public static func list(sessionsDir: URL) -> (sessions: [LiveSession], error: String?) {
         let names: [String]
