@@ -58,7 +58,8 @@ func snapshotUsage() -> Int32 {
                                        selectedId: value("--select"))
                                 .defaultAppStorage(defaults)
                                 .background(Color(nsColor: .windowBackgroundColor)),
-                            width: value("--width").flatMap(Double.init).map { CGFloat($0) } ?? 1100, height: 640,
+                            width: value("--width").flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? CGFloat($0) : nil } ?? 1100,
+                            height: 640,
                             chrome: true)
     } else {
         return snapshotUsage()
