@@ -17,6 +17,15 @@ public struct WorktreeFacts: Sendable {
 }
 
 public enum WorktreeSafety {
+    /// The order `blockers` lists them in; `ordered` puts a list into it (unknown names last, as given).
+    static let order = ["uncommitted_changes", "head_not_on_any_branch", "unpushed_commits", "submodules_not_checked",
+                        "live_session", "live_sessions_unknown", "secret_like_ignored_files"]
+
+    public static func ordered(_ blockers: [String]) -> [String] {
+        let rank = { (b: String) in order.firstIndex(of: b) ?? order.count }
+        return blockers.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
     /// Empty means safe: clean, HEAD reachable from a branch, nothing unpushed, no live session,
     /// no secret-like ignored files (Claude's own cleanup does not count `.env` as work).
     public static func blockers(_ f: WorktreeFacts) -> [String] {

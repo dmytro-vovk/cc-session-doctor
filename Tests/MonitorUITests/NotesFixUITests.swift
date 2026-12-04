@@ -84,7 +84,7 @@ import Testing
 
 @Suite struct RelabelUnknownTests {
     /// The app relabels the full scan's worktrees after every fast scan: one that cannot read the
-    /// sessions folder makes every worktree unsafe until a scan can see live sessions again.
+    /// sessions folder makes every worktree unsafe until the next full scan.
     @Test func fastScanThatCannotReadSessionsBlocksEveryWorktree() {
         let l = leftovers([worktree("w1", safe: true), worktree("w2", safe: false)])
         let r = Merge.relabel(l, liveCwds: [], liveUnknown: true, resolve: { $0 })
@@ -97,5 +97,27 @@ import Testing
         var fast = report()
         fast.stats.sessionsDirError = "Permission denied"
         #expect(Merge.combine(full: full, fast: fast, resolve: { $0 }).leftovers?.worktrees.allSatisfy { !$0.safeToRemove } == true)
+    }
+}
+
+@Suite struct RelabelOrderTests {
+    /// Relabel keeps the blockers in the safety rule's order, whatever order they arrive in.
+    @Test func liveSessionGoesBeforeUnknownAndSecrets() {
+        var w = worktree("w1", safe: true)
+        w.path = "/p/w1"
+        w.blockers = ["live_sessions_unknown", "secret_like_ignored_files"]
+        let r = Merge.relabel(leftovers([w]), liveCwds: ["/p/w1"], resolve: { $0 })
+        #expect(r.worktrees[0].blockers == ["live_session", "live_sessions_unknown", "secret_like_ignored_files"])
+    }
+
+    /// A later fast scan that reads the folder again does not clear it: sessions may have run unseen,
+    /// and only a full scan has fresh git facts.
+    @Test func unknownStaysUntilTheNextFullScan() {
+        var full: Report? = report(leftovers: leftovers([worktree("w1", safe: true)]))
+        var bad = report()
+        bad.stats.sessionsDirError = "Permission denied"
+        _ = Merge.step(full: &full, fast: bad, resolve: { $0 })
+        let later = Merge.step(full: &full, fast: report(), resolve: { $0 })
+        #expect(later.leftovers?.worktrees[0].blockers == ["live_sessions_unknown"])
     }
 }

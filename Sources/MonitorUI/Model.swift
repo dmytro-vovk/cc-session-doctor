@@ -109,7 +109,8 @@ public enum Merge {
     /// someone just started working in stops showing as safe. Never removes it: a session that
     /// ended may have left changes only a new full scan (fresh git facts) can see.
     /// With `liveUnknown` (the fast scan could not read the sessions folder) every worktree gets
-    /// `live_sessions_unknown` instead, since any of them may be in use.
+    /// `live_sessions_unknown` instead, since any of them may be in use. Like `live_session` it stays
+    /// until the next full scan: sessions may have run unseen meanwhile.
     /// `resolve` is `realpath` in production (which can block on a stalled mount); the app passes a
     /// lookup precomputed off the main actor.
     static func relabel(_ l: Leftovers, liveCwds: [String], liveUnknown: Bool = false,
@@ -121,8 +122,7 @@ public enum Merge {
             guard !w.blockers.contains("git_error") else { return w }
             if liveUnknown {
                 if !w.blockers.contains("live_sessions_unknown") {
-                    let at = w.blockers.firstIndex(of: "secret_like_ignored_files") ?? w.blockers.endIndex
-                    w.blockers.insert("live_sessions_unknown", at: at)
+                    w.blockers = WorktreeSafety.ordered(w.blockers + ["live_sessions_unknown"])
                 }
                 return w
             }
@@ -130,8 +130,7 @@ public enum Merge {
             let wp = resolve(w.path)
             guard cwds.contains(where: { $0 == wp || $0.hasPrefix(wp + "/") }) else { return w }
             w.liveSession = true
-            let at = w.blockers.firstIndex(of: "secret_like_ignored_files") ?? w.blockers.endIndex
-            w.blockers.insert("live_session", at: at)
+            w.blockers = WorktreeSafety.ordered(w.blockers + ["live_session"])
             return w
         }
         l.safeWorktreeBytes = l.worktrees.filter(\.safeToRemove).reduce(0) { $0 + $1.sizeBytes }
