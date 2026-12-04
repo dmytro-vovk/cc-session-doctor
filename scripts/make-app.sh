@@ -11,14 +11,17 @@ BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 APP="dist/CCSessionMonitor.app"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/CCSessionMonitor"
+# Rendered from assets/icon-master.svg by scripts/make-icon.sh.
+cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>CCSessionMonitor</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIdentifier</key><string>local.cc-session-monitor</string>
   <key>CFBundleName</key><string>CC Session Monitor</string>
   <key>CFBundlePackageType</key><string>APPL</string>

@@ -59,6 +59,10 @@ worktrees can be shown as rows or as one hint line from the gear menu. "Open win
 Worktrees, Transcript folders), sortable tables with a filter, and a detail pane whose
 only actions are Reveal in Finder and Copy. Requires macOS 15.
 
+App icon: `assets/icon-master.svg`; `scripts/make-icon.sh` renders it into
+`assets/AppIcon.icns` (bundled by `make-app.sh`) and the website's icons (needs
+`rsvg-convert` from librsvg). Website: `site/` (see `site/README.md`).
+
 Snapshots from built-in sample data (no scan):
 `CCSessionMonitor --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]`
 and `CCSessionMonitor --snapshot out.png --window sessions|tasks|health|worktrees|folders [--select <row id>]`.
