@@ -69,7 +69,7 @@ struct DetailView: View {
         }
         .onChange(of: selectedId) { note = nil }
         .onChange(of: section) { note = nil }
-        .onDisappear { noteTimer?.cancel(); noteTimer = nil }
+        .onDisappear { noteTimer?.cancel(); noteTimer = nil; note = nil } // no timer left to clear it
     }
 
     func run(_ a: RowAction) {

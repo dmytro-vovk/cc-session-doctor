@@ -46,3 +46,4 @@
 - docs/superpowers/plans/2026-12-03-popover-and-window.md:282 — sample code uses non-optional `sizeBytes` (Fable).
 - Sources/MonitorUI/Summaries.swift:69 — `emptyText` interpolates `sessionsDirError` uncapped (the status line now clips it) (Gemini).
 - Sources/SessionMonitorCore/Leftovers.swift (`diskUsage`) — `kb * 1024` has no overflow guard (Gemini).
+- Sources/SessionMonitorCore/Leftovers.swift (`diskUsage`) — a worktree whose top folder is unreadable gets `du` 0, shown as 0 rather than `?` (Fable).
