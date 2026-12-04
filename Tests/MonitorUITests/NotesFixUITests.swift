@@ -100,6 +100,17 @@ import Testing
     }
 }
 
+@Suite struct RelabelPartialTests {
+    /// A partly readable sessions folder still names the worktrees its readable sessions are in.
+    @Test func unknownStillMarksTheLiveSessionsThatWereRead() {
+        var w = worktree("w1", safe: true)
+        w.path = "/p/w1"
+        let r = Merge.relabel(leftovers([w]), liveCwds: ["/p/w1"], liveUnknown: true, resolve: { $0 })
+        #expect(r.worktrees[0].blockers == ["live_session", "live_sessions_unknown"])
+        #expect(r.worktrees[0].liveSession)
+    }
+}
+
 @Suite struct RelabelOrderTests {
     /// Relabel keeps the blockers in the safety rule's order, whatever order they arrive in.
     @Test func liveSessionGoesBeforeUnknownAndSecrets() {

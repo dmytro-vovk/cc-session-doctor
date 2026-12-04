@@ -120,11 +120,9 @@ public enum Merge {
         l.worktrees = l.worktrees.map { w in
             var w = w
             guard !w.blockers.contains("git_error") else { return w }
-            if liveUnknown {
-                if !w.blockers.contains("live_sessions_unknown") {
-                    w.blockers = WorktreeSafety.ordered(w.blockers + ["live_sessions_unknown"])
-                }
-                return w
+            if liveUnknown && !w.blockers.contains("live_sessions_unknown") {
+                // The sessions that were read still count (a folder can be readable but one file not).
+                w.blockers = WorktreeSafety.ordered(w.blockers + ["live_sessions_unknown"])
             }
             guard !w.blockers.contains("live_session") else { return w }
             let wp = resolve(w.path)

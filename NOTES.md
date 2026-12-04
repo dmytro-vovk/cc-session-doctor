@@ -41,3 +41,10 @@
 - Sources/MonitorUI/Model.swift (`Merge.relabel`) — worktrees newly blocked after a fast scan are not re-sorted, so the safe-first order goes stale until the next full scan (Fable).
 - Tests/SessionMonitorCoreTests — chmod-000 tests for an unreadable sessions folder would not make it unreadable when run as root (Fable).
 - Sources/SessionMonitorCore/Scanner.swift, Sources/MonitorUI/Attention.swift — two live pids sharing one session id (one session resumed in two processes) give two Sessions rows with the same transcript facts; tasks and the flagged row take the first pid's name/cwd (Fable).
+- Sources/MonitorUI/Attention.swift, Summaries.swift, ccsm/main.swift — when one session file is unreadable but others were read, the status line, toolbar text, Sessions badge and ccsm header show only "Can't read live sessions" and hide the known counts (worktree blocking is right) (Fable P2, 2026-12-04).
+- Sources/SessionMonitorCore/LiveSession.swift (`list`) — an entry that can never be a session file (directory named `12.json`, self-looping symlink) is reported as unreadable, so `live_sessions_unknown` stays until it is removed by hand; fails closed (Fable P2).
+- Sources/SessionMonitorCore/LiveSession.swift (`decode`) — a pid with a fraction below double precision (`5.00000000000000000001`) still decodes as 5; harmless, it is 5 to within precision (Codex, Fable P2).
+- Sources/MonitorUI/Model.swift:59 — `Merge.combine` copies `openTasksInEndedSessions` from the last full scan whatever the fast scan's `sessionsDirError` says (Fable).
+- Sources/MonitorUI/Summaries.swift — with live sessions unknown, the Tasks toolbar text and badge still show counts (`0 open · 0 stuck`) (Gemini).
+- Sources/SessionMonitorCore/LiveSession.swift (`decode`, `ms`) — time fields take JSON booleans as 0 / 0.001 s (Gemini).
+- Sources/ccsm/main.swift — the CLI's own `dur` traps on infinite or huge values in `Int(s / 86400)` (Codex, Fable).

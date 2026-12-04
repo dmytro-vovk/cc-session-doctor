@@ -31,6 +31,8 @@ import Testing
         var s = LiveSession(pid: getpid(), sessionId: "S")
         s.fileModifiedAt = p - 3600
         #expect(!ProcessProbe.isAlive(s))
+        s.fileModifiedAt = p - 30 // the minute of slack for startedAt does not apply to the file time
+        #expect(!ProcessProbe.isAlive(s))
         s.fileModifiedAt = p + 5
         #expect(ProcessProbe.isAlive(s))
         s.startedAt = p - 1 // startedAt, when present, still decides

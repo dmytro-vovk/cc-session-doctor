@@ -100,20 +100,27 @@ public enum ProcessProbe {
     }
 
     /// Slack between a session's `startedAt` and its process's start time.
-    static let startSlack = 60.0
+    public static let startSlack = 60.0
 
     /// False when the process started more than a minute after the session did: the PID was reused.
     /// True when either time is unknown.
-    public static func matches(processStart: Double?, sessionStartedAt: Double?) -> Bool {
+    public static func matches(processStart: Double?, sessionStartedAt: Double?, slack: Double = startSlack) -> Bool {
         guard let p = processStart, let s = sessionStartedAt else { return true }
-        return p <= s + startSlack
+        return p <= s + slack
     }
+
+    /// Slack between a session file's last write and its process's start: both come from the kernel's
+    /// clock and the process always starts before it writes, so only rounding is allowed for.
+    static let fileTimeSlack = 1.0
 
     /// Whether this session's own process is still running (not just some process with the same PID).
     /// Without `startedAt` the file's last write stands in: the session's process wrote it, so it started
     /// before then; a process that took the pid over started after.
     public static func isAlive(_ s: LiveSession) -> Bool {
-        isAlive(pid: s.pid) && matches(processStart: startTime(pid: s.pid), sessionStartedAt: s.startedAt ?? s.fileModifiedAt)
+        guard isAlive(pid: s.pid) else { return false }
+        let p = startTime(pid: s.pid)
+        if let started = s.startedAt { return matches(processStart: p, sessionStartedAt: started) }
+        return matches(processStart: p, sessionStartedAt: s.fileModifiedAt, slack: fileTimeSlack)
     }
 }
 
