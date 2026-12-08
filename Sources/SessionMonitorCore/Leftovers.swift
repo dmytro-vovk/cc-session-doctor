@@ -631,28 +631,34 @@ public struct FolderInventory: Sendable, Equatable {
 extension TranscriptFolders {
     /// `knownCwds`: transcript path → cwd already read by this scan (a session id may have files in two folders).
     public static func inventory(projectsRoot: URL, knownCwds: [String: String]) -> [FolderInventory] {
-        let fm = FileManager.default
         let known = Dictionary(knownCwds.map { (URL(fileURLWithPath: $0.key).standardizedFileURL.path, $0.value) },
                                uniquingKeysWith: { a, _ in a })
-        let names = ((try? fm.contentsOfDirectory(atPath: projectsRoot.path)) ?? []).sorted()
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: projectsRoot.path)) ?? []).sorted()
         return names.compactMap { name in
             let dir = projectsRoot.appendingPathComponent(name)
             var st = stat()
             guard lstat(dir.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return nil }
-            let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileAllocatedSizeKey])) ?? [])
-                .filter { $0.pathExtension == "jsonl" }.sorted { $0.path < $1.path }
-            let sessions = files.map { f -> FolderSession in
-                let id = f.deletingPathExtension().lastPathComponent
-                let v = try? f.resourceValues(forKeys: [.contentModificationDateKey, .fileAllocatedSizeKey])
-                let cwd = known[f.standardizedFileURL.path] ?? firstCwd(f)
-                let sub = dir.appendingPathComponent(id)
-                return FolderSession(id: id, path: f.path, cwd: cwd, cwdState: cwd.map(cwdState) ?? .undetermined,
-                                     bytes: Int64(v?.fileAllocatedSize ?? 0) + treeSize(sub),
-                                     lastModified: v?.contentModificationDate?.timeIntervalSince1970)
-            }
-            var isDir: ObjCBool = false
-            let memory = fm.fileExists(atPath: dir.appendingPathComponent("memory").path, isDirectory: &isDir) && isDir.boolValue
-            return FolderInventory(name: name, path: dir.path, sessions: sessions, hasMemory: memory, sizeBytes: treeSize(dir))
+            return folder(at: dir, knownCwds: known)
         }
+    }
+
+    /// One transcript folder, each transcript's cwd from `knownCwds` (standardized path → cwd) or its first
+    /// lines. Also used by the removal step to check a gone folder again.
+    public static func folder(at dir: URL, knownCwds known: [String: String] = [:]) -> FolderInventory {
+        let fm = FileManager.default
+        let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileAllocatedSizeKey])) ?? [])
+            .filter { $0.pathExtension == "jsonl" }.sorted { $0.path < $1.path }
+        let sessions = files.map { f -> FolderSession in
+            let id = f.deletingPathExtension().lastPathComponent
+            let v = try? f.resourceValues(forKeys: [.contentModificationDateKey, .fileAllocatedSizeKey])
+            let cwd = known[f.standardizedFileURL.path] ?? firstCwd(f)
+            let sub = dir.appendingPathComponent(id)
+            return FolderSession(id: id, path: f.path, cwd: cwd, cwdState: cwd.map(cwdState) ?? .undetermined,
+                                 bytes: Int64(v?.fileAllocatedSize ?? 0) + treeSize(sub),
+                                 lastModified: v?.contentModificationDate?.timeIntervalSince1970)
+        }
+        var isDir: ObjCBool = false
+        let memory = fm.fileExists(atPath: dir.appendingPathComponent("memory").path, isDirectory: &isDir) && isDir.boolValue
+        return FolderInventory(name: dir.lastPathComponent, path: dir.path, sessions: sessions, hasMemory: memory, sizeBytes: treeSize(dir))
     }
 }

@@ -1,0 +1,180 @@
+import Foundation
+
+/// Runs removal steps one at a time. Each item is checked again right before its step with the listing's rules;
+/// a changed item is skipped and nothing of it is touched. Files only go to the Trash (`trash`); nothing is
+/// deleted outright.
+public struct Remover {
+    public var roots: RemovalRoots
+    /// Called before every item: who is live now.
+    public var recheck: () -> RecheckContext
+    public var trash: (URL) throws -> URL?
+    /// Clock for the worktree's `recently_active` check.
+    public var now: () -> Double = { Date().timeIntervalSince1970 }
+
+    public init(roots: RemovalRoots, recheck: @escaping () -> RecheckContext,
+                trash: @escaping (URL) throws -> URL? = Trash.system) {
+        self.roots = roots; self.recheck = recheck; self.trash = trash
+    }
+
+    /// Worktrees, then branches (a worktree's own branch after it), gone folders, transcripts (a transcript
+    /// inside a gone folder is then already in the Trash), leftovers. Duplicates dropped.
+    public static func ordered(_ items: [RemovalItem]) -> [RemovalItem] {
+        func rank(_ i: RemovalItem) -> Int {
+            switch i {
+            case .worktree: 0
+            case .branch: 1
+            case .goneFolder: 2
+            case .transcript: 3
+            case .leftover: 4
+            }
+        }
+        var seen = Set<RemovalItem>()
+        return items.filter { seen.insert($0).inserted }.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
+    /// `progress(done, total)` before each item.
+    public func run(_ items: [RemovalItem], progress: (Int, Int) -> Void = { _, _ in }) -> [RemovalResult] {
+        var batch = Batch()
+        let list = Self.ordered(items)
+        var out: [RemovalResult] = []
+        for (n, item) in list.enumerated() {
+            progress(n, list.count)
+            let ctx = recheck()
+            switch item {
+            case let .worktree(path, repo): out.append(worktree(path, repo: repo, ctx, &batch))
+            case let .branch(repo, name, tip, after): out.append(branch(repo: repo, name: name, tip: tip, after: after, &batch))
+            case let .transcript(id, paths): out.append(transcript(id, paths, ctx, &batch))
+            case let .goneFolder(path): out.append(goneFolder(path, ctx, &batch))
+            case let .leftover(kind, id, path): out.append(leftover(kind, id, path, ctx, &batch))
+            }
+        }
+        progress(list.count, list.count)
+        return out
+    }
+
+    /// What earlier steps of this batch did.
+    struct Batch {
+        /// Resolved original paths now in the Trash (resolved before the move, so a listing that gave
+        /// `/var/...` and one that gave `/private/var/...` still match).
+        var trashed: [String] = []
+        /// Resolved paths of worktrees removed (folder and git record).
+        var removedWorktrees: Set<String> = []
+        /// The path went to the Trash with an earlier item (itself or a folder holding it).
+        func covers(_ p: String) -> Bool {
+            let s = WorktreeInspector.resolved(p) // gone now: resolves its deepest existing ancestor, then appends the rest
+            return trashed.contains { s == $0 || s.hasPrefix($0 + "/") }
+        }
+    }
+
+    /// One path to move, with the guard it must pass again right before the move.
+    struct Part {
+        var path: String
+        var root: String
+        var kind: RemovalGuard.Kind
+        var direct = false
+    }
+
+    func inUse(_ id: String, _ ctx: RecheckContext) -> String? {
+        if ctx.live.unknown { return "live sessions could not be read" }
+        return ctx.live.sessionIds.contains(id) ? "is in use" : nil
+    }
+
+    /// Moves parts to the Trash in order, each re-checked by `RemovalGuard` immediately before its move (the
+    /// item's own checks may have taken seconds); stops at the first refusal or failure.
+    func moveAll(_ parts: [Part], _ item: RemovalItem, _ batch: inout Batch) -> RemovalResult {
+        var out: [TrashedPath] = []
+        for part in parts {
+            let name = (part.path as NSString).lastPathComponent
+            var why: String?
+            if let refusal = RemovalGuard.refusal(part.path, root: part.root, kind: part.kind, direct: part.direct) {
+                why = "\(name) \(refusal)"
+            } else {
+                let resolved = WorktreeInspector.resolved(part.path)
+                do {
+                    let to = try trash(URL(fileURLWithPath: part.path))
+                    batch.trashed.append(resolved)
+                    out.append(TrashedPath(original: part.path, inTrash: to?.path))
+                } catch {
+                    why = "could not move \(name) to the Trash (\(error.localizedDescription)); nothing deleted"
+                }
+            }
+            if let why {
+                return RemovalResult(item: item, outcome: out.isEmpty ? .skipped(why) : .partial("moved \(out.count) of \(parts.count); " + why),
+                                     trashed: out)
+            }
+        }
+        return RemovalResult(item: item, outcome: .removed, trashed: out)
+    }
+
+    // MARK: steps
+
+    func transcript(_ id: String, _ paths: [String], _ ctx: RecheckContext, _ batch: inout Batch) -> RemovalResult {
+        let item = RemovalItem.transcript(sessionId: id, paths: paths)
+        func skip(_ s: String) -> RemovalResult { RemovalResult(item: item, outcome: .skipped(s)) }
+        guard !paths.isEmpty else { return skip("has no transcript file") }
+        if let why = inUse(id, ctx) { return skip(why) }
+        var todo: [Part] = []
+        for p in paths {
+            guard (p as NSString).lastPathComponent == id + ".jsonl" else { return skip("\(p) is not \(id).jsonl") }
+            let folder = (p as NSString).deletingPathExtension
+            for (path, kind) in [(p, RemovalGuard.Kind.regularFile), (folder, .directory)] {
+                if RemovalGuard.isAbsent(path) {
+                    if batch.covers(path) || kind == .directory { continue } // trashed with its folder; or no `<id>/` folder
+                    return skip("\((path as NSString).lastPathComponent) is no longer there")
+                }
+                if let why = RemovalGuard.refusal(path, root: roots.projects, kind: kind) {
+                    return skip("\((path as NSString).lastPathComponent) \(why)")
+                }
+                todo.append(Part(path: path, root: roots.projects, kind: kind))
+            }
+        }
+        return moveAll(todo, item, &batch)
+    }
+
+    func goneFolder(_ path: String, _ ctx: RecheckContext, _ batch: inout Batch) -> RemovalResult {
+        let item = RemovalItem.goneFolder(path: path)
+        func skip(_ s: String) -> RemovalResult { RemovalResult(item: item, outcome: .skipped(s)) }
+        if let why = RemovalGuard.refusal(path, root: roots.projects, kind: .directory, direct: true) { return skip(why) }
+        // The per-file cwd check again (first lines only), and the memory rule.
+        let f = TranscriptFolders.folder(at: URL(fileURLWithPath: path))
+        if f.hasMemory { return skip("holds a memory folder") }
+        guard f.removableWhole else { return skip("not every session's folder is known and gone") }
+        if ctx.live.unknown { return skip("live sessions could not be read") }
+        if let s = f.sessions.first(where: { ctx.live.sessionIds.contains($0.id) }) { return skip("has session \(s.id.prefix(8)) in use") }
+        return moveAll([Part(path: path, root: roots.projects, kind: .directory, direct: true)], item, &batch)
+    }
+
+    func leftover(_ kind: SessionLeftover.Kind, _ id: String, _ path: String, _ ctx: RecheckContext,
+                  _ batch: inout Batch) -> RemovalResult {
+        let item = RemovalItem.leftover(kind: kind, sessionId: id, path: path)
+        func skip(_ s: String) -> RemovalResult { RemovalResult(item: item, outcome: .skipped(s)) }
+        if let why = inUse(id, ctx) { return skip(why) }
+        switch kind {
+        case .fileHistory, .sessionEnv:
+            guard (path as NSString).lastPathComponent == id else { return skip("is not session \(id.prefix(8))'s folder") }
+            let root = kind == .fileHistory ? roots.fileHistory : roots.sessionEnv
+            if let why = RemovalGuard.refusal(path, root: root, kind: .directory, direct: true) { return skip(why) }
+            return moveAll([Part(path: path, root: root, kind: .directory, direct: true)], item, &batch)
+        case .taskOutput:
+            // `<tmpRoot>/<folder>/<session id>/tasks/`: its regular files only; links (to subagent transcripts) stay.
+            let sessionDir = (path as NSString).deletingLastPathComponent
+            guard (path as NSString).lastPathComponent == "tasks", (sessionDir as NSString).lastPathComponent == id
+            else { return skip("is not session \(id.prefix(8))'s tasks folder") }
+            if let why = RemovalGuard.refusal(path, root: roots.tmpRoot, kind: .directory) { return skip(why) }
+            let files = SessionFiles.children(path).map(\.1)
+                .filter { RemovalGuard.refusal($0, root: roots.tmpRoot, kind: .regularFile) == nil }
+            return moveAll(files.map { Part(path: $0, root: roots.tmpRoot, kind: .regularFile) }, item, &batch)
+        }
+    }
+
+    /// Task 3.
+    func worktree(_ path: String, repo: String, _ ctx: RecheckContext, _ batch: inout Batch) -> RemovalResult {
+        RemovalResult(item: .worktree(path: path, repo: repo), outcome: .skipped("not implemented"))
+    }
+
+    /// Task 4.
+    func branch(repo: String, name: String, tip: String, after: String?, _ batch: inout Batch) -> RemovalResult {
+        RemovalResult(item: .branch(repo: repo, name: name, tip: tip, afterWorktree: after), outcome: .skipped("not implemented"))
+    }
+}
