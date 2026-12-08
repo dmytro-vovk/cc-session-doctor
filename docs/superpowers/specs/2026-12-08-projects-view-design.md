@@ -121,7 +121,10 @@ Notes:
     main and subagent files. That is a cache-format change (`fileVersion` bump).
   - `recently_active`: the worktree's git admin files (`index`, `HEAD`, `logs/HEAD` in the
     admin dir named by the `gitdir:` line of the worktree's `.git` file, which is not always
-    `<repo>/.git/worktrees/<name>`) changed in the last 30 minutes. A long build that touches none of
+    `<repo>/.git/worktrees/<name>`; a relative path, as git writes with
+    `worktree.useRelativePaths`, is resolved against the worktree folder) changed in the last
+    30 minutes. A missing or unreadable `.git` file or admin dir counts as recently active
+    (fails closed). A long build that touches none of
     them is covered only by `in_use_by_session`.
   - `locked`: `git worktree list --porcelain` reports it locked.
   - `not_a_worktree`: not in the repo's `git worktree list` (shown under "No repo").
@@ -203,7 +206,7 @@ the name, muted details at the right edge (size, age, the session or checkout it
    row each ("File history of 14 sessions · 61 MB"), expandable to one line per session.
 6. **Folders of gone worktrees**: transcript folders whose cwd was a worktree of this repo
    that no longer exists, one row per folder (sessions, size, age). Their sessions also appear
-   in Transcripts. Ticking the folder ticks its transcript rows and the reverse does not; sizes
+   in Transcripts. Ticking the folder ticks its transcript rows; unticking any of those rows unticks the folder; sizes
    and counts count each file once; a step that finds its item already trashed by an earlier
    step in the same batch counts it as done, not skipped.
 
@@ -239,8 +242,10 @@ and follow the name.
 ### Selection and preview
 
 - Selectable rows get a checkbox. Nothing starts ticked. "Select all safe" ticks safe
-  worktrees, merged branches (with their worktree when they have one) and leftover rows;
-  never transcripts and never gone folders.
+  worktrees, merged branches that do not track an existing upstream ref (with their worktree
+  when they have one) and leftover rows; never transcripts and never gone folders. A safe
+  worktree whose own branch tracks an existing upstream is ticked alone: the worktree goes,
+  the branch stays.
 - A bar at the bottom: "N selected · size", "Select all safe", "Review and move to Trash…".
 - **Preview sheet** lists every step per item, what is lost and where it goes; the only
   removing control is in the sheet.
