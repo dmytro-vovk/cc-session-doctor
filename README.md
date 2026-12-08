@@ -1,9 +1,9 @@
 # cc-session-monitor
 
-Read-only scanner for Claude Code sessions (CLI and desktop Code tab): what is live, what
+Scanner for Claude Code sessions (CLI and desktop Code tab): what is live, what
 waits on you, which background tasks are stuck, which sessions are too long or token-heavy,
 and which worktrees and transcript folders are left behind. Research and design notes:
-[HANDOFF.md](HANDOFF.md).
+[HANDOFF.md](HANDOFF.md). It changes nothing on its own: the Projects view can move items you tick to the Trash, after a preview.
 
 Prototype stage: a headless CLI. A UI (menubar or web) can read its JSON later, and the
 `SessionMonitorCore` library is self-contained so it can move into cc-usage-stats.
@@ -52,7 +52,7 @@ when sessions are waiting on you or background tasks are stuck. Live data refres
 every 10 min, and from the refresh button. The app keeps a transcript cache, so each scan
 reads only bytes appended since the last one (on the author's machine: first-ever full scan
 ~5 s for 5.5 GB, later scans ~50-130 ms). The cache is saved after each full scan and on
-quit, and loaded at launch (~0.3 s), so a restart does not read everything again. Read-only.
+quit, and loaded at launch (~0.3 s), so a restart does not read everything again. The scan itself is read-only.
 
 The menu bar popover lists only what needs you: sessions waiting on you and stuck
 background tasks ("All clear" otherwise). Flagged live sessions and safe-to-remove
@@ -70,13 +70,13 @@ else is listed under "No repo". A project's page groups, in order: Live, Worktre
 Branches, Transcripts (more than 20 ended ones fold), Leftovers of ended sessions (file
 history, task output, session folders) and Folders of gone worktrees. Colours follow GitHub:
 green in use or open, purple safe to remove or merged, amber needs a look, red stuck or
-broken, gray idle or unknown. It is read-only: the details pane offers only Reveal in Finder
-and Copy, and nothing is removed. Session titles come from Claude Code's `custom-title.json`
+broken, gray idle or unknown. Rows that are safe to remove have a checkbox (nothing starts ticked); "Select all safe" ticks safe worktrees, merged branches that do not track an existing upstream, and leftovers, never transcripts or folders. "Review and move to Trash…" opens a preview with every step and what each item loses (a worktree's ignored files are listed). Each item is checked again right before its step and skipped if anything changed. Worktrees, transcripts, gone folders and leftovers go to the Trash (restore from there; a worktree comes back as a plain folder, transcripts work only at their original path); a merged branch is deleted with `git update-ref -d` pinned to the tip the preview showed, and its `branch.<name>` settings are removed. Session titles come from Claude Code's `custom-title.json`
 and are held in memory only (never cached, never in `--json`).
 
 Snapshots from built-in sample data (no scan):
 `CCSessionMonitor --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]`
-and `CCSessionMonitor --snapshot out.png --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>]`.
+and `CCSessionMonitor --snapshot out.png --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>] [--tick all-safe]`
+and `CCSessionMonitor --snapshot out.png --sheet preview|results [--project <id>]`.
 
 ## What it reads
 
@@ -84,10 +84,9 @@ and `CCSessionMonitor --snapshot out.png --window projects|sessions|tasks|health
 |---|---|
 | `~/.claude/sessions/<pid>.json` + `kill(pid, 0)` | Live sessions. `status` is `idle` / `busy` / `waiting` (with `waitingFor`, e.g. `input needed`) in 2.1.334. Files whose PID is gone, or whose PID now belongs to a process started after the session (after its `startedAt`, or after the file's last write when that is missing), are reported as `staleSessionFiles`. A file that exists but cannot be read sets `stats.sessionsDirError`. |
 | `~/.claude/projects/*/<session>.jsonl` | Timestamps, cwd, token usage, compactions, background tasks. Subagents from `<session>/subagents/*.jsonl`. |
-| `git` in each `<repo>/.claude/worktrees/*` (one nested level too) | Leftover worktrees. Runs with `GIT_OPTIONAL_LOCKS=0`, never writes. |
+| `git` in each `<repo>/.claude/worktrees/*` (one nested level too) | Leftover worktrees. Runs with `GIT_OPTIONAL_LOCKS=0`. Writes only when you confirm a removal in the Projects view: `git worktree remove` (after the folder is in the Trash), `git update-ref -d` and `git config --remove-section`, all with the repo's hooks off. |
 
-It never kills anything, deletes nothing but its own leftover temporary cache files, and never
-stores transcript content. It writes only its own cache file (app always, CLI with `--cache`). Output goes to stdout only; background-task labels are the first line of the command.
+It never kills anything and never stores transcript content. Apart from its own cache files, it changes files only when you confirm a removal in the Projects view's preview, and then it moves them to the Trash; nothing is deleted outright. It writes only its own cache file (app always, CLI with `--cache`). Output goes to stdout only; background-task labels are the first line of the command.
 
 ## Report sections
 
@@ -135,4 +134,4 @@ Thresholds are the starting points from the research and are included in the rep
 ## Not yet
 
 Repeated hook-block detection, hooks-based live events,
-`claude agents --json`, and any cleanup action.
+`claude agents --json`, stopping tasks, and any automatic or scheduled removal.
