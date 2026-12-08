@@ -77,3 +77,21 @@
 - Sources/SessionMonitorCore/Projects.swift:165 — `readTitle` accepts a session folder linked to a directory inside the same project folder; the comment says no link is followed (Fable).
 - Sources/SessionMonitorCore/Projects.swift:167 — `readTitle` reads `custom-title.json` with no size limit (Fable).
 - Sources/MonitorUI/ProjectRows.swift:69 — stuck background tasks under a gone project do not make the gone row `.attention` (Fable).
+- Phase 2 plan review (2026-12-08), pre-existing or deferred:
+  - Sources/SessionMonitorCore/Leftovers.swift:570 — `firstCwd` / `TranscriptFolders` read through a symlinked `.jsonl` (Codex, Fable).
+  - Sources/SessionMonitorCore/Leftovers.swift:413 — `recently_active` accepts a partly readable admin dir (newest of the files it could stat) (Codex).
+  - Sources/SessionMonitorCore/SampleReports.swift:73 — sample `WorktreeReport.repo` is the short name, not the repo path (Gemini).
+  - Sources/SessionMonitorCore/SessionFiles.swift:23 — `isInside` does not refuse a trailing `/` (phase 2's `RemovalGuard` does) (Gemini).
+  - Sources/MonitorUI/Window/MainWindow.swift:48 — `storedProject` is set in `onAppear`, so the first render can show another project (Gemini).
+  - Sources/SessionMonitorCore/Branches.swift:63 — a branch whose worktree is mid-rebase/bisect (detached) is not counted as checked out (Fable).
+  - Sources/SessionMonitorCore/Leftovers.swift:221 — `discover` never inspects worktrees nested inside worktrees (phase 2 refuses to remove a worktree holding one) (Fable).
+  - Sources/SessionMonitorCore/Leftovers.swift:555 — `cwdState` says "gone" for an absent mount point outside `/Volumes` (Fable).
+  - Sources/SessionMonitorCore/SessionFiles.swift:71 — `regularBytes` counts nested files under `tasks/`; removal moves only direct regular files (Fable).
+  - Sources/SessionMonitorCore/Leftovers.swift:47 — `safeToRemove` ignores commits reachable only from the worktree HEAD's reflog; a branch with no upstream never counts as unpushed (Fable).
+  - Phase 2 removal results live only in the sheet: if the window switches section mid-run the sheet goes and the results are not shown (Fable P2-5, deferred).
+  - Phase 2: a check-then-act window of milliseconds remains before each move / `git worktree remove` / `update-ref` (Codex P1s, accepted; see the plan's "Accepted residual races").
+  - Sources/MonitorUI/ProjectRows.swift:130 — on the gone page, a session with one transcript in a removable folder and a copy elsewhere shows no row for the other copy (Codex, plan re-review).
+  - Phase 2 plan, Task 3: a worktree holding another registered worktree lists as safe and is ticked by "Select all safe", but the step always skips it (Fable round 2 N2, deferred).
+  - Phase 2 plan, Task 6: `coveredByFolders` keys on `removableWhole`, so a gone folder with one live session hides its ended sessions' transcript rows (Fable round 2 N3, deferred).
+  - Sources/MonitorUI/ProjectRows.swift:125 — `page("gone:<path>")` is public and returns row ids that duplicate the `goneId` page; no caller uses it (Fable, plan re-review).
+  - Tests/MonitorUITests/ProjectRowsTests.swift:49 — after phase 2's change `rowIdsAreUniqueAcrossTheSection` has no assertion that `list` is non-empty (Fable, plan re-review).
