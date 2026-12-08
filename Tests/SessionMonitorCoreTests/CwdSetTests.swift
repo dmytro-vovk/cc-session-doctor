@@ -13,6 +13,15 @@ import Testing
         #expect(s.cwds == ["/r", "/r/.claude/worktrees/agent-a", "/r/sub"])
     }
 
+    @Test func nestedToolInputCwdIsNotTheLinesCwd() throws {
+        let d = try TempDir()
+        let line = #"{"type":"user","message":{"content":[{"type":"tool_use","input":{"cwd":"/nested"}}]},"cwd":"/top","sessionId":"S1","timestamp":"\#(ts(0))"}"#
+        let f = try d.write("p/S1.jsonl", line + "\n")
+        let s = try TranscriptScanner.scan(url: f)
+        #expect(s.cwd == "/top")
+        #expect(s.cwds == ["/top"])
+    }
+
     @Test func everyDistinctCwdIsKeptOnce() throws {
         let d = try TempDir()
         let f = try d.writeJSONL("p/S1.jsonl", (0..<100).map { userPrompt(Double($0), cwd: "/r/\($0 % 50)") })

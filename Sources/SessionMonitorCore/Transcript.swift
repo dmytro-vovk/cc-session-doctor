@@ -274,7 +274,9 @@ struct TaskTracker: Codable {
 enum CwdSet {
     /// The `cwd` of a line, if it has one. Escapes or `"cwd": "` spacing defeat the raw scan; then a full parse.
     static func cwd(in line: LineView) -> String? {
-        if let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty { return c }
+        // The raw scan only counts before the first `"message":`: a tool input further in may carry its own `"cwd"`.
+        if let k = line.find("\"cwd\":\"", from: 0), line.find("\"message\":", from: 0).map({ k < $0 }) ?? true,
+           let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty { return c }
         if line.contains("\"cwd\""), let c = line.json()?["cwd"] as? String, !c.isEmpty { return c }
         return nil
     }
