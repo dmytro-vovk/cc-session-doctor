@@ -155,9 +155,12 @@ public enum ProjectBuilder {
     }
 
     public static func readTitle(transcriptPath: String) -> String? {
-        let f = (transcriptPath as NSString).deletingPathExtension + "/custom-title.json"
+        let folder = (transcriptPath as NSString).deletingPathExtension
+        let f = folder + "/custom-title.json"
         var st = stat()
-        guard lstat(f, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, // a link is never followed
+        // Neither the session folder nor the file may be a link out of the transcript's directory.
+        guard SessionFiles.isInside(f, root: (transcriptPath as NSString).deletingLastPathComponent),
+              lstat(f, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG,
               let d = FileManager.default.contents(atPath: f),
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let t = o["customTitle"] as? String, !t.isEmpty else { return nil }

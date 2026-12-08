@@ -164,6 +164,16 @@ private func mkRepo(_ u: URL) throws {
     }
 }
 
+@Suite struct LinkedSessionFolderTitleTests {
+    @Test func linkedSessionFolderIsNotRead() throws {
+        let d = try TempDir()
+        try d.write("elsewhere/custom-title.json", #"{"customTitle":"Secret"}"#)
+        try FileManager.default.createDirectory(at: d.path("p"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: d.path("p/S1"), withDestinationURL: d.path("elsewhere"))
+        #expect(ProjectBuilder.readTitle(transcriptPath: d.path("p/S1.jsonl").path) == nil)
+    }
+}
+
 @Suite struct BranchWorktreeInputTests {
     let e = WorktreeEntry(path: "/r", head: nil, branch: "refs/heads/main", locked: false, bare: false)
 
