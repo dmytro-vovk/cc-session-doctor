@@ -17,16 +17,19 @@ public struct BranchInfo: Sendable, Equatable {
     /// The local branch of the same short name as the default (e.g. `main`).
     public var isDefaultLocal: Bool
     public var lastCommitAt: Double?
+    /// A symbolic ref (`alias -> main`): deleting it by sha would delete its target.
+    public var isSymref: Bool
 
     public init(name: String, tip: String, upstream: String?, upstreamExists: Bool, merged: Bool, noOwnCommits: Bool,
-                notInDefault: Int?, checkedOutAt: String?, isDefaultLocal: Bool, lastCommitAt: Double?) {
+                notInDefault: Int?, checkedOutAt: String?, isDefaultLocal: Bool, lastCommitAt: Double?, isSymref: Bool = false) {
         self.name = name; self.tip = tip; self.upstream = upstream; self.upstreamExists = upstreamExists
         self.merged = merged; self.noOwnCommits = noOwnCommits; self.notInDefault = notInDefault
         self.checkedOutAt = checkedOutAt; self.isDefaultLocal = isDefaultLocal; self.lastCommitAt = lastCommitAt
+        self.isSymref = isSymref
     }
 
     /// Merged, has moved since it was made, not the default's local counterpart, not checked out.
-    public var selectable: Bool { merged && !noOwnCommits && !isDefaultLocal && checkedOutAt == nil }
+    public var selectable: Bool { merged && !noOwnCommits && !isDefaultLocal && checkedOutAt == nil && !isSymref }
 }
 
 public enum BranchInspector {
@@ -48,7 +51,7 @@ public enum BranchInspector {
     /// nil when git fails.
     public static func list(repo: String, worktrees: [WorktreeEntry]) -> [BranchInfo]? {
         guard let out = Run.gitOut(["-C", repo, "for-each-ref",
-                                    "--format=%(refname)%00%(objectname)%00%(upstream)%00%(committerdate:unix)", "refs/heads"])
+                                    "--format=%(refname)%00%(objectname)%00%(upstream)%00%(committerdate:unix)%00%(symref)", "refs/heads"])
         else { return nil }
         let def = defaultRef(repo: repo)
         // refs/heads/<name> or refs/remotes/<remote>/<name>; <name> may contain '/'.
@@ -63,7 +66,7 @@ public enum BranchInspector {
         for w in worktrees { if let b = w.branch { checkedOut[b] = w.path } }
         return out.split(separator: "\n").compactMap { line -> BranchInfo? in
             let f = line.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
-            guard f.count == 4, f[0].hasPrefix("refs/heads/") else { return nil }
+            guard f.count == 5, f[0].hasPrefix("refs/heads/") else { return nil }
             let ref = f[0], name = String(ref.dropFirst("refs/heads/".count))
             let isMerged = merged.contains(ref)
             var noOwn = false
@@ -79,7 +82,7 @@ public enum BranchInspector {
             return BranchInfo(name: name, tip: f[1], upstream: f[2].isEmpty ? nil : f[2],
                               upstreamExists: !f[2].isEmpty && remotes.contains(f[2]), merged: isMerged,
                               noOwnCommits: noOwn, notInDefault: notIn, checkedOutAt: checkedOut[ref],
-                              isDefaultLocal: name == defShort, lastCommitAt: Double(f[3]))
+                              isDefaultLocal: name == defShort, lastCommitAt: Double(f[3]), isSymref: !f[4].isEmpty)
         }
     }
 }

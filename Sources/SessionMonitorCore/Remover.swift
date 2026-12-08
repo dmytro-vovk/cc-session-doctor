@@ -204,6 +204,44 @@ public struct Remover {
 
     /// Task 4.
     func branch(repo: String, name: String, tip: String, after: String?, _ batch: inout Batch) -> RemovalResult {
-        RemovalResult(item: .branch(repo: repo, name: name, tip: tip, afterWorktree: after), outcome: .skipped("not implemented"))
+        let item = RemovalItem.branch(repo: repo, name: name, tip: tip, afterWorktree: after)
+        func skip(_ s: String) -> RemovalResult { RemovalResult(item: item, outcome: .skipped(s)) }
+        if let w = after, !batch.removedWorktrees.contains(WorktreeInspector.resolved(w)) {
+            return skip("its worktree \((w as NSString).lastPathComponent) was not removed")
+        }
+        // The listing's rules, read again now.
+        guard let wts = WorktreeList.list(repo: repo), let all = BranchInspector.list(repo: repo, worktrees: wts) else {
+            return skip("git could not list the branches")
+        }
+        guard let b = all.first(where: { $0.name == name }) else { return skip("no longer exists") }
+        if b.isSymref { return skip("is a symbolic ref") }
+        guard b.tip == tip else { return skip("moved since the preview") }
+        if let at = b.checkedOutAt { return skip("checked out in \((at as NSString).lastPathComponent)") }
+        guard b.selectable else {
+            return skip(!b.merged ? "is no longer merged" : b.isDefaultLocal ? "is the default branch" : "has no own commits")
+        }
+        // The sha pins the tip: a branch that moved since the check is not deleted.
+        // `--no-deref`: never follow a symbolic ref to another branch (refused above; belt and braces).
+        guard Run.gitWrite(["-C", repo, "update-ref", "--no-deref", "-d", "refs/heads/" + name, tip]) != nil else {
+            return skip("git refused to delete it")
+        }
+        if BranchConfig.hasSection(repo: repo, branch: name),
+           Run.gitWrite(["-C", repo, "config", "--local", "--remove-section", "branch." + name]) == nil {
+            return RemovalResult(item: item, outcome: .partial("branch deleted; its branch.\(name) settings stay in the repo config"))
+        }
+        return RemovalResult(item: item, outcome: .removed)
+    }
+}
+
+enum BranchConfig {
+    /// The repo's own config has a `branch.<name>` section: a key `branch.<name>.<variable>` (the name may
+    /// contain dots, a variable never does).
+    static func hasSection(repo: String, branch name: String) -> Bool {
+        let out = Run.gitOut(["-C", repo, "config", "--local", "--null", "--list"]) ?? ""
+        let prefix = "branch.\(name)."
+        return out.split(separator: "\0").contains { e in
+            let key = e.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+            return key.hasPrefix(prefix) && !key.dropFirst(prefix.count).contains(".")
+        }
     }
 }
