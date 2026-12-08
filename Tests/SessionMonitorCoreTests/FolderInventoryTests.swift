@@ -41,8 +41,24 @@ import Testing
     @Test func knownCwdIsUsedWithoutReading() throws {
         let d = try TempDir()
         try d.writeJSONL("projects/-x/S1.jsonl", [["type": "summary"]])
-        let inv = TranscriptFolders.inventory(projectsRoot: d.path("projects"), knownCwds: ["S1": "/nowhere/at/all"])
+        let f = d.path("projects/-x/S1.jsonl").path
+        let inv = TranscriptFolders.inventory(projectsRoot: d.path("projects"), knownCwds: [f: "/nowhere/at/all"])
         #expect(inv[0].sessions[0].cwd == "/nowhere/at/all")
+    }
+
+    @Test func sameIdInTwoFoldersKeepsEachFilesCwd() throws {
+        let d = try TempDir()
+        let here = d.path("here")
+        try FileManager.default.createDirectory(at: here, withIntermediateDirectories: true)
+        try d.writeJSONL("projects/-a/S1.jsonl", [userPrompt(0, cwd: here.path)])
+        try d.writeJSONL("projects/-b/S1.jsonl", [userPrompt(0, cwd: d.path("gone").path)])
+        let known = [d.path("projects/-b/S1.jsonl").path: d.path("gone").path]
+        let inv = TranscriptFolders.inventory(projectsRoot: d.path("projects"), knownCwds: known)
+        let a = try #require(inv.first { $0.name == "-a" }), b = try #require(inv.first { $0.name == "-b" })
+        #expect(a.sessions[0].cwd == here.path)
+        #expect(b.sessions[0].cwd == d.path("gone").path)
+        #expect(!a.removableWhole)
+        #expect(b.removableWhole)
     }
 
     @Test func sessionBytesIncludeItsFolder() throws {

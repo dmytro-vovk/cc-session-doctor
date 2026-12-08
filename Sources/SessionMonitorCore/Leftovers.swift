@@ -625,8 +625,11 @@ public struct FolderInventory: Sendable, Equatable {
 }
 
 extension TranscriptFolders {
+    /// `knownCwds`: transcript path → cwd already read by this scan (a session id may have files in two folders).
     public static func inventory(projectsRoot: URL, knownCwds: [String: String]) -> [FolderInventory] {
         let fm = FileManager.default
+        let known = Dictionary(knownCwds.map { (URL(fileURLWithPath: $0.key).standardizedFileURL.path, $0.value) },
+                               uniquingKeysWith: { a, _ in a })
         let names = ((try? fm.contentsOfDirectory(atPath: projectsRoot.path)) ?? []).sorted()
         return names.compactMap { name in
             let dir = projectsRoot.appendingPathComponent(name)
@@ -637,7 +640,7 @@ extension TranscriptFolders {
             let sessions = files.map { f -> FolderSession in
                 let id = f.deletingPathExtension().lastPathComponent
                 let v = try? f.resourceValues(forKeys: [.contentModificationDateKey, .fileAllocatedSizeKey])
-                let cwd = knownCwds[id] ?? firstCwd(f)
+                let cwd = known[f.standardizedFileURL.path] ?? firstCwd(f)
                 let sub = dir.appendingPathComponent(id)
                 return FolderSession(id: id, path: f.path, cwd: cwd, cwdState: cwd.map(cwdState) ?? .undetermined,
                                      bytes: Int64(v?.fileAllocatedSize ?? 0) + treeSize(sub),

@@ -288,7 +288,7 @@ public enum Scanner {
 
         var inventory: ProjectInventory?
         if o.includeProjects, let l = leftovers {
-            let knownCwds = summaries.compactMapValues(\.cwd)
+            let knownCwds = Dictionary(summaries.values.compactMap { s in s.cwd.map { (s.path, $0) } }, uniquingKeysWith: { a, _ in a })
             let folders = TranscriptFolders.inventory(projectsRoot: projects, knownCwds: knownCwds)
             // Repos the worktree scan visits, plus any repo root a session cwd walks up to (spec: Projects).
             let found = o.projectsDir.map { ProjectAssigner.repos(projectsDir: $0) } ?? []
