@@ -1,7 +1,7 @@
 # Projects view: everything a project left behind, and what can go
 
 Date: 2026-12-08. Status: designed in conversation with mockups (sessions grouped by project,
-then a per-project cleanup page); revised after Fable spec review (log
+then a per-project cleanup page); revised after two Fable spec reviews (log
 `~/.claude/review-log/2026-12/*-fable-review-cc-session-monitor.md`); awaiting user review.
 
 ## Goal
@@ -283,14 +283,16 @@ They are rewritten in that plan.
   folder gone, submodule, symlinked repo path, no repo, gone cwd, unknown cwd); worktree
   membership check (a clone under `.claude/worktrees` is not a worktree of the repo); branch
   checks against fixture repos (merged, unmerged, no own commits, checked out in a worktree,
-  squash-merged reads unmerged, no default branch); "in use" with an incomplete live list;
+  squash-merged reads unmerged, no default branch, local `main` never selectable even when
+  merged, a branch whose worktree is blocked not selectable); "in use" with an incomplete live list;
   subagent-in-worktree rule; leftovers by session id; orphans; sizes; nothing opened under
   `file-history`; links under the tmp root are never followed.
 - UI: snapshots of the project list, a project page and the gone-folders page from sample
   data, light and dark.
 - Phase 2: each step against fixture repos and temp dirs; re-check skips a changed item; a
   moved branch tip is not deleted; another worktree with a missing folder keeps its record; a
-  link or an out-of-root path is refused; a folder with `memory/` is never removed whole;
+  link, an out-of-root path or a path behind a linked parent is refused; a gone folder
+  holding one session with an existing cwd is not removable; `branch.<name>` config is removed; a folder with `memory/` is never removed whole;
   nothing outside the selection is touched.
 
 ## Out of scope
