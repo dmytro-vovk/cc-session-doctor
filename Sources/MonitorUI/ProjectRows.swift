@@ -303,4 +303,19 @@ public enum ProjectRows {
                               facts: facts([("Folder", f.path), ("Recorded folder", f.sessions.first?.cwd)]),
                               actions: [.reveal("Reveal in Finder", path: f.path), .copy("Copy path", text: f.path)])
     }
+
+    /// The project id a row id belongs to (`<project>|<row>`).
+    public static func project(ofRow id: String) -> String? {
+        id.split(separator: "|", maxSplits: 1).first.map(String.init)
+    }
+
+    /// A row (or a child row) by id.
+    public static func find(_ id: String, _ inv: ProjectInventory, report: Report?, now: Double) -> ProjectItemRow? {
+        guard let p = project(ofRow: id) else { return nil }
+        for r in page(p, inv, report: report, now: now) {
+            if r.id == id { return r }
+            if let c = r.children.first(where: { $0.id == id }) { return c }
+        }
+        return nil
+    }
 }

@@ -11,12 +11,18 @@ public struct MainWindow: View {
     /// The details inspector on the right; hidden or shown from the toolbar, remembered.
     @AppStorage("window.details") private var showDetails = true
     private let initial: Route?
+    private let initialProject: String?
+    @AppStorage("window.project") private var storedProject = ""
+    private var projectBinding: Binding<String?> {
+        Binding(get: { storedProject.isEmpty ? nil : storedProject }, set: { storedProject = $0 ?? "" })
+    }
 
     /// `section`/`selectedId` are for snapshots; the app opens it without them.
-    public init(store: Store, actions: Actions, section: SidebarSection? = nil, selectedId: String? = nil) {
+    public init(store: Store, actions: Actions, section: SidebarSection? = nil, selectedId: String? = nil, projectId: String? = nil) {
         self.store = store
         self.actions = actions
         initial = section.map { Route($0, selectedId: selectedId) }
+        initialProject = projectId
     }
 
     public var body: some View {
@@ -38,7 +44,10 @@ public struct MainWindow: View {
         .navigationTitle(section.title)
         .toolbar { toolbar }
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter")
-        .onAppear { if let initial { apply(initial) } else if let r = store.takeRoute() { apply(r) } }
+        .onAppear {
+            if let initialProject { storedProject = initialProject }
+            if let initial { apply(initial) } else if let r = store.takeRoute() { apply(r) }
+        }
         .onChange(of: store.routeID) { if let r = store.takeRoute() { apply(r) } }
         // State restoration is off for this scene (it would reopen the window at launch), so the
         // frame is restored and autosaved by name. Not for snapshots: they use their own window.
@@ -64,7 +73,7 @@ public struct MainWindow: View {
             filter = ""; chip = "all"; selection = nil
             section = s
         })) {
-            ForEach(["Now", "History", "Cleanup"], id: \.self) { group in
+            ForEach(["Projects", "Now", "History", "Cleanup"], id: \.self) { group in
                 SwiftUI.Section(header: Text(group)) {
                     ForEach(SidebarSection.allCases.filter { $0.group == group }, id: \.self) { s in
                         let b = Summaries.badge(s, store.report)
@@ -81,7 +90,9 @@ public struct MainWindow: View {
     @ToolbarContentBuilder var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             HStack(spacing: 6) {
-                Text(Summaries.text(section, store.report) ?? "").foregroundStyle(.secondary)
+                Text(section == .projects
+                     ? (store.inventory.flatMap { ProjectRows.header(storedProject, $0, report: store.report)?.summary } ?? "")
+                     : (Summaries.text(section, store.report) ?? "")).foregroundStyle(.secondary)
                 if store.fullScanning, [.worktrees, .folders].contains(section), let at = store.lastFullScan {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         Text("· as of \(Fmt.duration(ctx.date.timeIntervalSince(at))) ago").foregroundStyle(.tertiary)
@@ -110,7 +121,7 @@ public struct MainWindow: View {
     @ViewBuilder func content(now: Double) -> some View {
         if let r = store.report {
             switch section {
-            case .projects: EmptyView() // Task 9 renders the Projects page
+            case .projects: ProjectsView(store: store, selection: $selection, projectId: projectBinding, filter: filter, now: now)
             case .sessions: table(Rows.sessions(r, now: now), chips: []) { SessionsTable(rows: $0, selection: $selection) }
             case .tasks: table(Rows.tasks(r, now: now), chips: []) { TasksTable(rows: $0, selection: $selection) }
             case .health:

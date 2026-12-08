@@ -28,7 +28,7 @@ struct CCSessionMonitorApp: App {
 }
 
 func snapshotUsage() -> Int32 {
-    FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window sessions|tasks|health|worktrees|folders [--select <row id>] [--width <points>]\n".utf8))
+    FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>]\n".utf8))
     return 2
 }
 
@@ -53,9 +53,9 @@ func snapshotUsage() -> Int32 {
                                 .defaultAppStorage(defaults)
                                 .background(Color(nsColor: .windowBackgroundColor)), width: 320)
     } else if let name = value("--window"), let section = SidebarSection(rawValue: name) {
-        store.show(SampleReports.attention(now: now))
+        store.show(SampleReports.attention(now: now), inventory: SampleProjects.inventory(now: now))
         data = Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: section,
-                                       selectedId: value("--select"))
+                                       selectedId: value("--select"), projectId: value("--project"))
                                 .defaultAppStorage(defaults)
                                 .background(Color(nsColor: .windowBackgroundColor)),
                             width: value("--width").flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? CGFloat($0) : nil } ?? 1100,
