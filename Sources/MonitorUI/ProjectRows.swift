@@ -101,6 +101,12 @@ public enum ProjectRows {
         return rows
     }
 
+    /// The stored pick if it is still in the list (a project can vanish between scans), else the first row.
+    public static func effectiveId(_ stored: String?, in list: [ProjectListRow]) -> String? {
+        if let stored, list.contains(where: { $0.id == stored }) { return stored }
+        return list.first?.id
+    }
+
     public static func header(_ id: String, _ inv: ProjectInventory, report: Report?, resolve: (String) -> String = { $0 }) -> (title: String, path: String?, summary: String)? {
         let live = live(report)
         if id == goneId {

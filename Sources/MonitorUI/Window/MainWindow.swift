@@ -91,7 +91,10 @@ public struct MainWindow: View {
         ToolbarItem(placement: .principal) {
             HStack(spacing: 6) {
                 Text(section == .projects
-                     ? (store.inventory.flatMap { ProjectRows.header(storedProject.isEmpty ? (ProjectRows.list($0, report: store.report, resolve: store.resolvedPath).first?.id ?? "") : storedProject, $0, report: store.report, resolve: store.resolvedPath)?.summary } ?? "")
+                     ? (store.inventory.flatMap { inv in
+                        ProjectRows.effectiveId(storedProject, in: ProjectRows.list(inv, report: store.report, resolve: store.resolvedPath))
+                            .flatMap { ProjectRows.header($0, inv, report: store.report, resolve: store.resolvedPath)?.summary }
+                     } ?? "")
                      : (Summaries.text(section, store.report) ?? "")).foregroundStyle(.secondary)
                 if store.fullScanning, [.worktrees, .folders].contains(section), let at = store.lastFullScan {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in

@@ -37,7 +37,7 @@ struct ProjectsView: View {
         if let inv = store.inventory {
             let list = ProjectRows.list(inv, report: store.report, resolve: store.resolvedPath)
             HStack(spacing: 0) {
-                List(selection: Binding(get: { projectId ?? list.first?.id }, set: { projectId = $0; selection = nil })) {
+                List(selection: Binding(get: { ProjectRows.effectiveId(projectId, in: list) }, set: { projectId = $0; selection = nil })) {
                     ForEach(list.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }) { p in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Image(systemName: p.systemImage).foregroundStyle(p.tone.color)
@@ -51,7 +51,7 @@ struct ProjectsView: View {
                 }
                 .frame(width: 230)
                 Divider()
-                page(inv, id: projectId ?? list.first?.id)
+                page(inv, id: ProjectRows.effectiveId(projectId, in: list))
             }
         } else {
             ContentUnavailableView { Label("Scanning…", systemImage: "hourglass") }

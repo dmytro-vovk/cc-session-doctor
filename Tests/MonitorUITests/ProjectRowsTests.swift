@@ -161,4 +161,14 @@ import Testing
         #expect(ProjectRows.find(folder.id, inv, report: r, now: now)?.id == folder.id)
         #expect(ProjectRows.find(rows.first { $0.group == .live }!.id, inv, report: r, now: now)?.group == .live)
     }
+
+    @Test func effectiveIdFallsBackToTheFirstRowWhenTheStoredProjectIsGone() {
+        let list = ProjectRows.list(SampleProjects.inventory(now: now), report: nil)
+        #expect(ProjectRows.effectiveId("repo:/Users/me/Projects/shop", in: list) == "repo:/Users/me/Projects/shop")
+        #expect(ProjectRows.effectiveId(ProjectRows.goneId, in: list) == ProjectRows.goneId)
+        #expect(ProjectRows.effectiveId("repo:/vanished", in: list) == list.first?.id)
+        #expect(ProjectRows.effectiveId(nil, in: list) == list.first?.id)
+        #expect(ProjectRows.effectiveId("", in: list) == list.first?.id)
+        #expect(ProjectRows.effectiveId("x", in: []) == nil)
+    }
 }
