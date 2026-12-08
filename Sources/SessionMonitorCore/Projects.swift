@@ -152,7 +152,9 @@ public enum ProjectBuilder {
 
     public static func readTitle(transcriptPath: String) -> String? {
         let f = (transcriptPath as NSString).deletingPathExtension + "/custom-title.json"
-        guard let d = FileManager.default.contents(atPath: f),
+        var st = stat()
+        guard lstat(f, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, // a link is never followed
+              let d = FileManager.default.contents(atPath: f),
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let t = o["customTitle"] as? String, !t.isEmpty else { return nil }
         return t

@@ -147,4 +147,12 @@ private func mkRepo(_ u: URL) throws {
         #expect(ProjectBuilder.readTitle(transcriptPath: d.path("p/S1.jsonl").path) == "Fix the thing")
         #expect(ProjectBuilder.readTitle(transcriptPath: d.path("p/S2.jsonl").path) == nil)
     }
+
+    @Test func linkedTitleFileIsNotRead() throws {
+        let d = try TempDir()
+        try d.write("elsewhere/t.json", #"{"customTitle":"Secret"}"#)
+        try FileManager.default.createDirectory(at: d.path("p/S1"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: d.path("p/S1/custom-title.json"), withDestinationURL: d.path("elsewhere/t.json"))
+        #expect(ProjectBuilder.readTitle(transcriptPath: d.path("p/S1.jsonl").path) == nil)
+    }
 }
