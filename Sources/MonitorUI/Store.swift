@@ -165,7 +165,9 @@ public final class Store: ObservableObject {
             let r = Scanner.run(opts)
             // realpath can block on a stalled mount: resolve here, not on the main actor.
             var resolvedPaths: [String: String] = [:]
-            for p in r.live.compactMap(\.cwd) + worktreePaths { resolvedPaths[p] = WorktreeInspector.resolved(p) }
+            for p in r.live.compactMap(\.cwd) + r.live.flatMap({ $0.cwds ?? [] }) + worktreePaths {
+                resolvedPaths[p] = WorktreeInspector.resolved(p)
+            }
             let mine = resolvedPaths
             await MainActor.run {
                 self.fastRunning = false

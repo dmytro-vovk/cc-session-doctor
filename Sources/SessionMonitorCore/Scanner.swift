@@ -235,9 +235,21 @@ public enum Scanner {
         if o.includeLeftovers {
             let liveCwds = live.compactMap(\.cwd).map { URL(fileURLWithPath: $0).standardizedFileURL.path }
             let wts = o.projectsDir.map { WorktreeInspector.discover(projectsDir: $0) } ?? []
+            let sessionCwds = live.flatMap { summaries[$0.sessionId]?.cwds ?? [] }
+            // One `git worktree list` per repo.
+            let repoOf = { (u: URL) in u.standardizedFileURL.path.components(separatedBy: "/.claude/worktrees/").first ?? u.path }
+            let lists = Locked<[String: WorktreeMembership]>([:])
+            let repoPaths = Array(Set(wts.map(repoOf)))
+            DispatchQueue.concurrentPerform(iterations: repoPaths.count) { i in
+                let m: WorktreeMembership = WorktreeList.list(repo: repoPaths[i]).map { .entries($0) } ?? .failed
+                lists.mutate { $0[repoPaths[i]] = m }
+            }
+            let membership = lists.get
             let reports = Locked<[WorktreeReport]>([])
             DispatchQueue.concurrentPerform(iterations: wts.count) { i in
-                let r = WorktreeInspector.inspect(wts[i], liveCwds: liveCwds, liveUnknown: sessionsDirError != nil, now: o.now)
+                let r = WorktreeInspector.inspect(wts[i], liveCwds: liveCwds, liveUnknown: sessionsDirError != nil, now: o.now,
+                                                  sessionCwds: sessionCwds, membership: membership[repoOf(wts[i])] ?? .failed,
+                                                  activeWindow: 1800)
                 reports.mutate { $0.append(r) }
             }
             let w = Leftovers.ordered(reports.get)

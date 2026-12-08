@@ -52,7 +52,7 @@ public enum Merge {
         r.health = (fast.health + past).sorted(by: healthOrder)
         r.leftovers = full.leftovers.map {
             relabel($0, liveCwds: fast.live.compactMap(\.cwd), liveUnknown: fast.stats.sessionsDirError != nil,
-                    resolve: resolve)
+                    sessionCwds: fast.live.flatMap { $0.cwds ?? [] }, resolve: resolve)
         }
         r.windowDays = full.windowDays
         // Fast scans only read live transcripts, so this count only exists in the full scan. It needs the
@@ -116,9 +116,10 @@ public enum Merge {
     /// `resolve` is `realpath` in production (which can block on a stalled mount); the app passes a
     /// lookup precomputed off the main actor.
     static func relabel(_ l: Leftovers, liveCwds: [String], liveUnknown: Bool = false,
-                        resolve: (String) -> String = WorktreeInspector.resolved) -> Leftovers {
+                        sessionCwds: [String] = [], resolve: (String) -> String = WorktreeInspector.resolved) -> Leftovers {
         var l = l
         let cwds = liveCwds.map(resolve)
+        let used = sessionCwds.map(resolve)
         l.worktrees = l.worktrees.map { w in
             var w = w
             guard !w.blockers.contains("git_error") else { return w }
@@ -126,11 +127,14 @@ public enum Merge {
                 // The sessions that were read still count (a folder can be readable but one file not).
                 w.blockers = WorktreeSafety.ordered(w.blockers + ["live_sessions_unknown"])
             }
-            guard !w.blockers.contains("live_session") else { return w }
             let wp = resolve(w.path)
-            guard cwds.contains(where: { $0 == wp || $0.hasPrefix(wp + "/") }) else { return w }
-            w.liveSession = true
-            w.blockers = WorktreeSafety.ordered(w.blockers + ["live_session"])
+            let inside = { (c: String) in c == wp || c.hasPrefix(wp + "/") }
+            if !w.blockers.contains("live_session"), cwds.contains(where: inside) {
+                w.liveSession = true
+                w.blockers = WorktreeSafety.ordered(w.blockers + ["live_session"])
+            } else if !w.blockers.contains("live_session"), !w.blockers.contains("in_use_by_session"), used.contains(where: inside) {
+                w.blockers = WorktreeSafety.ordered(w.blockers + ["in_use_by_session"])
+            }
             return w
         }
         l.worktrees = Leftovers.ordered(l.worktrees) // a newly blocked worktree leaves the safe group

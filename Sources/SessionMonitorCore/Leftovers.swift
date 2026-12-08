@@ -14,22 +14,40 @@ public struct WorktreeFacts: Sendable {
     public var hasSubmodules = false
     /// The live sessions could not be read (`~/.claude/sessions` unreadable): one may be working here.
     public var liveSessionsUnknown = false
+    /// A live session's transcript (or a subagent's) records a cwd inside the worktree.
+    public var inUseBySession = false
+    /// Git admin files (index, HEAD, logs/HEAD) changed recently, or could not be read.
+    public var recentlyActive = false
+    public var locked = false
+    /// Not one of the repo's linked worktrees (or the list could not be read).
+    public var notAWorktree = false
 }
 
 public enum WorktreeSafety {
     /// The order `blockers` lists them in; `ordered` puts a list into it (unknown names last, as given).
     static let order = ["uncommitted_changes", "head_not_on_any_branch", "unpushed_commits", "submodules_not_checked",
-                        "live_session", "live_sessions_unknown", "secret_like_ignored_files"]
+                        "live_session", "live_sessions_unknown", "secret_like_ignored_files",
+                        "in_use_by_session", "recently_active", "locked", "not_a_worktree"]
 
     public static func ordered(_ blockers: [String]) -> [String] {
         let rank = { (b: String) in order.firstIndex(of: b) ?? order.count }
         return blockers.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
+    /// Blockers that do not depend on `git status` succeeding.
+    static func sessionAndAdminBlockers(_ f: WorktreeFacts) -> [String] {
+        var b: [String] = []
+        if f.inUseBySession { b.append("in_use_by_session") }
+        if f.recentlyActive { b.append("recently_active") }
+        if f.locked { b.append("locked") }
+        if f.notAWorktree { b.append("not_a_worktree") }
+        return b
+    }
+
     /// Empty means safe: clean, HEAD reachable from a branch, nothing unpushed, no live session,
     /// no secret-like ignored files (Claude's own cleanup does not count `.env` as work).
     public static func blockers(_ f: WorktreeFacts) -> [String] {
-        if f.gitError { return ["git_error"] }
+        if f.gitError { return ["git_error"] + sessionAndAdminBlockers(f) }
         var b: [String] = []
         if f.dirtyCount > 0 { b.append("uncommitted_changes") }
         if !f.headOnBranch { b.append("head_not_on_any_branch") }
@@ -38,6 +56,7 @@ public enum WorktreeSafety {
         if f.liveSession { b.append("live_session") }
         if f.liveSessionsUnknown { b.append("live_sessions_unknown") }
         if !f.secretLikeIgnored.isEmpty { b.append("secret_like_ignored_files") }
+        b += sessionAndAdminBlockers(f)
         return b
     }
 }
@@ -218,7 +237,9 @@ public enum WorktreeInspector {
     }
 
     /// `liveUnknown`: the live sessions could not be read, so any worktree may be in use.
-    public static func inspect(_ dir: URL, liveCwds: [String], liveUnknown: Bool = false, now: Double) -> WorktreeReport {
+    public static func inspect(_ dir: URL, liveCwds: [String], liveUnknown: Bool = false, now: Double,
+                               sessionCwds: [String] = [], membership: WorktreeMembership = .unchecked,
+                               activeWindow: Double? = nil) -> WorktreeReport {
         let path = dir.standardizedFileURL.path
         let repo = path.components(separatedBy: "/.claude/worktrees/").first ?? path
         var gitError = false, hasSubmodules = false
@@ -378,9 +399,37 @@ public enum WorktreeInspector {
             let rc = resolved(c)
             return rc == realPath || rc.hasPrefix(realPath + "/")
         }
+        let inUse = !live && sessionCwds.contains { c in
+            let rc = resolved(c)
+            return rc == realPath || rc.hasPrefix(realPath + "/")
+        }
+        var locked = false, notMember = false
+        switch membership {
+        case .unchecked: break
+        case .failed: notMember = true
+        case .entries(let es):
+            if let e = es.first(where: { resolved($0.path) == realPath }) { locked = e.locked } else { notMember = true }
+        }
+        var recent = false
+        if let window = activeWindow {
+            if let admin = WorktreeList.adminDir(worktree: path) {
+                var newest: Double?
+                for f in ["index", "HEAD", "logs/HEAD"] {
+                    var st = stat()
+                    if lstat((admin as NSString).appendingPathComponent(f), &st) == 0 {
+                        newest = max(newest ?? 0, Double(st.st_mtimespec.tv_sec))
+                    }
+                }
+                // No admin file readable: fail closed.
+                recent = newest.map { now - $0 < window } ?? true
+            } else {
+                recent = true
+            }
+        }
         let facts = WorktreeFacts(dirtyCount: dirtyPaths.count, headOnBranch: !containing.isEmpty, upstream: upstream,
                                   ahead: ahead, secretLikeIgnored: secrets, liveSession: live, gitError: gitError,
-                                  hasSubmodules: hasSubmodules, liveSessionsUnknown: liveUnknown)
+                                  hasSubmodules: hasSubmodules, liveSessionsUnknown: liveUnknown,
+                                  inUseBySession: inUse, recentlyActive: recent, locked: locked, notAWorktree: notMember)
         let mtime = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)?
             .timeIntervalSince1970 ?? now
         return WorktreeReport(path: path, repo: repo, branch: branch, headOnBranch: facts.headOnBranch,

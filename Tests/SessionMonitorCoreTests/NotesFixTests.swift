@@ -132,7 +132,8 @@ import Testing
         try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
         func scan() -> [WorktreeReport] {
             Scanner.run(ScanOptions(claudeDir: d.path("claude"), projectsDir: d.path("Projects"), days: 14,
-                                    now: Date().timeIntervalSince1970, includeLeftovers: true)).leftovers?.worktrees ?? []
+                                    now: Date().timeIntervalSince1970 + 3600, // past the recently_active window
+                                    includeLeftovers: true)).leftovers?.worktrees ?? []
         }
         #expect(scan().map(\.blockers) == [[]]) // readable: safe
 
