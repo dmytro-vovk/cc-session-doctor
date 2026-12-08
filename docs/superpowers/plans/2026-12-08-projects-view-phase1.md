@@ -1204,6 +1204,15 @@ private func mkRepo(_ u: URL) throws {
         #expect(inv.projects.first { $0.kind == .noRepo }?.leftovers.map(\.sessionId) == ["S9"]) // orphan
     }
 
+    @Test func unknownCwdFolderGoesToNoRepo() {
+        var i = input("/r/app")
+        i.folders.append(FolderInventory(name: "-x", path: "/c/projects/-x", sessions: [
+            FolderSession(id: "S7", path: "/c/projects/-x/S7.jsonl", cwd: nil, cwdState: .undetermined, bytes: 1, lastModified: 1),
+        ], hasMemory: false, sizeBytes: 1))
+        let inv = ProjectBuilder.build(i, now: 100, title: { _ in nil })
+        #expect(inv.projects.first { $0.kind == .noRepo }?.folders.map(\.name) == ["-x"])
+    }
+
     @Test func branchesAreOrderedMergedNoOwnUnmerged() {
         func b(_ n: String, merged: Bool, noOwn: Bool = false, def: Bool = false) -> BranchInfo {
             BranchInfo(name: n, tip: "0", upstream: nil, upstreamExists: false, merged: merged, noOwnCommits: noOwn,
@@ -1212,7 +1221,7 @@ private func mkRepo(_ u: URL) throws {
         var i = input("/r/app")
         i.branches = ["/r/app": [b("a-wip", merged: false), b("main", merged: true, def: true), b("b-fresh", merged: true, noOwn: true), b("c-done", merged: true)]]
         let app = ProjectBuilder.build(i, now: 100, title: { _ in nil }).projects.first { $0.id == "repo:/r/app" }!
-        #expect(app.branches.map(\.name) == ["c-done", "b-fresh", "a-wip", "main"])
+        #expect(app.branches.map(\.name) == ["main", "c-done", "b-fresh", "a-wip"])
     }
 
     @Test func duplicateSessionIdIsOneRowWithBothFiles() throws {
@@ -1380,11 +1389,11 @@ public enum ProjectBuilder {
         public var assign: (String?, [String]) -> ProjectKey = ProjectAssigner.assign
     }
 
-    /// Spec: merged first, then "no own commits", then unmerged; the default and checked-out branches last.
+    /// Spec: merged first, then "no own commits", then unmerged. The default's local branch heads the list.
     static func branchRank(_ b: BranchInfo) -> Int {
-        if b.isDefaultLocal || b.checkedOutAt != nil { return 3 }
-        if b.merged { return b.noOwnCommits ? 1 : 0 }
-        return 2
+        if b.isDefaultLocal { return 0 }
+        if b.merged { return b.noOwnCommits ? 2 : 1 }
+        return 3
     }
 
     public static func readTitle(transcriptPath: String) -> String? {
@@ -1407,6 +1416,7 @@ public enum ProjectBuilder {
         }
         func update(_ k: ProjectKey, _ f: (inout Project) -> Void) { var p = project(k); f(&p); projects[k] = p }
         for r in i.repos { update(.repo(r)) { _ in } }
+        update(.noRepo) { _ in } // always present: live sessions outside any repo land here
 
         // Sessions: every transcript on disk, joined with this scan's summaries; one row per id.
         let byId = Dictionary(i.summaries.map { ($0.sessionId, $0) }, uniquingKeysWith: { a, _ in a })
@@ -1451,7 +1461,9 @@ public enum ProjectBuilder {
                 if newest.cwdState == .gone, newest.cwd.map(WorktreeInspector.resolved)?.hasPrefix(r + "/.claude/worktrees/") == true {
                     update(k) { $0.folders.append(f) }
                 }
-            case .noRepo: break
+            case .noRepo:
+                // Spec rule 4: a folder whose cwd is unknown is shown under "No repo" with an "unknown folder" tag.
+                if newest.cwd == nil || newest.cwdState == .undetermined { update(k) { $0.folders.append(f) } }
             }
         }
         // Leftovers: by their session; none → no repo.
@@ -1464,7 +1476,7 @@ public enum ProjectBuilder {
             p.branches.sort { (branchRank($0), $0.name) < (branchRank($1), $1.name) }
             p.folders.sort { $0.sizeBytes > $1.sizeBytes }
             return p
-        }.filter { $0.kind == .repo || !$0.sessions.isEmpty || !$0.folders.isEmpty || !$0.leftovers.isEmpty || !$0.worktrees.isEmpty }
+        }.filter { $0.kind != .gone || !$0.sessions.isEmpty || !$0.folders.isEmpty || !$0.leftovers.isEmpty || !$0.worktrees.isEmpty }
         return ProjectInventory(projects: list.sorted { $0.name.lowercased() < $1.name.lowercased() }, generatedAt: now)
     }
 }
@@ -1740,6 +1752,18 @@ import Testing
         #expect(orphan.tone == .idle && orphan.tags.map(\.text) == ["no session"])
     }
 
+    @Test func liveSessionGoesByItsCwd() {
+        let inv = SampleProjects.inventory(now: now)
+        var s = SampleReports.attention(now: now).live[0]
+        s.cwd = "/Users/me/Projects/atlas/sub"
+        #expect(ProjectRows.projectId(ofLive: s, inv, resolve: { $0 }) == "repo:/Users/me/Projects/atlas")
+        s.cwd = "/somewhere/else"
+        #expect(ProjectRows.projectId(ofLive: s, inv, resolve: { $0 }) == "norepo")
+        var r = SampleReports.attention(now: now)
+        r.live = [s]
+        #expect(ProjectRows.list(inv, report: r).contains { $0.id == "norepo" }) // shown although otherwise empty
+    }
+
     @Test func manyEndedTranscriptsFold() {
         var inv = SampleProjects.inventory(now: now)
         let i = inv.projects.firstIndex { $0.name == "shop" }!
@@ -1846,7 +1870,7 @@ public struct Tag: Equatable, Hashable, Sendable {
 }
 
 public enum ProjectGroup: String, CaseIterable, Sendable {
-    case live, worktrees, branches, transcripts, leftovers, goneFolders, gone
+    case live, worktrees, branches, transcripts, leftovers, goneFolders, unknownFolders, gone
     public var title: String {
         switch self {
         case .live: "Live"
@@ -1855,6 +1879,7 @@ public enum ProjectGroup: String, CaseIterable, Sendable {
         case .transcripts: "Transcripts"
         case .leftovers: "Leftovers of ended sessions"
         case .goneFolders: "Folders of gone worktrees"
+        case .unknownFolders: "Folders with unknown cwd"
         case .gone: "Gone folders"
         }
     }
@@ -1900,7 +1925,10 @@ public enum ProjectRows {
 
     public static func list(_ inv: ProjectInventory, report: Report?) -> [ProjectListRow] {
         let live = live(report)
+        let liveHere = Set(report?.live.map { projectId(ofLive: $0, inv) } ?? [])
         let real = inv.projects.filter { $0.kind != .gone }.map { current($0, report: report) }
+            .filter { p in p.kind != .noRepo || liveHere.contains(p.id) || !p.sessions.isEmpty || !p.worktrees.isEmpty
+                || !p.folders.isEmpty || !p.leftovers.isEmpty }
             .sorted { a, b in
                 (needsYou(a, report) ? 0 : 1, -a.removableBytes(live), a.name.lowercased())
                     < (needsYou(b, report) ? 0 : 1, -b.removableBytes(live), b.name.lowercased())
@@ -1949,6 +1977,7 @@ public enum ProjectRows {
         rows += transcriptRows(p, live: live, now: now)
         rows += leftoverRows(p, live: live)
         if p.kind == .repo { rows += p.folders.map { folderRow($0, project: p.id, report: report, now: now) } }
+        if p.kind == .noRepo { rows += p.folders.map { var r = folderRow($0, project: p.id, report: report, now: now); r.group = .unknownFolders; return r } }
         return rows
     }
 
@@ -1964,12 +1993,14 @@ public enum ProjectRows {
         return p
     }
 
-    /// The project a live session belongs to: the one holding its transcript; else the one whose path is the
-    /// longest prefix of its cwd (nested repos go to the inner one); else "No repo".
-    static func projectId(ofLive s: LiveSessionReport, _ inv: ProjectInventory) -> String {
-        if let p = inv.projects.first(where: { $0.sessions.contains { $0.id == s.sessionId } }) { return p.id }
-        let c = (s.cwd ?? "") + "/"
-        let owner = inv.projects.filter { $0.kind == .repo }.filter { p in p.path.map { c.hasPrefix($0 + "/") } ?? false }
+    /// Spec: a live session belongs to the project of its cwd. The cwd is resolved (project paths are
+    /// realpaths), then the repo or gone project whose path is the longest prefix wins (nested repos go to
+    /// the inner one, worktrees under `.claude/worktrees` to their repo); else "No repo".
+    static func projectId(ofLive s: LiveSessionReport, _ inv: ProjectInventory,
+                          resolve: (String) -> String = WorktreeInspector.resolved) -> String {
+        guard let cwd = s.cwd else { return ProjectKey.noRepo.id }
+        let c = resolve(cwd) + "/"
+        let owner = inv.projects.filter { $0.kind != .noRepo }.filter { p in p.path.map { c.hasPrefix($0 + "/") } ?? false }
             .max { ($0.path?.count ?? 0) < ($1.path?.count ?? 0) }
         return owner?.id ?? ProjectKey.noRepo.id
     }
