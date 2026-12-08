@@ -171,4 +171,19 @@ import Testing
         #expect(ProjectRows.effectiveId("", in: list) == list.first?.id)
         #expect(ProjectRows.effectiveId("x", in: []) == nil)
     }
+
+    @Test func currentKeepsTheWorktreeOrderRule() {
+        var inv = SampleProjects.inventory(now: now)
+        let i = inv.projects.firstIndex { $0.name == "shop" }!
+        inv.projects[i].worktrees = Leftovers.ordered(inv.projects[i].worktrees)
+        let shop = inv.projects[i]
+        let first = shop.worktrees[0]
+        #expect(first.safeToRemove)
+        var r = SampleReports.attention(now: now)
+        let k = r.leftovers!.worktrees.firstIndex { $0.path == first.path }!
+        r.leftovers!.worktrees[k].blockers = ["in_use_by_session"]
+        let swapped = shop.worktrees.map { w in r.leftovers!.worktrees.first { $0.path == w.path } ?? w }
+        #expect(swapped.map(\.path) != Leftovers.ordered(swapped).map(\.path)) // the swap alone would leave it out of order
+        #expect(ProjectRows.current(shop, report: r).worktrees.map(\.path) == Leftovers.ordered(swapped).map(\.path))
+    }
 }

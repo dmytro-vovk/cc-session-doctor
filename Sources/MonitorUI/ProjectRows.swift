@@ -154,7 +154,7 @@ public enum ProjectRows {
         guard let now = report?.leftovers?.worktrees else { return p }
         var p = p
         let byPath = Dictionary(now.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
-        p.worktrees = p.worktrees.map { byPath[$0.path] ?? $0 }
+        p.worktrees = Leftovers.ordered(p.worktrees.map { byPath[$0.path] ?? $0 }) // a relabel can change safe/blocked
         return p
     }
 
