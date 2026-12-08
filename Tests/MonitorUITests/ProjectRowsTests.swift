@@ -127,4 +127,18 @@ import Testing
         #expect(ProjectRows.list(inv, report: r, resolve: viaAlias).contains { $0.id == atlas })
         #expect(ProjectRows.header(atlas, inv, report: r, resolve: viaAlias) != nil)
     }
+
+    @Test func waitingLiveSessionCountsByItsCwdEvenWithoutATranscriptRow() {
+        let inv = SampleProjects.inventory(now: now)
+        var r = SampleReports.attention(now: now)
+        var s = r.live[0]
+        s.sessionId = "ghost"; s.cwd = "/Users/me/Projects/atlas/sub"; s.status = "waiting"
+        r.live = [s]
+        r.backgroundTasks = []
+        r.needsYou = [NeedsYouItem(pid: s.pid, sessionId: "ghost", name: nil, cwd: s.cwd, reason: "x", status: "waiting", waitSeconds: 5)]
+        let rows = ProjectRows.list(inv, report: r)
+        #expect(rows.first?.id == "repo:/Users/me/Projects/atlas")
+        #expect(rows.first?.tone == .attention)
+        #expect(rows.first?.subtitle.hasPrefix("1 waiting") == true)
+    }
 }

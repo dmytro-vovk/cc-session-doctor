@@ -56,9 +56,15 @@ public enum ProjectRows {
         LiveState(sessionIds: Set(r?.live.map(\.sessionId) ?? []), unknown: r?.stats.sessionsDirError != nil)
     }
 
-    static func needsYou(_ p: Project, _ r: Report?) -> Bool {
+    /// Ids of the sessions that count for a project: its transcripts plus the live sessions whose cwd puts them here
+    /// (a live session without a transcript in the window is in no project's `sessions`).
+    static func sessionIds(_ p: Project, _ r: Report, _ inv: ProjectInventory, resolve: (String) -> String) -> Set<String> {
+        Set(p.sessions.map(\.id)).union(r.live.filter { projectId(ofLive: $0, inv, resolve: resolve) == p.id }.map(\.sessionId))
+    }
+
+    static func needsYou(_ p: Project, _ r: Report?, _ inv: ProjectInventory, resolve: (String) -> String) -> Bool {
         guard let r else { return false }
-        let ids = Set(p.sessions.map(\.id))
+        let ids = sessionIds(p, r, inv, resolve: resolve)
         return r.needsYou.contains { ids.contains($0.sessionId) && $0.status == "waiting" }
             || r.backgroundTasks.contains { ids.contains($0.sessionId) && $0.state == .stuck }
     }
@@ -70,16 +76,19 @@ public enum ProjectRows {
             .filter { p in p.kind != .noRepo || liveHere.contains(p.id) || !p.sessions.isEmpty || !p.worktrees.isEmpty
                 || !p.folders.isEmpty || !p.leftovers.isEmpty }
             .sorted { a, b in
-                (needsYou(a, report) ? 0 : 1, -a.removableBytes(live), a.name.lowercased())
-                    < (needsYou(b, report) ? 0 : 1, -b.removableBytes(live), b.name.lowercased())
+                (needsYou(a, report, inv, resolve: resolve) ? 0 : 1, -a.removableBytes(live), a.name.lowercased())
+                    < (needsYou(b, report, inv, resolve: resolve) ? 0 : 1, -b.removableBytes(live), b.name.lowercased())
             }
         var rows = real.map { p -> ProjectListRow in
-            let waiting = report.map { r in r.needsYou.filter { n in n.status == "waiting" && p.sessions.contains { $0.id == n.sessionId } }.count } ?? 0
+            let waiting = report.map { r in
+                let ids = sessionIds(p, r, inv, resolve: resolve)
+                return r.needsYou.filter { $0.status == "waiting" && ids.contains($0.sessionId) }.count
+            } ?? 0
             let removable = p.removableBytes(live)
             var parts: [String] = []
             if waiting > 0 { parts.append("\(waiting) waiting") }
             parts.append(removable > 0 ? "\(Fmt.bytes(removable)) removable" : "nothing to clean")
-            let tone: Tone = needsYou(p, report) ? .attention : removable > 0 ? .done : .idle
+            let tone: Tone = needsYou(p, report, inv, resolve: resolve) ? .attention : removable > 0 ? .done : .idle
             return ProjectListRow(id: p.id, name: p.name, subtitle: parts.joined(separator: " · "), tone: tone,
                                   systemImage: p.kind == .noRepo ? "questionmark.folder" : "book.closed")
         }
