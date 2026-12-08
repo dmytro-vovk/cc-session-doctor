@@ -95,3 +95,14 @@
   - Phase 2 plan, Task 6: `coveredByFolders` keys on `removableWhole`, so a gone folder with one live session hides its ended sessions' transcript rows (Fable round 2 N3, deferred).
   - Sources/MonitorUI/ProjectRows.swift:125 — `page("gone:<path>")` is public and returns row ids that duplicate the `goneId` page; no caller uses it (Fable, plan re-review).
   - Tests/MonitorUITests/ProjectRowsTests.swift:49 — after phase 2's change `rowIdsAreUniqueAcrossTheSection` has no assertion that `list` is non-empty (Fable, plan re-review).
+  - Phase 2 branch review (Fable, Codex, Gemini), P2s deferred:
+    - Remover.swift `branch` — a branch in another worktree that is mid-rebase/bisect (detached HEAD) is not seen as checked out, so a merged one can be deleted (Fable).
+    - Remover.swift `transcript` — checks `RemovalGuard` with `direct: false` and no ancestors, so a symlinked project subfolder inside `~/.claude/projects` that resolves inside the root is not caught (Gemini, round 3).
+    - Remover.swift `moveAll` — ancestor checks compare paths, not inode/device; a real-folder swap between two moves of one task-output item passes (Fable, accepted residual race).
+    - SessionFiles.list — a `tasks/` folder with no regular files is listed as a safe leftover, then skipped "nothing to move" on every run (Fable, Gemini).
+    - RemovalSelection.swift:106 — unticking a gone folder whose transcript is shared with another ticked folder keeps the shared transcript item, which still moves its copy in the unticked folder (Fable round 3).
+    - Leftovers.swift:656 — a gone folder with a linked `.jsonl` is offered as removable whole but the removal step always skips it, with a misleading reason (Fable round 3).
+    - Leftovers.swift:656 — `firstCwd` opens whatever a `.jsonl` names (link target, FIFO), as on main (Codex round 3).
+    - RemovalSheet.swift:112 — the step label shows "Step 1 of N" while `Store.remove` still waits for a running scan (Fable, Gemini).
+    - ProjectsView page at 820 pt width clips on the right (also on 86f2ac6, before the checkboxes) (Task 8 implementer).
+    - Out of scope, unchanged files: `du -sk` without `--` (Leftovers.swift:513), `treeSize` follows no link check (Leftovers.swift:585), `Project.removableBytes` for sessions split over two folders (Projects.swift:108) (Gemini).
