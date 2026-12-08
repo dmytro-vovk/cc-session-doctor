@@ -1209,8 +1209,11 @@ private func mkRepo(_ u: URL) throws {
         i.folders.append(FolderInventory(name: "-x", path: "/c/projects/-x", sessions: [
             FolderSession(id: "S7", path: "/c/projects/-x/S7.jsonl", cwd: nil, cwdState: .undetermined, bytes: 1, lastModified: 1),
         ], hasMemory: false, sizeBytes: 1))
+        i.folders.append(FolderInventory(name: "-vol", path: "/c/projects/-vol", sessions: [
+            FolderSession(id: "S8", path: "/c/projects/-vol/S8.jsonl", cwd: "/Volumes/Off/x", cwdState: .undetermined, bytes: 1, lastModified: 1),
+        ], hasMemory: false, sizeBytes: 1))
         let inv = ProjectBuilder.build(i, now: 100, title: { _ in nil })
-        #expect(inv.projects.first { $0.kind == .noRepo }?.folders.map(\.name) == ["-x"])
+        #expect(inv.projects.first { $0.kind == .noRepo }?.folders.map(\.name).sorted() == ["-vol", "-x"])
     }
 
     @Test func branchesAreOrderedMergedNoOwnUnmerged() {
@@ -1221,7 +1224,7 @@ private func mkRepo(_ u: URL) throws {
         var i = input("/r/app")
         i.branches = ["/r/app": [b("a-wip", merged: false), b("main", merged: true, def: true), b("b-fresh", merged: true, noOwn: true), b("c-done", merged: true)]]
         let app = ProjectBuilder.build(i, now: 100, title: { _ in nil }).projects.first { $0.id == "repo:/r/app" }!
-        #expect(app.branches.map(\.name) == ["main", "c-done", "b-fresh", "a-wip"])
+        #expect(app.branches.map(\.name) == ["c-done", "main", "b-fresh", "a-wip"])
     }
 
     @Test func duplicateSessionIdIsOneRowWithBothFiles() throws {
@@ -1389,11 +1392,11 @@ public enum ProjectBuilder {
         public var assign: (String?, [String]) -> ProjectKey = ProjectAssigner.assign
     }
 
-    /// Spec: merged first, then "no own commits", then unmerged. The default's local branch heads the list.
+    /// Spec: merged first, then "no own commits", then unmerged (by merge state only; the default's
+    /// local branch sorts like any other).
     static func branchRank(_ b: BranchInfo) -> Int {
-        if b.isDefaultLocal { return 0 }
-        if b.merged { return b.noOwnCommits ? 2 : 1 }
-        return 3
+        if b.merged { return b.noOwnCommits ? 1 : 0 }
+        return 2
     }
 
     public static func readTitle(transcriptPath: String) -> String? {
@@ -1454,7 +1457,8 @@ public enum ProjectBuilder {
         // Folders: by their most recent session's cwd; a repo keeps only folders of its gone worktrees.
         for f in i.folders {
             guard let newest = f.sessions.max(by: { ($0.lastModified ?? 0) < ($1.lastModified ?? 0) }) else { continue }
-            let k = i.assign(newest.cwd, i.repos)
+            // Spec rule 4: unknown cwd (nil, or undetermined such as an unmounted volume) → "No repo", never "gone".
+            let k = (newest.cwd == nil || newest.cwdState == .undetermined) ? ProjectKey.noRepo : i.assign(newest.cwd, i.repos)
             switch k {
             case .gone: update(k) { $0.folders.append(f) }
             case .repo(let r):
@@ -1462,7 +1466,7 @@ public enum ProjectBuilder {
                     update(k) { $0.folders.append(f) }
                 }
             case .noRepo:
-                // Spec rule 4: a folder whose cwd is unknown is shown under "No repo" with an "unknown folder" tag.
+                // Only unknown-cwd folders are shown under "No repo" (with an "unknown folder" tag).
                 if newest.cwd == nil || newest.cwdState == .undetermined { update(k) { $0.folders.append(f) } }
             }
         }
@@ -1836,7 +1840,8 @@ public enum SampleProjects {
                                                                               cwd: "/Users/me/Projects/old-prototype", cwdState: .gone,
                                                                               bytes: 410 << 20, lastModified: now - 86_400 * 40)],
                                                      hasMemory: true, sizeBytes: 410 << 20)])
-        return ProjectInventory(projects: [atlasProject, gone, shopProject], generatedAt: now)
+        let noRepo = Project(id: "norepo", kind: .noRepo, name: "No repo", path: nil) // the builder always adds it
+        return ProjectInventory(projects: [atlasProject, gone, shopProject, noRepo], generatedAt: now)
     }
 }
 ```
