@@ -39,6 +39,12 @@ public enum BranchInspector {
         return ["refs/heads/main", "refs/heads/master"].first(where: heads.contains)
     }
 
+    /// `refs/heads/<name>` or `refs/remotes/<remote>/<name>` → `<name>` (which may contain '/').
+    public static func shortName(ofRef d: String) -> String {
+        let parts = d.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.dropFirst(d.hasPrefix("refs/remotes/") ? 3 : 2).joined(separator: "/")
+    }
+
     /// nil when git fails.
     public static func list(repo: String, worktrees: [WorktreeEntry]) -> [BranchInfo]? {
         guard let out = Run.gitOut(["-C", repo, "for-each-ref",
@@ -46,10 +52,7 @@ public enum BranchInspector {
         else { return nil }
         let def = defaultRef(repo: repo)
         // refs/heads/<name> or refs/remotes/<remote>/<name>; <name> may contain '/'.
-        let defShort = def.map { d -> String in
-            let parts = d.split(separator: "/", omittingEmptySubsequences: false)
-            return parts.dropFirst(d.hasPrefix("refs/remotes/") ? 3 : 2).joined(separator: "/")
-        }
+        let defShort = def.map(shortName(ofRef:))
         let remotes = Set((Run.gitOut(["-C", repo, "for-each-ref", "--format=%(refname)", "refs/remotes"]) ?? "")
             .split(separator: "\n").map(String.init))
         let merged: Set<String> = def.map { d in

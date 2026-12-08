@@ -113,7 +113,7 @@ public enum ProjectRows {
         var rows: [ProjectItemRow] = []
         rows += liveRows(p, inv, report: report, now: now)
         rows += p.worktrees.map { worktreeRow($0, project: p.id) }
-        rows += p.branches.map { branchRow($0, project: p.id, now: now) }
+        rows += p.branches.map { branchRow($0, project: p.id, defaultName: p.defaultName, now: now) }
         rows += transcriptRows(p, live: live, now: now)
         rows += leftoverRows(p, live: live)
         if p.kind == .repo { rows += p.folders.map { folderRow($0, project: p.id, report: report, now: now) } }
@@ -208,7 +208,7 @@ public enum ProjectRows {
                               actions: [.reveal("Reveal in Finder", path: w.path), .copy("Copy path", text: w.path)])
     }
 
-    static func branchRow(_ b: BranchInfo, project: String, now: Double) -> ProjectItemRow {
+    static func branchRow(_ b: BranchInfo, project: String, defaultName: String? = nil, now: Double) -> ProjectItemRow {
         let (tone, image, tags): (Tone, String, [Tag])
         if b.isDefaultLocal {
             (tone, image, tags) = (.idle, "arrow.triangle.branch", [Tag(text: "default", tone: .idle)])
@@ -221,7 +221,7 @@ public enum ProjectRows {
             if b.upstreamExists, let u = b.upstream { t.append(Tag(text: "tracks \(u.replacingOccurrences(of: "refs/remotes/", with: ""))", tone: .idle)) }
             (tone, image, tags) = (.done, "arrow.triangle.merge", t)
         } else {
-            let n = b.notInDefault.map { "\($0) not in main" } ?? "not merged"
+            let n = b.notInDefault.map { "\($0) not " + (defaultName.map { "in \($0)" } ?? "merged") } ?? "not merged"
             (tone, image, tags) = (.attention, "arrow.triangle.pull", [Tag(text: n, tone: .attention)])
         }
         return ProjectItemRow(id: "\(project)|branch:\(b.name)", group: .branches, systemImage: image, tone: tone,

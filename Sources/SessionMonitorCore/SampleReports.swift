@@ -140,11 +140,12 @@ public enum SampleProjects {
                                       hasMemory: false, sizeBytes: 96 << 20)],
             leftovers: [SessionLeftover(kind: .fileHistory, sessionId: "s-old1", path: "/Users/me/.claude/file-history/s-old1", bytes: 61 << 20, lastModified: now - 86_400 * 12),
                         SessionLeftover(kind: .taskOutput, sessionId: "s-old1", path: "/private/tmp/claude-501/x/s-old1/tasks", bytes: 1 << 20, lastModified: now - 86_400 * 12),
-                        SessionLeftover(kind: .sessionEnv, sessionId: "s-old2", path: "/Users/me/.claude/session-env/s-old2", bytes: 0, lastModified: now - 86_400 * 3)])
+                        SessionLeftover(kind: .sessionEnv, sessionId: "s-old2", path: "/Users/me/.claude/session-env/s-old2", bytes: 0, lastModified: now - 86_400 * 3)],
+            defaultName: "main")
         let atlasProject = Project(id: "repo:\(atlas)", kind: .repo, name: "atlas", path: atlas,
                                   sessions: [session("s-atlas", atlas, 120, 30, title: "Atlas")],
                                   worktrees: wts.filter { $0.path.hasPrefix(atlas + "/") },
-                                  branches: [branch("main", merged: true, def: true, out: atlas)])
+                                  branches: [branch("main", merged: true, def: true, out: atlas)], defaultName: "main")
         let gone = Project(id: "gone:/Users/me/Projects/old-prototype", kind: .gone, name: "old-prototype",
                            path: "/Users/me/Projects/old-prototype",
                            sessions: [session("s-proto", "/Users/me/Projects/old-prototype", 410, 86_400 * 40)],

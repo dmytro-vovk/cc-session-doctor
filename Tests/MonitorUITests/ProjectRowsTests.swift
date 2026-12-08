@@ -97,4 +97,17 @@ import Testing
         #expect(tr.count == 21)
         #expect(tr.last?.title == "+ 10 more ended")
     }
+
+    @Test func unmergedTagNamesTheDefaultBranchOrSaysNotMerged() {
+        var inv = SampleProjects.inventory(now: now)
+        let i = inv.projects.firstIndex { $0.name == "shop" }!
+        func tag() -> String? {
+            ProjectRows.page(inv.projects[i].id, inv, report: nil, now: now)
+                .first { $0.title == "vat-rates" }?.tags.first?.text
+        }
+        inv.projects[i].defaultName = "master"
+        #expect(tag() == "4 not in master")
+        inv.projects[i].defaultName = nil
+        #expect(tag() == "4 not merged")
+    }
 }

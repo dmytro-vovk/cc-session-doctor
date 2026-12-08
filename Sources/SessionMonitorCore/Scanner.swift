@@ -306,6 +306,7 @@ public enum Scanner {
             let repos = repoSet.sorted()
             let lists = worktreeLists // a `let` copy: a mutable local cannot be captured by the concurrent closure
             let branchOut = Locked<([String: [BranchInfo]], Set<String>)>(([:], []))
+            let defaultNames = Locked<[String: String]>([:])
             DispatchQueue.concurrentPerform(iterations: repos.count) { i in
                 let r = repos[i]
                 let m = lists.first(where: { WorktreeInspector.resolved($0.key) == r })?.value
@@ -313,11 +314,15 @@ public enum Scanner {
                 let b = worktreesForBranches(m, list: { WorktreeList.list(repo: r) })
                     .flatMap { BranchInspector.list(repo: r, worktrees: $0) }
                 branchOut.mutate { if let b { $0.0[r] = b } else { $0.1.insert(r) } }
+                if b != nil, let d = BranchInspector.defaultRef(repo: r) {
+                    defaultNames.mutate { $0[r] = BranchInspector.shortName(ofRef: d) }
+                }
             }
             let input = ProjectBuilder.Input(
                 summaries: Array(summaries.values), folders: folders, worktrees: l.worktrees, repos: repos,
                 branches: branchOut.get.0, branchesFailed: branchOut.get.1,
-                leftovers: SessionFiles.list(claudeDir: o.claudeDir, tmpRoot: o.tmpRoot), healthFlags: flagsById)
+                leftovers: SessionFiles.list(claudeDir: o.claudeDir, tmpRoot: o.tmpRoot), healthFlags: flagsById,
+                defaults: defaultNames.get)
             inventory = ProjectBuilder.build(input, now: o.now)
         }
         return ScanResult(report: report, inventory: inventory)

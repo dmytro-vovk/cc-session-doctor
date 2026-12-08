@@ -81,16 +81,18 @@ public struct Project: Sendable, Identifiable {
     public var worktrees: [WorktreeReport] = []
     public var branches: [BranchInfo] = []
     public var branchesFailed = false
+    /// Short name of the repo's default branch (`main`); nil when unknown.
+    public var defaultName: String?
     /// For a repo: folders of its gone worktrees. For a gone project: its own folders.
     public var folders: [FolderInventory] = []
     public var leftovers: [SessionLeftover] = []
 
     public init(id: String, kind: Kind, name: String, path: String?, sessions: [ProjectSession] = [],
                 worktrees: [WorktreeReport] = [], branches: [BranchInfo] = [], branchesFailed: Bool = false,
-                folders: [FolderInventory] = [], leftovers: [SessionLeftover] = []) {
+                folders: [FolderInventory] = [], leftovers: [SessionLeftover] = [], defaultName: String? = nil) {
         self.id = id; self.kind = kind; self.name = name; self.path = path; self.sessions = sessions
         self.worktrees = worktrees; self.branches = branches; self.branchesFailed = branchesFailed
-        self.folders = folders; self.leftovers = leftovers
+        self.folders = folders; self.leftovers = leftovers; self.defaultName = defaultName
     }
 
     /// What phase 2 could offer: safe worktrees, selectable branches (0 bytes), transcripts and
@@ -141,6 +143,8 @@ public enum ProjectBuilder {
         public var healthFlags: [String: [HealthFlag]]
         /// `ProjectAssigner.assign` in production; injectable for tests.
         public var assign: (String?, [String]) -> ProjectKey = ProjectAssigner.assign
+        /// Per repo (resolved path): short name of its default branch.
+        public var defaults: [String: String] = [:]
     }
 
     /// Spec: merged first, then "no own commits", then unmerged (by merge state only; the default's
@@ -208,6 +212,7 @@ public enum ProjectBuilder {
             update(k) { $0.worktrees.append(w) }
         }
         for (r, b) in i.branches { update(.repo(r)) { $0.branches = b } }
+        for (r, n) in i.defaults { update(.repo(r)) { $0.defaultName = n } }
         for r in i.branchesFailed { update(.repo(r)) { $0.branchesFailed = true } }
         // Folders: by their most recent session's cwd; a repo keeps only folders of its gone worktrees.
         for f in i.folders {

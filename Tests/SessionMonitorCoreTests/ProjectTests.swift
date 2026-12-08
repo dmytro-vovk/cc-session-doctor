@@ -109,6 +109,13 @@ private func mkRepo(_ u: URL) throws {
         #expect(!inv.projects.contains { $0.id == "gone:/Volumes/Off/x" })
     }
 
+    @Test func defaultBranchNameIsKeptOnTheProject() throws {
+        var i = input("/r/app")
+        i.defaults = ["/r/app": "master"]
+        let app = try #require(ProjectBuilder.build(i, now: 100, title: { _ in nil }).projects.first { $0.id == "repo:/r/app" })
+        #expect(app.defaultName == "master")
+    }
+
     @Test func branchesAreOrderedMergedNoOwnUnmerged() {
         func b(_ n: String, merged: Bool, noOwn: Bool = false, def: Bool = false) -> BranchInfo {
             BranchInfo(name: n, tip: "0", upstream: nil, upstreamExists: false, merged: merged, noOwnCommits: noOwn,
