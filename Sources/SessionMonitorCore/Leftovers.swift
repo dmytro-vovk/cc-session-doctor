@@ -588,3 +588,55 @@ public enum TranscriptFolders {
         return total
     }
 }
+
+/// One transcript of a folder, with the cwd it records.
+public struct FolderSession: Sendable, Equatable {
+    public var id: String
+    public var path: String
+    public var cwd: String?
+    public var cwdState: CwdState
+    /// The `.jsonl` and its `<id>/` folder (subagents, title).
+    public var bytes: Int64
+    public var lastModified: Double?
+}
+
+/// Every transcript folder, for the Projects view (the report's `transcriptFolders` stays gone/undetermined only).
+public struct FolderInventory: Sendable, Equatable {
+    public var name: String
+    public var path: String
+    public var sessions: [FolderSession]
+    /// Holds Claude Code's per-project `memory/` folder: never removed as a whole.
+    public var hasMemory: Bool
+    public var sizeBytes: Int64
+
+    /// Every transcript's cwd is known and gone, there is at least one, and no `memory/`.
+    public var removableWhole: Bool {
+        !sessions.isEmpty && !hasMemory && sessions.allSatisfy { $0.cwd != nil && $0.cwdState == .gone }
+    }
+}
+
+extension TranscriptFolders {
+    public static func inventory(projectsRoot: URL, knownCwds: [String: String]) -> [FolderInventory] {
+        let fm = FileManager.default
+        let names = ((try? fm.contentsOfDirectory(atPath: projectsRoot.path)) ?? []).sorted()
+        return names.compactMap { name in
+            let dir = projectsRoot.appendingPathComponent(name)
+            var st = stat()
+            guard lstat(dir.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return nil }
+            let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileAllocatedSizeKey])) ?? [])
+                .filter { $0.pathExtension == "jsonl" }.sorted { $0.path < $1.path }
+            let sessions = files.map { f -> FolderSession in
+                let id = f.deletingPathExtension().lastPathComponent
+                let v = try? f.resourceValues(forKeys: [.contentModificationDateKey, .fileAllocatedSizeKey])
+                let cwd = knownCwds[id] ?? firstCwd(f)
+                let sub = dir.appendingPathComponent(id)
+                return FolderSession(id: id, path: f.path, cwd: cwd, cwdState: cwd.map(cwdState) ?? .undetermined,
+                                     bytes: Int64(v?.fileAllocatedSize ?? 0) + treeSize(sub),
+                                     lastModified: v?.contentModificationDate?.timeIntervalSince1970)
+            }
+            var isDir: ObjCBool = false
+            let memory = fm.fileExists(atPath: dir.appendingPathComponent("memory").path, isDirectory: &isDir) && isDir.boolValue
+            return FolderInventory(name: name, path: dir.path, sessions: sessions, hasMemory: memory, sizeBytes: treeSize(dir))
+        }
+    }
+}
