@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// The only side effects the window has: show a file in Finder, put text on the clipboard.
+/// The side effects of rows and the inspector: show a file in Finder, put text on the clipboard. (Removal goes only through the preview sheet and `Store.remove`.)
 @MainActor public protocol Actions: AnyObject {
     /// False (and nothing happens) when the path no longer exists.
     func reveal(_ path: String) -> Bool

@@ -2,6 +2,11 @@ import AppKit
 import Foundation
 import SessionMonitorCore
 
+public struct RemovalProgress: Equatable, Sendable {
+    public var done: Int
+    public var total: Int
+}
+
 /// Runs scans off the main thread and publishes the merged report.
 /// Fast scan (live sessions only, no leftovers) every `fastInterval`; with the transcript
 /// cache it reads only bytes appended since the previous scan (tens of ms);
@@ -13,6 +18,9 @@ public final class Store: ObservableObject {
     @Published public private(set) var fullScanning = false
     @Published public private(set) var lastFullScan: Date?
     @Published public private(set) var lastFastScan: Date?
+    /// A removal batch is running: scans wait (their results could race the steps).
+    @Published public private(set) var removing = false
+    @Published public private(set) var removalProgress: RemovalProgress?
 
     /// Where the window should go next; `routeID` changes on every `open`, even for the same route.
     @Published public private(set) var route: Route?
@@ -165,6 +173,7 @@ public final class Store: ObservableObject {
     }
 
     public func refreshFast() {
+        guard !removing else { return }
         guard Self.canRunFast(fastRunning: fastRunning, fullScanning: fullScanning, cacheReady: cacheReady) else { return }
         fastRunning = true
         scanSeq += 1
@@ -199,6 +208,7 @@ public final class Store: ObservableObject {
     }
 
     public func refreshFull() {
+        guard !removing else { return }
         guard !fullScanning else { return }
         fullScanning = true
         generation += 1
@@ -242,5 +252,37 @@ public final class Store: ObservableObject {
                 self.lastFastScan = Date()
             }
         }
+    }
+
+    /// Runs the steps off the main actor, after any running scan and with no scan in between; each item is
+    /// checked again against a fresh live-only scan (sessions folder + `kill(pid, 0)`). Then a full scan.
+    public func remove(_ items: [RemovalItem]) async -> [RemovalResult] {
+        removing = true
+        removalProgress = RemovalProgress(done: 0, total: items.count)
+        while fullScanning || fastRunning { try? await Task.sleep(for: .milliseconds(100)) }
+        let claudeDir = claudeDir, cache = cache
+        let results = await Task.detached(priority: .userInitiated) { [weak self] in
+            let remover = Remover(roots: RemovalRoots(claudeDir: claudeDir), recheck: {
+                var o = ScanOptions(claudeDir: claudeDir, projectsDir: nil, days: 0,
+                                    now: Date().timeIntervalSince1970, includeLeftovers: false)
+                o.cache = cache
+                return RecheckContext(report: Scanner.run(o))
+            })
+            return remover.run(items, progress: { n, total in
+                // A late update after the batch ended must not bring the progress back.
+                Task { @MainActor in if self?.removing == true { self?.removalProgress = RemovalProgress(done: n, total: total) } }
+            })
+        }.value
+        removing = false
+        removalProgress = nil
+        refreshFull()
+        return results
+    }
+
+    /// Ignored files of the worktrees in a preview, listed off the main actor.
+    public func ignoredSummaries(_ worktrees: [String]) async -> [String: IgnoredSummary] {
+        await Task.detached(priority: .userInitiated) {
+            Dictionary(worktrees.map { ($0, IgnoredSummary.of(worktree: $0)) }, uniquingKeysWith: { a, _ in a })
+        }.value
     }
 }

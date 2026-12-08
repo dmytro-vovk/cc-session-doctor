@@ -32,12 +32,17 @@ struct ProjectsView: View {
     let filter: String
     let now: Double
     @State private var expanded: Set<String> = []
+    /// Snapshots only: "all-safe" ticks what "Select all safe" would.
+    var initialTick: String? = nil
+    @State private var ticked: Set<String> = []
+    @State private var request: RemovalRequest?
 
     var body: some View {
         if let inv = store.inventory {
             let list = ProjectRows.list(inv, report: store.report, resolve: store.resolvedPath)
+            let current = ProjectRows.effectiveId(projectId, in: list)
             HStack(spacing: 0) {
-                List(selection: Binding(get: { ProjectRows.effectiveId(projectId, in: list) }, set: { projectId = $0; selection = nil })) {
+                List(selection: Binding(get: { current }, set: { projectId = $0; selection = nil })) {
                     ForEach(list.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }) { p in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Image(systemName: p.systemImage).foregroundStyle(p.tone.color)
@@ -51,7 +56,14 @@ struct ProjectsView: View {
                 }
                 .frame(width: 230)
                 Divider()
-                page(inv, id: ProjectRows.effectiveId(projectId, in: list))
+                page(inv, id: current)
+            }
+            .onChange(of: current) { ticked = [] } // a selection belongs to one page
+            .sheet(item: $request) { r in
+                RemovalSheet(store: store, request: r) { results in
+                    request = nil
+                    if results != nil { ticked = [] } // Cancel keeps the ticks
+                }
             }
         } else {
             ContentUnavailableView { Label("Scanning…", systemImage: "hourglass") }
@@ -61,6 +73,7 @@ struct ProjectsView: View {
     @ViewBuilder func page(_ inv: ProjectInventory, id: String?) -> some View {
         if let id, let h = ProjectRows.header(id, inv, report: store.report, resolve: store.resolvedPath) {
             let rows = ProjectRows.page(id, inv, report: store.report, now: now, resolve: store.resolvedPath)
+            let rem = RemovalSelection.removables(id, inv, report: store.report, resolve: store.resolvedPath)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -77,9 +90,9 @@ struct ProjectsView: View {
                         if !gr.isEmpty {
                             Text(g.title).font(.caption).foregroundStyle(.tertiary).padding(.top, 12).padding(.bottom, 2)
                             ForEach(gr) { r in
-                                rowView(r)
+                                rowView(r, rem)
                                 if !r.children.isEmpty, r.group != .live ? expanded.contains(r.id) : true {
-                                    ForEach(r.children) { rowView($0) }
+                                    ForEach(r.children) { rowView($0, rem) }
                                 }
                             }
                         }
@@ -87,13 +100,59 @@ struct ProjectsView: View {
                 }
                 .padding(14)
             }
+            .safeAreaInset(edge: .bottom) {
+                if !rem.isEmpty { bar(rem, rows: rows, defaultName: inv.projects.first { $0.id == id }?.defaultName) }
+            }
+            .onAppear { if initialTick == "all-safe" { ticked = RemovalSelection.allSafe(rem) } }
+            // A row that stops being removable (session went live, worktree got blocked) loses its tick for good.
+            .onChange(of: Set(rem.keys)) { _, keys in ticked.formIntersection(keys) }
         } else {
             ContentUnavailableView("No projects found", systemImage: "book.closed")
         }
     }
 
-    func rowView(_ r: ProjectItemRow) -> some View {
+    func bar(_ rem: [String: Removable], rows: [ProjectItemRow], defaultName: String?) -> some View {
+        let sel = ticked.filter { rem[$0] != nil }
+        let label = Text(sel.isEmpty ? "Nothing selected" : "\(RemovalSelection.count(sel, rem)) selected · \(Fmt.bytes(RemovalSelection.bytes(sel, rem)))")
+            .foregroundStyle(.secondary).monospacedDigit().lineLimit(1).fixedSize()
+        let buttons = HStack(spacing: 10) {
+            Button("Select all safe") { ticked = RemovalSelection.allSafe(rem) }
+            Button("Review and move to Trash…") {
+                let order = rows.flatMap { [$0.id] + $0.children.map(\.id) } // page order
+                request = RemovalRequest(items: order.filter(sel.contains).compactMap { id in rem[id].map { (row: id, item: $0.item) } },
+                                         defaultName: defaultName, count: RemovalSelection.count(sel, rem))
+            }
+            .disabled(sel.isEmpty)
+        }
+        .fixedSize()
+        // One line when it fits; in a narrow page the count goes above the buttons (neither wraps nor truncates).
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { label; Spacer(); buttons }
+            VStack(alignment: .leading, spacing: 6) { label; HStack { Spacer(minLength: 0); buttons } }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    /// A row's checkbox; a group row's ticks its tickable children. Other rows keep the space so icons line up.
+    @ViewBuilder func checkbox(_ r: ProjectItemRow, _ rem: [String: Removable]) -> some View {
+        let kids = r.children.map(\.id).filter { rem[$0] != nil }
+        if rem[r.id] != nil {
+            Toggle("", isOn: Binding(get: { ticked.contains(r.id) },
+                                     set: { _ in ticked = RemovalSelection.toggle(r.id, in: ticked, rem) }))
+                .toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Select \(r.title)")
+        } else if !kids.isEmpty {
+            Toggle("", isOn: Binding(get: { kids.allSatisfy(ticked.contains) },
+                                     set: { _ in ticked = RemovalSelection.toggleGroup(kids, in: ticked, rem) }))
+                .toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Select all of \(r.title)")
+        } else if !rem.isEmpty {
+            Color.clear.frame(width: 14, height: 1)
+        }
+    }
+
+    func rowView(_ r: ProjectItemRow, _ rem: [String: Removable]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
+            checkbox(r, rem)
             if !r.children.isEmpty, r.group != .live {
                 Button { if expanded.contains(r.id) { expanded.remove(r.id) } else { expanded.insert(r.id) } } label: {
                     Image(systemName: expanded.contains(r.id) ? "chevron.down" : "chevron.right").font(.caption2)

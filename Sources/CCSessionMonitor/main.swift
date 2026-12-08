@@ -28,7 +28,7 @@ struct CCSessionMonitorApp: App {
 }
 
 func snapshotUsage() -> Int32 {
-    FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>]\n".utf8))
+    FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>] [--tick all-safe] | --sheet preview|results [--project <id>]\n".utf8))
     return 2
 }
 
@@ -55,12 +55,38 @@ func snapshotUsage() -> Int32 {
     } else if let name = value("--window"), let section = SidebarSection(rawValue: name) {
         store.show(SampleReports.attention(now: now), inventory: SampleProjects.inventory(now: now))
         data = Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: section,
-                                       selectedId: value("--select"), projectId: value("--project"))
+                                       selectedId: value("--select"), projectId: value("--project"),
+                                       tick: value("--tick"))
                                 .defaultAppStorage(defaults)
                                 .background(Color(nsColor: .windowBackgroundColor)),
                             width: value("--width").flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? CGFloat($0) : nil } ?? 1100,
                             height: 640,
                             chrome: true)
+    } else if let sheet = value("--sheet"), sheet == "preview" || sheet == "results" {
+        let report = SampleReports.attention(now: now), inv = SampleProjects.inventory(now: now)
+        store.show(report, inventory: inv)
+        let pid = value("--project") ?? "repo:/Users/me/Projects/shop"
+        let rem = RemovalSelection.removables(pid, inv, report: report)
+        // Everything safe plus one transcript, so every kind of entry shows.
+        let ids = RemovalSelection.allSafe(rem).union(rem.keys.filter { $0.contains("|session:") }.sorted().prefix(1)).sorted()
+        let request = RemovalRequest(items: ids.map { (row: $0, item: rem[$0]!.item) }, defaultName: "main")
+        let sample = IgnoredSummary(top: [.init(path: ".build/", bytes: 412 << 20), .init(path: ".env", bytes: 4096)],
+                                    restCount: 3, restBytes: 12 << 10, failed: false)
+        var ignored: [String: IgnoredSummary] = [:]
+        for e in request.items { if case .worktree(let p, _) = e.item { ignored[p] = sample } }
+        let results = request.items.enumerated().map { n, e -> RemovalResult in
+            if n == 0 { return RemovalResult(item: e.item, outcome: .skipped("moved since the preview")) }
+            let path: String = switch e.item {
+            case let .worktree(p, _), let .goneFolder(p), let .leftover(_, _, p): p
+            case let .transcript(_, ps): ps.first ?? ""
+            case let .branch(_, name, _, _): name
+            }
+            return RemovalResult(item: e.item, outcome: .removed, trashed: [TrashedPath(original: path, inTrash: nil)])
+        }
+        data = Snapshot.png(RemovalSheet(store: store, request: request, ignored: ignored,
+                                         phase: sheet == "results" ? .done(results) : .preview, onClose: { _ in })
+                                .background(Color(nsColor: .windowBackgroundColor)),
+                            width: 560, height: 480)
     } else {
         return snapshotUsage()
     }

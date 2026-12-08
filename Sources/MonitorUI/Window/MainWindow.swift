@@ -12,17 +12,20 @@ public struct MainWindow: View {
     @AppStorage("window.details") private var showDetails = true
     private let initial: Route?
     private let initialProject: String?
+    private let initialTick: String?
     @AppStorage("window.project") private var storedProject = ""
     private var projectBinding: Binding<String?> {
         Binding(get: { storedProject.isEmpty ? nil : storedProject }, set: { storedProject = $0 ?? "" })
     }
 
     /// `section`/`selectedId` are for snapshots; the app opens it without them.
-    public init(store: Store, actions: Actions, section: SidebarSection? = nil, selectedId: String? = nil, projectId: String? = nil) {
+    public init(store: Store, actions: Actions, section: SidebarSection? = nil, selectedId: String? = nil, projectId: String? = nil,
+                tick: String? = nil) {
         self.store = store
         self.actions = actions
         initial = section.map { Route($0, selectedId: selectedId) }
         initialProject = projectId
+        initialTick = tick
     }
 
     public var body: some View {
@@ -124,7 +127,8 @@ public struct MainWindow: View {
     @ViewBuilder func content(now: Double) -> some View {
         if let r = store.report {
             switch section {
-            case .projects: ProjectsView(store: store, selection: $selection, projectId: projectBinding, filter: filter, now: now)
+            case .projects: ProjectsView(store: store, selection: $selection, projectId: projectBinding, filter: filter, now: now,
+                                         initialTick: initialTick)
             case .sessions: table(Rows.sessions(r, now: now), chips: []) { SessionsTable(rows: $0, selection: $selection) }
             case .tasks: table(Rows.tasks(r, now: now), chips: []) { TasksTable(rows: $0, selection: $selection) }
             case .health:
