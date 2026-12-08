@@ -76,7 +76,7 @@ cwd):
 | Artefact | Assigned by |
 | --- | --- |
 | Live session | its cwd |
-| Ended session (transcript) | the cwd recorded in its transcript; for a transcript outside the scan window, its folder's cwd |
+| Ended session (transcript) | the cwd recorded in its transcript (for one outside the scan window, read from its first lines; see Scan window) |
 | Worktree | the repo it was found under, after checking it is a linked worktree of that repo (`git worktree list --porcelain` of the repo includes its path; both sides compared after `realpath`); otherwise it is shown under "No repo" as "not a worktree of this repo" and never selectable |
 | Branch | the repo it is a local branch of |
 | Transcript folder | its cwd |
@@ -100,7 +100,7 @@ transcripts, folders, file history, session folders and task output).
 | Worktree | `<repo>/.claude/worktrees/` | `safeToRemove` (clean, HEAD on a branch, nothing unpushed, no live session, no secret-like ignored files, no unchecked submodules, no git error, plus the new blockers below) | git's record of the worktree (restore from the Trash gives a plain folder, not a worktree); its ignored files go to the Trash with it | 50, 11.8 GB; 23 safe, 5.6 GB |
 | Branch | local branches of the repo | merged and not "no own commits" (below); not the default branch's local counterpart; not checked out in any worktree `git worktree list` reports (main checkout included) | its reflog and its `branch.<name>` settings (upstream); its commits are in the default branch | not measured |
 | Transcript | `~/.claude/projects/` | its session is not in use | `claude --resume` of that session; the session in the desktop app's list; its history in this app | 779 main transcripts, 5.6 GB in all |
-| Transcript folder of a gone cwd | `~/.claude/projects/` | the cwd of **every** transcript in it is gone (read per file, see Scan window), none of its sessions is in use, and it holds no `memory/` folder | all its sessions as above | 295 folders, 2.6 GB |
+| Transcript folder of a gone cwd | `~/.claude/projects/` | the cwd of **every** transcript in it is known and gone (read per file, see Scan window; a file with no readable cwd, or one that is `undetermined`, blocks), none of its sessions is in use, and it holds no `memory/` folder | all its sessions as above | 295 folders, 2.6 GB |
 | File history | `~/.claude/file-history/` | its session is not in use | rewind of that session's edits | 76 folders, 73 MB |
 | Task output | `/private/tmp/claude-<uid>/` | its session is not in use; found by listing `<root>/<folder>/<session id>/tasks/`, regular files only | the session's task output logs | 1.9 MB in regular files; 244 of 603 entries there are links to subagent transcripts and are never touched |
 | Session folder | `~/.claude/session-env/` | its session is not in use | nothing (all empty here) | 140, 0 B |
@@ -119,15 +119,18 @@ Notes:
     commits. Subagent lines carry `cwd` (checked); today's accumulator keeps only the first cwd
     of the main transcript (`Transcript.swift`), so phase 1 adds a set of cwds per session for
     main and subagent files. That is a cache-format change (`fileVersion` bump).
-  - `recently_active`: the worktree's git admin files (`<repo>/.git/worktrees/<name>/index`,
-    `HEAD`, `logs/HEAD`) changed in the last 30 minutes. A long build that touches none of
+  - `recently_active`: the worktree's git admin files (`index`, `HEAD`, `logs/HEAD` in the
+    admin dir named by the `gitdir:` line of the worktree's `.git` file, which is not always
+    `<repo>/.git/worktrees/<name>`) changed in the last 30 minutes. A long build that touches none of
     them is covered only by `in_use_by_session`.
   - `locked`: `git worktree list --porcelain` reports it locked.
   - `not_a_worktree`: not in the repo's `git worktree list` (shown under "No repo").
 - **Default branch.** The target of `refs/remotes/origin/HEAD` (e.g. `origin/main`), else
   local `main`, else local `master`, else none (then no branch is "merged"). One ref, no
   "upstream of the default". Its local counterpart (the local branch of the same short name,
-  e.g. `main`) is never selectable, even when merged.
+  e.g. `main`) is never selectable, even when merged. A merged branch whose upstream ref still
+  exists (e.g. `develop` tracking `origin/develop`) is selectable, tagged "tracks
+  origin/develop", and not ticked by "Select all safe": nothing is lost, but it is likely in use.
 - **Merged.** `git merge-base --is-ancestor <branch tip> <default>` succeeds. A merged branch
   that never moved since it was created (its reflog holds only the creation entry) is tagged
   "no own commits" in gray and is not selectable: it is probably about to be used. A branch
@@ -162,9 +165,13 @@ automatically, possibly from the conversation; hence the in-memory-only rule abo
   part of `Report` and not in `ccsm --json` (schemaVersion 1 is unchanged); a `ccsm --projects`
   text listing may follow in planning if useful.
 - Built on the full scan (start, every 10 min, refresh). The 10 s fast scan updates only the
-  "in use" state of rows (live sessions), as `Merge` does for worktrees today.
-- Phase 1 changes to existing code: the new worktree blockers, cwd sets per session (cache
-  version bump), and transcript folders whose cwd exists kept and sized.
+  "in use" state of rows: it already reads live sessions' transcripts, and their cwd sets
+  (main and subagent) feed `Merge`'s worktree relabel along with live cwds, so a subagent that
+  enters a worktree after the full scan shows `in_use_by_session` within 10 s.
+- Phase 1 changes to existing code: the new worktree blockers (also added to
+  `WorktreeSafety.order` in `Leftovers.swift`), cwd sets per session (cache version bump), and
+  transcript folders whose cwd exists kept and sized. Phase 1 docs: the README's `blockers`
+  list and its transcript-cache paragraph.
 - Rows that hold session-derived text (titles) carry it in memory only.
 
 ## Window
@@ -195,8 +202,10 @@ the name, muted details at the right edge (size, age, the session or checkout it
 5. **Leftovers of ended sessions**: file history, task output, session folders, one summary
    row each ("File history of 14 sessions · 61 MB"), expandable to one line per session.
 6. **Folders of gone worktrees**: transcript folders whose cwd was a worktree of this repo
-   that no longer exists, one row per folder (sessions, size, age); their sessions also appear
-   in Transcripts.
+   that no longer exists, one row per folder (sessions, size, age). Their sessions also appear
+   in Transcripts. Ticking the folder ticks its transcript rows and the reverse does not; sizes
+   and counts count each file once; a step that finds its item already trashed by an earlier
+   step in the same batch counts it as done, not skipped.
 
 Selecting a row shows it in the existing inspector (Reveal in Finder, Copy path).
 

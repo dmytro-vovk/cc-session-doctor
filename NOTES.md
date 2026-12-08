@@ -63,3 +63,4 @@
 - Sources/SessionMonitorCore/Assessment.swift:21 — `OutputFileState.stat` follows symlinks; 244 entries under /private/tmp/claude-501 link to subagent transcripts, so their size and mtime are read as task output (Fable).
 - Sources/SessionMonitorCore/Leftovers.swift:492 — a transcript folder's cwd is taken from its 3 newest files only; a folder with sessions of different cwds gets one state (Fable).
 - Sources/SessionMonitorCore/Leftovers.swift:156 — `Run.gitOut` discards stderr, so a failed git call has no reason to report (Fable, projects spec review round 2).
+- Sources/SessionMonitorCore/Leftovers.swift:223 — a worktree's `repo` is derived by string split on `/.claude/worktrees/`, not from git (Fable, projects spec review round 3).
