@@ -131,3 +131,17 @@ import Testing
         #expect(items.first == .worktree(path: "/r/.claude/worktrees/a", repo: "/r"))
     }
 }
+
+@Suite struct RemovalSelectionUntickFolderTests {
+    @Test func untickingAFolderUnticksItsTranscripts() {
+        let t = RemovalSelectionTests()
+        let rem = RemovalSelection.removables("repo:/r", t.custom(), report: nil)
+        let f = "repo:/r|folder:/c/projects/f"
+        let sel = RemovalSelection.toggle(f, in: [], rem)
+        #expect(sel.count == 2)
+        #expect(RemovalSelection.toggle(f, in: sel, rem).isEmpty)
+        // An unrelated ticked row stays.
+        let other = "repo:/r|session:S2"
+        #expect(RemovalSelection.toggle(f, in: sel.union([other]), rem) == [other])
+    }
+}

@@ -99,6 +99,11 @@ public enum RemovalSelection {
 
     static func untick(_ ids: [String], _ sel: Set<String>, _ rem: [String: Removable]) -> Set<String> {
         var s = sel.subtracting(ids)
+        // A gone folder takes the transcript rows it needed along (a branch leaves its worktree).
+        for id in ids {
+            guard let r = rem[id], case .goneFolder = r.item else { continue }
+            for q in r.requires { s.remove(q) }
+        }
         // Whatever needs an unticked row goes too (requires are one level deep).
         for (id, r) in rem where s.contains(id) && r.requires.contains(where: { rem[$0] != nil && !s.contains($0) }) {
             s.remove(id)

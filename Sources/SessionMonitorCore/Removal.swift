@@ -80,6 +80,10 @@ public enum RemovalGuard {
         guard SessionFiles.isDirectory(root) else { return "its root \(root) is missing or a link" }
         // `lstat("x/")` follows a link named x: a path must name the item itself.
         guard !path.hasSuffix("/"), !path.isEmpty else { return "is not a plain path" }
+        // `.` and `..` name another item than the one the listing gave.
+        guard !path.split(separator: "/", omittingEmptySubsequences: true).contains(where: { $0 == "." || $0 == ".." }) else {
+            return "is not a plain path"
+        }
         var st = stat()
         guard lstat(path, &st) == 0 else { return "no longer there" }
         let type = st.st_mode & S_IFMT

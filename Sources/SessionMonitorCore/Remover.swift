@@ -161,9 +161,18 @@ public struct Remover {
             let sessionDir = (path as NSString).deletingLastPathComponent
             guard (path as NSString).lastPathComponent == "tasks", (sessionDir as NSString).lastPathComponent == id
             else { return skip("is not session \(id.prefix(8))'s tasks folder") }
-            if let why = RemovalGuard.refusal(path, root: roots.tmpRoot, kind: .directory) { return skip(why) }
+            // Exactly `<root>/<folder>/<id>/tasks`, the two levels above it real folders (a link there could
+            // lead to another session's folder while the checks of `tasks` itself still pass).
+            let folderDir = (sessionDir as NSString).deletingLastPathComponent
+            guard WorktreeInspector.resolved((folderDir as NSString).deletingLastPathComponent) == WorktreeInspector.resolved(roots.tmpRoot),
+                  !(folderDir as NSString).lastPathComponent.isEmpty
+            else { return skip("is not directly in a folder of \(roots.tmpRoot)") }
+            if let why = RemovalGuard.refusal(folderDir, root: roots.tmpRoot, kind: .directory, direct: true) { return skip("its folder \(why)") }
+            if let why = RemovalGuard.refusal(sessionDir, root: folderDir, kind: .directory, direct: true) { return skip("its session folder \(why)") }
+            if let why = RemovalGuard.refusal(path, root: sessionDir, kind: .directory, direct: true) { return skip(why) }
             let files = SessionFiles.children(path).map(\.1)
                 .filter { RemovalGuard.refusal($0, root: roots.tmpRoot, kind: .regularFile) == nil }
+            if files.isEmpty { return skip("nothing to move") }
             return moveAll(files.map { Part(path: $0, root: roots.tmpRoot, kind: .regularFile) }, item, &batch)
         }
     }

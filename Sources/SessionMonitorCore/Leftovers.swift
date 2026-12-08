@@ -651,7 +651,10 @@ extension TranscriptFolders {
         let sessions = files.map { f -> FolderSession in
             let id = f.deletingPathExtension().lastPathComponent
             let v = try? f.resourceValues(forKeys: [.contentModificationDateKey, .fileAllocatedSizeKey])
-            let cwd = known[f.standardizedFileURL.path] ?? firstCwd(f)
+            // A linked `.jsonl` is never opened: its cwd stays unknown, so the folder is not removable whole.
+            var lst = stat()
+            let isLink = lstat(f.path, &lst) != 0 || (lst.st_mode & S_IFMT) != S_IFREG
+            let cwd = isLink ? nil : (known[f.standardizedFileURL.path] ?? firstCwd(f))
             let sub = dir.appendingPathComponent(id)
             return FolderSession(id: id, path: f.path, cwd: cwd, cwdState: cwd.map(cwdState) ?? .undetermined,
                                  bytes: Int64(v?.fileAllocatedSize ?? 0) + treeSize(sub),
