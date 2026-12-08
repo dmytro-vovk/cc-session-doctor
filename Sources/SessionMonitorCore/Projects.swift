@@ -62,6 +62,13 @@ public struct ProjectSession: Sendable, Identifiable, Equatable {
     /// The worktree it ran in, when its cwd is inside `<repo>/.claude/worktrees/<name>`.
     public var worktree: String?
     public var flags: [HealthFlag]
+
+    public init(id: String, title: String?, cwd: String?, paths: [String], bytes: Int64, subagentCount: Int?,
+                lastActivity: Double?, inWindow: Bool, worktree: String?, flags: [HealthFlag]) {
+        self.id = id; self.title = title; self.cwd = cwd; self.paths = paths; self.bytes = bytes
+        self.subagentCount = subagentCount; self.lastActivity = lastActivity; self.inWindow = inWindow
+        self.worktree = worktree; self.flags = flags
+    }
 }
 
 public struct Project: Sendable, Identifiable {
@@ -77,6 +84,14 @@ public struct Project: Sendable, Identifiable {
     /// For a repo: folders of its gone worktrees. For a gone project: its own folders.
     public var folders: [FolderInventory] = []
     public var leftovers: [SessionLeftover] = []
+
+    public init(id: String, kind: Kind, name: String, path: String?, sessions: [ProjectSession] = [],
+                worktrees: [WorktreeReport] = [], branches: [BranchInfo] = [], branchesFailed: Bool = false,
+                folders: [FolderInventory] = [], leftovers: [SessionLeftover] = []) {
+        self.id = id; self.kind = kind; self.name = name; self.path = path; self.sessions = sessions
+        self.worktrees = worktrees; self.branches = branches; self.branchesFailed = branchesFailed
+        self.folders = folders; self.leftovers = leftovers
+    }
 
     /// What phase 2 could offer: safe worktrees, selectable branches (0 bytes), transcripts and
     /// leftovers of sessions not in use, gone folders removable as a whole (counted once with their sessions).

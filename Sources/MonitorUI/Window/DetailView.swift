@@ -21,6 +21,7 @@ struct DetailView: View {
     func selected(now: Double) -> Selected? {
         guard let r = store.report, let id = selectedId else { return nil }
         switch section {
+        case .projects: return nil // Task 9
         case .sessions:
             return Rows.sessions(r, now: now).first { $0.id == id }
                 .map { Selected(title: $0.title, subtitle: $0.folder, facts: $0.facts, actions: $0.actions) }

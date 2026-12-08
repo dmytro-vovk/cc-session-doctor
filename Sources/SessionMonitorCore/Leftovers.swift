@@ -598,6 +598,11 @@ public struct FolderSession: Sendable, Equatable {
     /// The `.jsonl` and its `<id>/` folder (subagents, title).
     public var bytes: Int64
     public var lastModified: Double?
+
+    public init(id: String, path: String, cwd: String?, cwdState: CwdState, bytes: Int64, lastModified: Double?) {
+        self.id = id; self.path = path; self.cwd = cwd; self.cwdState = cwdState
+        self.bytes = bytes; self.lastModified = lastModified
+    }
 }
 
 /// Every transcript folder, for the Projects view (the report's `transcriptFolders` stays gone/undetermined only).
@@ -608,6 +613,10 @@ public struct FolderInventory: Sendable, Equatable {
     /// Holds Claude Code's per-project `memory/` folder: never removed as a whole.
     public var hasMemory: Bool
     public var sizeBytes: Int64
+
+    public init(name: String, path: String, sessions: [FolderSession], hasMemory: Bool, sizeBytes: Int64) {
+        self.name = name; self.path = path; self.sessions = sessions; self.hasMemory = hasMemory; self.sizeBytes = sizeBytes
+    }
 
     /// Every transcript's cwd is known and gone, there is at least one, and no `memory/`.
     public var removableWhole: Bool {

@@ -1,0 +1,306 @@
+import Foundation
+import SessionMonitorCore
+
+/// GitHub's colour roles: open (green), done (purple), attention (amber), broken (red), idle (gray).
+public enum Tone: Sendable, Equatable { case open, done, attention, broken, idle }
+
+public struct Tag: Equatable, Hashable, Sendable {
+    public var text: String
+    public var tone: Tone
+}
+
+public enum ProjectGroup: String, CaseIterable, Sendable {
+    case live, worktrees, branches, transcripts, leftovers, goneFolders, unknownFolders, gone
+    public var title: String {
+        switch self {
+        case .live: "Live"
+        case .worktrees: "Worktrees"
+        case .branches: "Branches"
+        case .transcripts: "Transcripts"
+        case .leftovers: "Leftovers of ended sessions"
+        case .goneFolders: "Folders of gone worktrees"
+        case .unknownFolders: "Folders with unknown cwd"
+        case .gone: "Gone folders"
+        }
+    }
+}
+
+public struct ProjectListRow: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var subtitle: String
+    public var tone: Tone
+    public var systemImage: String
+}
+
+public struct ProjectItemRow: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var group: ProjectGroup
+    public var systemImage: String
+    public var tone: Tone
+    public var title: String
+    public var tags: [Tag] = []
+    public var detail: String = ""
+    public var indent = false
+    public var children: [ProjectItemRow] = []
+    public var facts: [Fact] = []
+    public var actions: [RowAction] = []
+}
+
+public enum ProjectRows {
+    /// The collapsed row (and page) of all gone projects.
+    public static let goneId = "gone"
+    static let transcriptLimit = 20
+
+    public static func live(_ r: Report?) -> LiveState {
+        LiveState(sessionIds: Set(r?.live.map(\.sessionId) ?? []), unknown: r?.stats.sessionsDirError != nil)
+    }
+
+    static func needsYou(_ p: Project, _ r: Report?) -> Bool {
+        guard let r else { return false }
+        let ids = Set(p.sessions.map(\.id))
+        return r.needsYou.contains { ids.contains($0.sessionId) && $0.status == "waiting" }
+            || r.backgroundTasks.contains { ids.contains($0.sessionId) && $0.state == .stuck }
+    }
+
+    public static func list(_ inv: ProjectInventory, report: Report?) -> [ProjectListRow] {
+        let live = live(report)
+        let liveHere = Set(report?.live.map { projectId(ofLive: $0, inv) } ?? [])
+        let real = inv.projects.filter { $0.kind != .gone }.map { current($0, report: report) }
+            .filter { p in p.kind != .noRepo || liveHere.contains(p.id) || !p.sessions.isEmpty || !p.worktrees.isEmpty
+                || !p.folders.isEmpty || !p.leftovers.isEmpty }
+            .sorted { a, b in
+                (needsYou(a, report) ? 0 : 1, -a.removableBytes(live), a.name.lowercased())
+                    < (needsYou(b, report) ? 0 : 1, -b.removableBytes(live), b.name.lowercased())
+            }
+        var rows = real.map { p -> ProjectListRow in
+            let waiting = report.map { r in r.needsYou.filter { n in n.status == "waiting" && p.sessions.contains { $0.id == n.sessionId } }.count } ?? 0
+            let removable = p.removableBytes(live)
+            var parts: [String] = []
+            if waiting > 0 { parts.append("\(waiting) waiting") }
+            parts.append(removable > 0 ? "\(Fmt.bytes(removable)) removable" : "nothing to clean")
+            let tone: Tone = needsYou(p, report) ? .attention : removable > 0 ? .done : .idle
+            return ProjectListRow(id: p.id, name: p.name, subtitle: parts.joined(separator: " · "), tone: tone,
+                                  systemImage: p.kind == .noRepo ? "questionmark.folder" : "book.closed")
+        }
+        let gone = inv.projects.filter { $0.kind == .gone }
+        if !gone.isEmpty {
+            let bytes = gone.reduce(Int64(0)) { $0 + $1.removableBytes(live) }
+            rows.append(ProjectListRow(id: goneId, name: "+ \(gone.count) gone folder\(gone.count == 1 ? "" : "s")",
+                                       subtitle: Fmt.bytes(bytes), tone: .broken, systemImage: "book.closed"))
+        }
+        return rows
+    }
+
+    public static func header(_ id: String, _ inv: ProjectInventory, report: Report?) -> (title: String, path: String?, summary: String)? {
+        let live = live(report)
+        if id == goneId {
+            let gone = inv.projects.filter { $0.kind == .gone }
+            return ("Gone folders", nil, "\(gone.count) · \(Fmt.bytes(gone.reduce(0) { $0 + $1.removableBytes(live) })) removable")
+        }
+        guard let p0 = inv.projects.first(where: { $0.id == id }) else { return nil }
+        let p = current(p0, report: report)
+        return (p.name, p.path, "\(Fmt.bytes(p.removableBytes(live))) removable · \(Fmt.bytes(p.inUseBytes(live))) in use")
+    }
+
+    public static func page(_ id: String, _ inv: ProjectInventory, report: Report?, now: Double) -> [ProjectItemRow] {
+        if id == goneId {
+            return inv.projects.filter { $0.kind == .gone }.flatMap { p in p.folders.map { var r = folderRow($0, project: p.id, report: report, now: now); r.group = .gone; return r } }
+        }
+        guard let p0 = inv.projects.first(where: { $0.id == id }) else { return [] }
+        let p = current(p0, report: report)
+        let live = live(report)
+        var rows: [ProjectItemRow] = []
+        rows += liveRows(p, inv, report: report, now: now)
+        rows += p.worktrees.map { worktreeRow($0, project: p.id) }
+        rows += p.branches.map { branchRow($0, project: p.id, now: now) }
+        rows += transcriptRows(p, live: live, now: now)
+        rows += leftoverRows(p, live: live)
+        if p.kind == .repo { rows += p.folders.map { folderRow($0, project: p.id, report: report, now: now) } }
+        if p.kind == .noRepo { rows += p.folders.map { var r = folderRow($0, project: p.id, report: report, now: now); r.group = .unknownFolders; return r } }
+        return rows
+    }
+
+    // MARK: groups
+
+    /// The project with its worktrees replaced by the current report's (the fast scan relabels them
+    /// every 10 s, so `in_use_by_session` / `live_session` show without waiting for the next full scan).
+    public static func current(_ p: Project, report: Report?) -> Project {
+        guard let now = report?.leftovers?.worktrees else { return p }
+        var p = p
+        let byPath = Dictionary(now.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        p.worktrees = p.worktrees.map { byPath[$0.path] ?? $0 }
+        return p
+    }
+
+    /// Spec: a live session belongs to the project of its cwd. The cwd is resolved (project paths are
+    /// realpaths), then the repo or gone project whose path is the longest prefix wins (nested repos go to
+    /// the inner one, worktrees under `.claude/worktrees` to their repo); else "No repo".
+    static func projectId(ofLive s: LiveSessionReport, _ inv: ProjectInventory,
+                          resolve: (String) -> String = WorktreeInspector.resolved) -> String {
+        guard let cwd = s.cwd else { return ProjectKey.noRepo.id }
+        let c = resolve(cwd) + "/"
+        let owner = inv.projects.filter { $0.kind != .noRepo }.filter { p in p.path.map { c.hasPrefix($0 + "/") } ?? false }
+            .max { ($0.path?.count ?? 0) < ($1.path?.count ?? 0) }
+        return owner?.id ?? ProjectKey.noRepo.id
+    }
+
+    static func liveRows(_ p: Project, _ inv: ProjectInventory, report: Report?, now: Double) -> [ProjectItemRow] {
+        guard let r = report else { return [] }
+        let sessions = r.live.filter { projectId(ofLive: $0, inv) == p.id }
+        return sessions.map { s in
+            let (tone, image): (Tone, String) = switch s.status {
+            case "waiting": (.attention, "exclamationmark.bubble")
+            case "busy": (.open, "circle.dotted")
+            default: (.idle, "pause.circle")
+            }
+            var children: [ProjectItemRow] = []
+            if let c = s.cwd, c.contains("/.claude/worktrees/") {
+                children.append(ProjectItemRow(id: "\(p.id)|livewt:\(s.pid)", group: .live, systemImage: "arrow.triangle.branch",
+                                               tone: .open, title: Fmt.path(c), indent: true))
+            }
+            for t in r.backgroundTasks where t.sessionId == s.sessionId {
+                let tt: Tone = t.state == .stuck ? .broken : t.state == .running ? .open : .idle
+                children.append(ProjectItemRow(id: "\(p.id)|task:\(s.sessionId)/\(t.id)", group: .live,
+                                               systemImage: t.state == .stuck ? "xmark.circle" : "terminal", tone: tt,
+                                               title: t.label.isEmpty ? t.tool : t.label,
+                                               tags: [Tag(text: "\(t.state.rawValue) \(Fmt.duration(t.ageSeconds))", tone: tt)],
+                                               detail: t.outputIdleSeconds.map { "output idle \(Fmt.duration($0))" } ?? "", indent: true))
+            }
+            let status = s.status ?? "unknown"
+            return ProjectItemRow(id: "\(p.id)|live:\(s.pid)", group: .live, systemImage: image, tone: tone,
+                                  title: s.name ?? String(s.sessionId.prefix(8)),
+                                  tags: [Tag(text: "\(status) \(Fmt.duration(s.statusAgeSeconds))", tone: tone)],
+                                  detail: Fmt.path(s.cwd), children: children,
+                                  facts: facts([("Session", s.sessionId), ("Folder", s.cwd), ("Status", status)]),
+                                  actions: s.cwd.map { [.reveal("Reveal in Finder", path: $0), .copy("Copy path", text: $0)] } ?? [])
+        }
+    }
+
+    static func worktreeRow(_ w: WorktreeReport, project: String) -> ProjectItemRow {
+        let b = Set(w.blockers)
+        let inUse = !b.intersection(["live_session", "in_use_by_session", "recently_active"]).isEmpty
+        let broken = !b.intersection(["head_not_on_any_branch", "git_error"]).isEmpty
+        let tone: Tone = w.safeToRemove ? .done : broken ? .broken : inUse ? .open : .attention
+        let image: String = w.safeToRemove ? "arrow.triangle.merge"
+            : inUse ? "arrow.triangle.branch"
+            : b.contains("uncommitted_changes") ? "doc.badge.ellipsis"
+            : b.contains("unpushed_commits") ? "arrow.up.circle"
+            : broken ? "xmark.circle" : "exclamationmark.triangle"
+        var tags: [Tag] = []
+        if w.safeToRemove { tags.append(Tag(text: "safe", tone: .done)) }
+        if w.dirtyCount > 0 { tags.append(Tag(text: "\(w.dirtyCount) uncommitted", tone: .attention)) }
+        if let a = w.ahead, a > 0 { tags.append(Tag(text: "\(a) unpushed", tone: .attention)) }
+        for s in w.secretLikeIgnored.prefix(2) { tags.append(Tag(text: (s as NSString).lastPathComponent, tone: .attention)) }
+        for x in ["live_session": "live session", "in_use_by_session": "in use (subagent)", "recently_active": "recently active",
+                  "locked": "locked", "head_not_on_any_branch": "detached HEAD", "git_error": "git error",
+                  "live_sessions_unknown": "sessions unknown", "submodules_not_checked": "submodules"]
+            .sorted(by: { $0.key < $1.key }) where b.contains(x.key) {
+            tags.append(Tag(text: x.value, tone: x.key == "live_session" || x.key == "in_use_by_session" || x.key == "recently_active" ? .open
+                             : x.key == "head_not_on_any_branch" || x.key == "git_error" ? .broken : .attention))
+        }
+        let name = (w.path as NSString).lastPathComponent
+        return ProjectItemRow(id: "\(project)|worktree:\(w.path)", group: .worktrees, systemImage: image, tone: tone,
+                              title: name, tags: tags,
+                              detail: "\(w.sizeBytes.map(Fmt.bytes) ?? "?") · \(w.ageDays)d",
+                              facts: facts([("Path", w.path), ("Branch", w.branch ?? "detached"),
+                                                      ("Blockers", w.blockers.isEmpty ? "none" : w.blockers.joined(separator: "\n"))]),
+                              actions: [.reveal("Reveal in Finder", path: w.path), .copy("Copy path", text: w.path)])
+    }
+
+    static func branchRow(_ b: BranchInfo, project: String, now: Double) -> ProjectItemRow {
+        let (tone, image, tags): (Tone, String, [Tag])
+        if b.isDefaultLocal {
+            (tone, image, tags) = (.idle, "arrow.triangle.branch", [Tag(text: "default", tone: .idle)])
+        } else if let at = b.checkedOutAt {
+            (tone, image, tags) = (.open, "arrow.triangle.branch", [Tag(text: "checked out in \((at as NSString).lastPathComponent)", tone: .open)])
+        } else if b.merged && b.noOwnCommits {
+            (tone, image, tags) = (.idle, "arrow.triangle.branch", [Tag(text: "no own commits", tone: .idle)])
+        } else if b.merged {
+            var t = [Tag(text: "merged", tone: .done)]
+            if b.upstreamExists, let u = b.upstream { t.append(Tag(text: "tracks \(u.replacingOccurrences(of: "refs/remotes/", with: ""))", tone: .idle)) }
+            (tone, image, tags) = (.done, "arrow.triangle.merge", t)
+        } else {
+            let n = b.notInDefault.map { "\($0) not in main" } ?? "not merged"
+            (tone, image, tags) = (.attention, "arrow.triangle.pull", [Tag(text: n, tone: .attention)])
+        }
+        return ProjectItemRow(id: "\(project)|branch:\(b.name)", group: .branches, systemImage: image, tone: tone,
+                              title: b.name, tags: tags,
+                              detail: b.lastCommitAt.map { "\(Fmt.duration(now - $0)) ago" } ?? "",
+                              facts: facts([("Branch", b.name), ("Tip", String(b.tip.prefix(10))), ("Upstream", b.upstream)]),
+                              actions: [.copy("Copy name", text: b.name)])
+    }
+
+    static func transcriptRows(_ p: Project, live: LiveState, now: Double) -> [ProjectItemRow] {
+        func row(_ s: ProjectSession) -> ProjectItemRow {
+            let inUse = live.inUse(s.id)
+            let tone: Tone = live.sessionIds.contains(s.id) ? .open : inUse ? .idle : .done
+            var tags: [Tag] = []
+            if live.sessionIds.contains(s.id) { tags.append(Tag(text: "live", tone: .open)) }
+            else if live.unknown { tags.append(Tag(text: "sessions unknown", tone: .idle)) }
+            if let n = s.subagentCount, n > 0 { tags.append(Tag(text: Fmt.plural(n, "subagent"), tone: .idle)) }
+            if let w = s.worktree { tags.append(Tag(text: (w as NSString).lastPathComponent, tone: .idle)) }
+            if s.cwd == nil { tags.append(Tag(text: "unknown folder", tone: .idle)) }
+            for f in s.flags { tags.append(Tag(text: f.kind.replacingOccurrences(of: "_", with: " "), tone: .attention)) }
+            let ended = s.lastActivity.map { "\(Fmt.duration(now - $0)) ago" } ?? "?"
+            return ProjectItemRow(id: "\(p.id)|session:\(s.id)", group: .transcripts,
+                                  systemImage: tone == .open ? "circle.dotted" : "checkmark.circle", tone: tone,
+                                  title: s.title ?? "\(s.id.prefix(8))", tags: tags, detail: "\(Fmt.bytes(s.bytes)) · \(ended)",
+                                  facts: facts([("Session", s.id), ("Folder", s.cwd), ("Files", s.paths.joined(separator: "\n"))]),
+                                  actions: s.paths.first.map { [.reveal("Reveal in Finder", path: $0), .copy("Copy path", text: $0)] } ?? [])
+        }
+        // Live transcripts always show; only ended ones fold, past 20.
+        let liveOnes = p.sessions.filter { live.sessionIds.contains($0.id) }
+        let ended = p.sessions.filter { !live.sessionIds.contains($0.id) }
+        guard ended.count > transcriptLimit else { return (liveOnes + ended).map(row) }
+        let shown = ended.prefix(transcriptLimit), rest = ended.dropFirst(transcriptLimit)
+        let bytes = rest.reduce(Int64(0)) { $0 + $1.bytes }
+        return (liveOnes + shown).map(row) + [ProjectItemRow(id: "\(p.id)|session-more", group: .transcripts, systemImage: "ellipsis.circle",
+                                                tone: .done, title: "+ \(rest.count) more ended", detail: Fmt.bytes(bytes),
+                                                children: rest.map { var r = row($0); r.indent = true; return r })]
+    }
+
+    static func leftoverRows(_ p: Project, live: LiveState) -> [ProjectItemRow] {
+        let kinds: [(SessionLeftover.Kind, String, String, String)] = [
+            (.fileHistory, "File history", "clock.arrow.circlepath", "of"),
+            (.taskOutput, "Task output", "terminal", "of"),
+            (.sessionEnv, "Session folders", "folder", "of"),
+        ]
+        return kinds.compactMap { kind, title, image, _ in
+            let items = p.leftovers.filter { $0.kind == kind && !live.inUse($0.sessionId) }
+            guard !items.isEmpty else { return nil }
+            let bytes = items.reduce(Int64(0)) { $0 + $1.bytes }
+            var tags: [Tag] = []
+            if kind == .fileHistory { tags.append(Tag(text: "file copies", tone: .attention)) }
+            let ids = Set(p.sessions.map(\.id))
+            let children = items.map { l in
+                let orphan = !ids.contains(l.sessionId) // no transcript for this session anywhere
+                return ProjectItemRow(id: "\(p.id)|leftover:\(kind.rawValue):\(l.sessionId)", group: .leftovers, systemImage: image,
+                               tone: orphan ? .idle : .done, title: String(l.sessionId.prefix(8)),
+                               tags: orphan ? [Tag(text: "no session", tone: .idle)] : [], detail: Fmt.bytes(l.bytes), indent: true,
+                               facts: facts([("Path", l.path)]),
+                               actions: [.reveal("Reveal in Finder", path: l.path), .copy("Copy path", text: l.path)])
+            }
+            return ProjectItemRow(id: "\(p.id)|leftovers:\(kind.rawValue)", group: .leftovers, systemImage: image, tone: .done,
+                                  title: "\(title) of \(Fmt.plural(items.count, "session"))", tags: tags,
+                                  detail: Fmt.bytes(bytes), children: children)
+        }
+    }
+
+    static func folderRow(_ f: FolderInventory, project: String, report: Report?, now: Double) -> ProjectItemRow {
+        let live = live(report)
+        let inUse = f.sessions.contains { live.inUse($0.id) }
+        let ok = f.removableWhole && !inUse
+        var tags: [Tag] = [Tag(text: Fmt.plural(f.sessions.count, "session"), tone: .idle)]
+        if f.hasMemory { tags.append(Tag(text: "memory, kept", tone: .attention)) }
+        let existing = f.sessions.filter { $0.cwdState == .exists }.count
+        if existing > 0 { tags.append(Tag(text: "\(existing) with existing folder", tone: .attention)) }
+        if f.sessions.contains(where: { $0.cwd == nil || $0.cwdState == .undetermined }) { tags.append(Tag(text: "unknown folder", tone: .idle)) }
+        let age = f.sessions.compactMap(\.lastModified).max().map { "\(Fmt.duration(now - $0)) ago" } ?? "?"
+        return ProjectItemRow(id: "\(project)|folder:\(f.path)", group: .goneFolders, systemImage: "folder.badge.minus",
+                              tone: ok ? .done : .attention, title: f.sessions.first?.cwd.map { ($0 as NSString).lastPathComponent } ?? f.name,
+                              tags: tags, detail: "\(Fmt.bytes(f.sizeBytes)) · \(age)",
+                              facts: facts([("Folder", f.path), ("Recorded folder", f.sessions.first?.cwd)]),
+                              actions: [.reveal("Reveal in Finder", path: f.path), .copy("Copy path", text: f.path)])
+    }
+}

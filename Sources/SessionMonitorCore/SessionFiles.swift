@@ -10,6 +10,10 @@ public struct SessionLeftover: Sendable, Equatable {
     /// Regular files only; links are not followed or counted.
     public var bytes: Int64
     public var lastModified: Double?
+
+    public init(kind: Kind, sessionId: String, path: String, bytes: Int64, lastModified: Double?) {
+        self.kind = kind; self.sessionId = sessionId; self.path = path; self.bytes = bytes; self.lastModified = lastModified
+    }
 }
 
 public enum SessionFiles {

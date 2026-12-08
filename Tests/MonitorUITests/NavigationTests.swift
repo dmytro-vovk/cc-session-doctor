@@ -23,7 +23,7 @@ import Testing
         #expect(Summaries.text(.tasks, r) == "2 open · 1 stuck")
         #expect(Summaries.text(.health, r) == "5 flagged · 2 live")
         let gb = Fmt.bytes(r.leftovers!.worktreeBytes), safe = Fmt.bytes(r.leftovers!.safeWorktreeBytes)
-        #expect(Summaries.text(.worktrees, r) == "5 · \(gb) · 2 safe (\(safe))")
+        #expect(Summaries.text(.worktrees, r) == "6 · \(gb) · 3 safe (\(safe))")
         #expect(Summaries.text(.folders, r) == "2 gone · \(Fmt.bytes(r.leftovers!.goneFolderBytes)) · 1 undetermined")
         #expect(Summaries.text(.worktrees, report()) == nil) // leftovers not scanned
         #expect(Summaries.text(.sessions, nil) == nil)
@@ -40,7 +40,7 @@ import Testing
 
     @Test func emptyTexts() {
         #expect(SidebarSection.allCases.map(Summaries.emptyText) == [
-            "No live sessions", "No open background tasks", "No flagged sessions", "No worktrees",
+            "No projects found", "No live sessions", "No open background tasks", "No flagged sessions", "No worktrees",
             "No transcript folders for deleted directories"])
     }
 }

@@ -110,6 +110,7 @@ public struct MainWindow: View {
     @ViewBuilder func content(now: Double) -> some View {
         if let r = store.report {
             switch section {
+            case .projects: EmptyView() // Task 9 renders the Projects page
             case .sessions: table(Rows.sessions(r, now: now), chips: []) { SessionsTable(rows: $0, selection: $selection) }
             case .tasks: table(Rows.tasks(r, now: now), chips: []) { TasksTable(rows: $0, selection: $selection) }
             case .health:

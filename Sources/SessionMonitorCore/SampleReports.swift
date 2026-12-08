@@ -79,6 +79,7 @@ public enum SampleReports {
             wt("admin", "gentle-hopper", size: 541_000_000, age: 39),
             wt("mail", "pricing-page", size: 219_000_000, age: 50),
             wt("shop", "numbers", size: 498_000_000, age: 2, blockers: ["live_session"], live: true),
+            wt("shop", "search-filters", size: 310_000_000, age: 20),
             wt("mail", "eager-noether", size: 261_000_000, age: 49, blockers: ["unpushed_commits"], ahead: 3),
             wt("blog", "demo-login", size: 222_000_000, age: 31, blockers: ["secret_like_ignored_files"],
                secrets: [".env"]),
@@ -103,5 +104,56 @@ public enum SampleReports {
                       backgroundTasks: tasks, health: health, leftovers: leftovers,
                       stats: ScanStats(transcriptsScanned: 733, bytesScanned: 5_554_948_575, bytesRead: 0, scanErrors: 0,
                                        openTasksInEndedSessions: 1, durationMs: 57))
+    }
+}
+
+/// A fixed inventory matching `SampleReports.attention` (same made-up paths).
+public enum SampleProjects {
+    public static func inventory(now: Double) -> ProjectInventory {
+        let shop = "/Users/me/Projects/shop", atlas = "/Users/me/Projects/atlas"
+        let full = SampleReports.attention(now: now)
+        let wts = full.leftovers?.worktrees ?? []
+        func session(_ id: String, _ cwd: String, _ mb: Int64, _ ago: Double, title: String? = nil, wt: String? = nil) -> ProjectSession {
+            ProjectSession(id: id, title: title, cwd: cwd, paths: ["/Users/me/.claude/projects/x/\(id).jsonl"],
+                           bytes: mb << 20, subagentCount: 2, lastActivity: now - ago, inWindow: true, worktree: wt, flags: [])
+        }
+        func branch(_ n: String, merged: Bool, noOwn: Bool = false, def: Bool = false, out: String? = nil, notIn: Int? = nil,
+                    upstream: Bool = false) -> BranchInfo {
+            BranchInfo(name: n, tip: "0000000", upstream: upstream ? "refs/remotes/origin/\(n)" : nil, upstreamExists: upstream,
+                       merged: merged, noOwnCommits: noOwn, notInDefault: notIn, checkedOutAt: out, isDefaultLocal: def,
+                       lastCommitAt: now - 86_400 * 3)
+        }
+        let shopProject = Project(
+            id: "repo:\(shop)", kind: .repo, name: "shop", path: shop,
+            sessions: [session("s-audit", shop + "/.claude/worktrees/search-filters", 84, 74_000, title: "Recent sessions audit", wt: shop + "/.claude/worktrees/search-filters"),
+                       session("s-docs", shop + "/.claude/worktrees/numbers", 40, 17_000, title: "Numbers formatting", wt: shop + "/.claude/worktrees/numbers"),
+                       session("s-box", shop, 20, 240, title: "Checkout flow"),
+                       session("s-old1", shop, 212, 86_400 * 12, title: "CSV export"),
+                       session("s-old2", shop, 31, 86_400 * 3)],
+            worktrees: wts.filter { $0.path.hasPrefix(shop + "/") },
+            branches: [branch("main", merged: true, def: true, out: shop), branch("old-export", merged: true),
+                       branch("develop", merged: true, upstream: true), branch("fresh", merged: true, noOwn: true),
+                       branch("vat-rates", merged: false, notIn: 4)],
+            folders: [FolderInventory(name: "-Users-me-Projects-shop--claude-worktrees-tax-fix", path: "/Users/me/.claude/projects/-Users-me-Projects-shop--claude-worktrees-tax-fix",
+                                      sessions: [FolderSession(id: "s-tax", path: "/Users/me/.claude/projects/t/s-tax.jsonl", cwd: shop + "/.claude/worktrees/tax-fix",
+                                                               cwdState: .gone, bytes: 96 << 20, lastModified: now - 86_400 * 20)],
+                                      hasMemory: false, sizeBytes: 96 << 20)],
+            leftovers: [SessionLeftover(kind: .fileHistory, sessionId: "s-old1", path: "/Users/me/.claude/file-history/s-old1", bytes: 61 << 20, lastModified: now - 86_400 * 12),
+                        SessionLeftover(kind: .taskOutput, sessionId: "s-old1", path: "/private/tmp/claude-501/x/s-old1/tasks", bytes: 1 << 20, lastModified: now - 86_400 * 12),
+                        SessionLeftover(kind: .sessionEnv, sessionId: "s-old2", path: "/Users/me/.claude/session-env/s-old2", bytes: 0, lastModified: now - 86_400 * 3)])
+        let atlasProject = Project(id: "repo:\(atlas)", kind: .repo, name: "atlas", path: atlas,
+                                  sessions: [session("s-atlas", atlas, 120, 30, title: "Atlas")],
+                                  worktrees: wts.filter { $0.path.hasPrefix(atlas + "/") },
+                                  branches: [branch("main", merged: true, def: true, out: atlas)])
+        let gone = Project(id: "gone:/Users/me/Projects/old-prototype", kind: .gone, name: "old-prototype",
+                           path: "/Users/me/Projects/old-prototype",
+                           sessions: [session("s-proto", "/Users/me/Projects/old-prototype", 410, 86_400 * 40)],
+                           folders: [FolderInventory(name: "-Users-me-Projects-old-prototype", path: "/Users/me/.claude/projects/-Users-me-Projects-old-prototype",
+                                                     sessions: [FolderSession(id: "s-proto", path: "/Users/me/.claude/projects/p/s-proto.jsonl",
+                                                                              cwd: "/Users/me/Projects/old-prototype", cwdState: .gone,
+                                                                              bytes: 410 << 20, lastModified: now - 86_400 * 40)],
+                                                     hasMemory: true, sizeBytes: 410 << 20)])
+        let noRepo = Project(id: "norepo", kind: .noRepo, name: "No repo", path: nil) // the builder always adds it
+        return ProjectInventory(projects: [atlasProject, gone, shopProject, noRepo], generatedAt: now)
     }
 }

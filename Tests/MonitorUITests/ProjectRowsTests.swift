@@ -1,0 +1,100 @@
+import Foundation
+import Testing
+@testable import MonitorUI
+@testable import SessionMonitorCore
+
+@Suite struct ProjectRowsTests {
+    let now = 1_796_400_000.0
+
+    @Test func projectsSectionComesFirst() {
+        #expect(SidebarSection.allCases.first == .projects)
+        #expect(SidebarSection.projects.group == "Projects")
+    }
+
+    @Test func listOrdersNeedsYouFirstThenRemovable() {
+        let r = SampleReports.attention(now: now)
+        let rows = ProjectRows.list(SampleProjects.inventory(now: now), report: r)
+        #expect(rows.first?.tone == .attention) // the project with the waiting session
+        #expect(rows.last?.id == ProjectRows.goneId) // gone projects collapse into one row at the end
+    }
+
+    @Test func pageGroupsAreInSpecOrder() {
+        let inv = SampleProjects.inventory(now: now)
+        let id = inv.projects.first { $0.name == "shop" }!.id
+        let groups = ProjectRows.page(id, inv, report: SampleReports.attention(now: now), now: now).map(\.group)
+        var seen: [ProjectGroup] = []
+        for g in groups where seen.last != g { seen.append(g) }
+        #expect(seen == ProjectGroup.allCases.filter(seen.contains))
+    }
+
+    @Test func toneFollowsStatus() {
+        let inv = SampleProjects.inventory(now: now)
+        let id = inv.projects.first { $0.name == "shop" }!.id
+        let rows = ProjectRows.page(id, inv, report: SampleReports.attention(now: now), now: now)
+        let wts = rows.filter { $0.group == .worktrees }
+        #expect(wts.contains { $0.tone == .done && $0.systemImage == "arrow.triangle.merge" })   // safe
+        #expect(wts.contains { $0.tone == .open && $0.systemImage == "arrow.triangle.branch" })  // live session
+        #expect(rows.filter { $0.group == .branches }.contains { $0.tags.contains { $0.text == "default" } })
+    }
+
+    @Test func unknownLiveListMakesSessionRowsIdle() {
+        var r = SampleReports.attention(now: now)
+        r.stats.sessionsDirError = "EACCES"
+        let inv = SampleProjects.inventory(now: now)
+        let id = inv.projects.first { $0.name == "shop" }!.id
+        let tr = ProjectRows.page(id, inv, report: r, now: now).filter { $0.group == .transcripts }
+        #expect(tr.allSatisfy { $0.tone != .done })
+    }
+
+    @Test func rowIdsAreUniqueAcrossTheSection() {
+        let inv = SampleProjects.inventory(now: now)
+        let r = SampleReports.attention(now: now)
+        let ids = (inv.projects.map(\.id) + [ProjectRows.goneId]).flatMap { ProjectRows.page($0, inv, report: r, now: now) }
+            .flatMap { [$0] + $0.children }.map(\.id)
+        #expect(Set(ids).count == ids.count)
+    }
+
+    @Test func worktreeRowsFollowTheCurrentReport() {
+        let inv = SampleProjects.inventory(now: now)
+        let shop = inv.projects.first { $0.name == "shop" }!
+        let safe = shop.worktrees.first { $0.safeToRemove }!
+        var r = SampleReports.attention(now: now)
+        let i = r.leftovers!.worktrees.firstIndex { $0.path == safe.path }!
+        r.leftovers!.worktrees[i].blockers = ["in_use_by_session"] // what a fast scan relabel sets
+        let row = ProjectRows.page(shop.id, inv, report: r, now: now).first { $0.id == "\(shop.id)|worktree:\(safe.path)" }!
+        #expect(row.tone == .open)
+    }
+
+    @Test func orphanLeftoversAreGrayNoSession() {
+        var inv = SampleProjects.inventory(now: now)
+        let i = inv.projects.firstIndex { $0.name == "shop" }!
+        inv.projects[i].leftovers.append(SessionLeftover(kind: .sessionEnv, sessionId: "nobody", path: "/x/nobody", bytes: 0, lastModified: nil))
+        let rows = ProjectRows.page(inv.projects[i].id, inv, report: nil, now: now).flatMap(\.children)
+        let orphan = rows.first { $0.id.hasSuffix("leftover:sessionEnv:nobody") }!
+        #expect(orphan.tone == .idle && orphan.tags.map(\.text) == ["no session"])
+    }
+
+    @Test func liveSessionGoesByItsCwd() {
+        let inv = SampleProjects.inventory(now: now)
+        var s = SampleReports.attention(now: now).live[0]
+        s.cwd = "/Users/me/Projects/atlas/sub"
+        #expect(ProjectRows.projectId(ofLive: s, inv, resolve: { $0 }) == "repo:/Users/me/Projects/atlas")
+        s.cwd = "/somewhere/else"
+        #expect(ProjectRows.projectId(ofLive: s, inv, resolve: { $0 }) == "norepo")
+        var r = SampleReports.attention(now: now)
+        r.live = [s]
+        #expect(ProjectRows.list(inv, report: r).contains { $0.id == "norepo" }) // shown although otherwise empty
+    }
+
+    @Test func manyEndedTranscriptsFold() {
+        var inv = SampleProjects.inventory(now: now)
+        let i = inv.projects.firstIndex { $0.name == "shop" }!
+        inv.projects[i].sessions = (0..<30).map {
+            ProjectSession(id: "x\($0)", title: nil, cwd: nil, paths: ["/p/x\($0).jsonl"], bytes: 10, subagentCount: 0,
+                           lastActivity: now - Double($0), inWindow: true, worktree: nil, flags: [])
+        }
+        let tr = ProjectRows.page(inv.projects[i].id, inv, report: nil, now: now).filter { $0.group == .transcripts }
+        #expect(tr.count == 21)
+        #expect(tr.last?.title == "+ 10 more ended")
+    }
+}

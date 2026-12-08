@@ -2,10 +2,11 @@ import Foundation
 
 /// The window's sidebar sections. Not called `Section`, which would clash with `SwiftUI.Section`.
 public enum SidebarSection: String, CaseIterable, Sendable {
-    case sessions, tasks, health, worktrees, folders
+    case projects, sessions, tasks, health, worktrees, folders
 
     public var title: String {
         switch self {
+        case .projects: "Projects"
         case .sessions: "Sessions"
         case .tasks: "Background tasks"
         case .health: "Health"
@@ -16,6 +17,7 @@ public enum SidebarSection: String, CaseIterable, Sendable {
 
     public var group: String {
         switch self {
+        case .projects: "Projects"
         case .sessions, .tasks: "Now"
         case .health: "History"
         case .worktrees, .folders: "Cleanup"
@@ -24,6 +26,7 @@ public enum SidebarSection: String, CaseIterable, Sendable {
 
     public var systemImage: String {
         switch self {
+        case .projects: "book.closed"
         case .sessions: "bubble.left.and.bubble.right"
         case .tasks: "terminal"
         case .health: "heart.text.square"

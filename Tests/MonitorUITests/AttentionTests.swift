@@ -48,9 +48,9 @@ import Testing
 
 @Suite struct SidebarSectionTests {
     @Test func titlesAndGroups() {
-        #expect(SidebarSection.allCases.map(\.title) == ["Sessions", "Background tasks", "Health", "Worktrees",
+        #expect(SidebarSection.allCases.map(\.title) == ["Projects", "Sessions", "Background tasks", "Health", "Worktrees",
                                                          "Transcript folders"])
-        #expect(SidebarSection.allCases.map(\.group) == ["Now", "Now", "History", "Cleanup", "Cleanup"])
+        #expect(SidebarSection.allCases.map(\.group) == ["Projects", "Now", "Now", "History", "Cleanup", "Cleanup"])
         #expect(Route(.worktrees, chip: "safe") == Route(section: .worktrees, selectedId: nil, chip: "safe"))
     }
 }

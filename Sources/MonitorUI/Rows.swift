@@ -407,6 +407,7 @@ extension Route {
         let rows: [(id: String, row: (any ChipRow)?)]
         let chips: [Chip]
         switch section {
+        case .projects: return self // rows are validated by the view, which has the inventory
         case .sessions: rows = Rows.sessions(r, now: now).map { ($0.id, nil) }; chips = []
         case .tasks: rows = Rows.tasks(r, now: now).map { ($0.id, nil) }; chips = []
         case .health:

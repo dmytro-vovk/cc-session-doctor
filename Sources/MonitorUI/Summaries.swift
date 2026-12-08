@@ -26,6 +26,7 @@ public enum Summaries {
         if unknown && r.live.isEmpty && (s == .sessions || s == .tasks) { return "Can't read live sessions" }
         let incomplete = unknown ? " · incomplete" : ""
         switch s {
+        case .projects: return nil
         case .sessions:
             let waiting = r.needsYou.filter { $0.status == "waiting" }.count
             return "\(r.live.count) live · \(waiting) waiting" + incomplete
@@ -51,6 +52,7 @@ public enum Summaries {
         guard let r else { return SidebarBadge(count: 0, alert: false) }
         let unknown = r.stats.sessionsDirError != nil
         switch s {
+        case .projects: return SidebarBadge(count: 0, alert: false)
         case .sessions:
             return SidebarBadge(count: r.live.count, alert: unknown, unknown: unknown)
         case .tasks: return SidebarBadge(count: r.backgroundTasks.count,
@@ -74,6 +76,7 @@ public enum Summaries {
 
     public static func emptyText(_ s: SidebarSection) -> String {
         switch s {
+        case .projects: "No projects found"
         case .sessions: "No live sessions"
         case .tasks: "No open background tasks"
         case .health: "No flagged sessions"

@@ -18,6 +18,13 @@ public struct BranchInfo: Sendable, Equatable {
     public var isDefaultLocal: Bool
     public var lastCommitAt: Double?
 
+    public init(name: String, tip: String, upstream: String?, upstreamExists: Bool, merged: Bool, noOwnCommits: Bool,
+                notInDefault: Int?, checkedOutAt: String?, isDefaultLocal: Bool, lastCommitAt: Double?) {
+        self.name = name; self.tip = tip; self.upstream = upstream; self.upstreamExists = upstreamExists
+        self.merged = merged; self.noOwnCommits = noOwnCommits; self.notInDefault = notInDefault
+        self.checkedOutAt = checkedOutAt; self.isDefaultLocal = isDefaultLocal; self.lastCommitAt = lastCommitAt
+    }
+
     /// Merged, has moved since it was made, not the default's local counterpart, not checked out.
     public var selectable: Bool { merged && !noOwnCommits && !isDefaultLocal && checkedOutAt == nil }
 }
