@@ -58,3 +58,7 @@
 - Sources/SessionMonitorCore/UsageLedger.swift (`cacheRebuilds(over:)`) — a rebuild threshold below 100K undercounts folded messages (only writes >= 100K are kept after folding); no caller sets one (Codex, Fable P2).
 - Sources/SessionMonitorCore/Transcript.swift (`toolUseWindow = 64`) — more than 64 tool uses between a background call and its result: the main thread starts the task unlabelled with tool "unknown", a subagent's text-form start is lost. Real data: at most 4 (Codex, Fable P2).
 - Sources/SessionMonitorCore/Transcript.swift (`SubagentAccumulator.consume`) — counts usage on any line with `message.usage`, not only `type == "assistant"` like the main accumulator (Fable).
+- Sources/SessionMonitorCore/Leftovers.swift:36 — a worktree branch with no upstream and local-only commits is not blocked as unpushed (Fable, projects spec review 2026-12-08).
+- Sources/SessionMonitorCore/Leftovers.swift:213 — `discover` accepts any `.git` entry under `.claude/worktrees`; it does not check the entry is a linked worktree of that repo (Fable).
+- Sources/SessionMonitorCore/Assessment.swift:21 — `OutputFileState.stat` follows symlinks; 244 entries under /private/tmp/claude-501 link to subagent transcripts, so their size and mtime are read as task output (Fable).
+- Sources/SessionMonitorCore/Leftovers.swift:492 — a transcript folder's cwd is taken from its 3 newest files only; a folder with sessions of different cwds gets one state (Fable).

@@ -1,7 +1,8 @@
 # Projects view: everything a project left behind, and what can go
 
 Date: 2026-12-08. Status: designed in conversation with mockups (sessions grouped by project,
-then a per-project cleanup page); awaiting user review.
+then a per-project cleanup page); revised after Fable spec review (log
+`~/.claude/review-log/2026-12/*-fable-review-cc-session-monitor.md`); awaiting user review.
 
 ## Goal
 
@@ -13,10 +14,10 @@ Two phases, each its own plan:
 1. **Read-only Projects view.** A new sidebar section with a project list and a project page.
    Actions: Reveal in Finder and Copy, as everywhere else in the window.
 2. **Removal.** Checkboxes, a selection bar and a preview sheet; removal only on an explicit
-   click in the preview. This replaces "any cleanup action" in the README's "Not yet" list.
+   click in the preview.
 
-Phase 1 must not depend on phase 2. Phase 2 reuses phase 1's data unchanged and adds only
-actions.
+Phase 1 must not depend on phase 2. Phase 2 reuses phase 1's data and adds actions, plus the
+few extra facts listed under "Data phase 2 adds".
 
 ## Constraints (HANDOFF.md, verbatim)
 
@@ -30,63 +31,123 @@ From these, for this feature:
 
 - File history (`~/.claude/file-history/<session>/`) holds copies of the user's files. It is
   listed and measured (names, sizes, dates) and never opened.
-- Git runs with `GIT_OPTIONAL_LOCKS=0` in phase 1, as today. Phase 2 is the only code that
-  changes anything on disk outside the app's own cache.
+- Session titles (`custom-title.json`, see "Session names") may be generated from the
+  conversation, so they are treated like task labels: read when shown, kept in memory only,
+  never written to the cache or `--json`.
+- Every path the app removes is checked with `lstat` and must lie inside the root its kind
+  lives under (table below). Symbolic links are never followed and never removed. A path taken
+  from transcript text is never removed on that basis alone.
+- Phase 1 runs git as today, through `Run.gitOut` in `Leftovers.swift`: `GIT_OPTIONAL_LOCKS=0`,
+  a scrubbed environment, `GIT_NO_LAZY_FETCH=1`, `core.fsmonitor=false`. Phase 2's git writes
+  go through the same function and also pass `-c core.hooksPath=/dev/null`, so an inspected
+  repo's hooks (e.g. `reference-transaction` on a ref delete) do not run.
 
 ## What a project is
 
-A project is a git repository root. Its key is the repo path.
+A project is a git repository root. Its key is the repo path, resolved (`realpath`), so
+`/tmp` and `/private/tmp` or a symlinked folder give one project.
 
-| Artefact | Belongs to the project when |
+### Repos
+
+Every directory directly under `--projects-dir` with a `.git` folder is a repo (today only
+their worktrees are scanned). Plus any repo root reached from a session cwd below.
+
+### Assigning a path to a project
+
+For a path `p` (a live session's cwd, the cwd recorded in a transcript, a transcript folder's
+cwd):
+
+1. If `p` is, or is under, `<repo>/.claude/worktrees/<name>` (or one nested level, as the
+   worktree scan does) for a known repo, it belongs to that repo, whether or not the folder
+   still exists. This rule comes first, so a worktree's own `.git` file does not make it a
+   project.
+2. Else walk up from `p` (existing part only, `lstat`, no git) to the first directory whose
+   `.git` is a folder. A `.git` file (a worktree or submodule outside `.claude/worktrees`)
+   is stepped over. That directory is the project.
+3. Else, when `p` no longer exists and no existing ancestor is a repo, it goes to a
+   **gone project** keyed by `p`'s full path, named after its last component, marked
+   "folder gone".
+4. Else "No repo". A transcript folder whose cwd is unknown (`undetermined`, nil) goes to
+   "No repo" with an "unknown folder" tag.
+
+| Artefact | Assigned by |
 | --- | --- |
-| Live session | its cwd is the repo or inside it, including `<repo>/.claude/worktrees/<name>` (one nested level too, as the worktree scan does) |
-| Ended session (transcript) | the cwd recorded in the transcript matches the same rule |
-| Worktree | it is found under `<repo>/.claude/worktrees` (already true) |
-| Branch | it is a local branch of the repo |
-| Transcript folder | its recorded cwd matches the rule; a folder whose cwd is gone goes to a project named after the last path component, marked "folder gone" |
-| File history, session folder, task output | its session belongs to the project |
+| Live session | its cwd |
+| Ended session (transcript) | the cwd recorded in its transcript; for a transcript outside the scan window, its folder's cwd |
+| Worktree | the repo it was found under, after checking it is a linked worktree of that repo (`git worktree list --porcelain` of the repo includes its path); otherwise it is shown under "No repo" as "not a worktree of this repo" and never selectable |
+| Branch | the repo it is a local branch of |
+| Transcript folder | its cwd |
+| File history, session folder, task output | its session's project; with no transcript for the session, "No repo" as "no session" |
 
-The repo root of a cwd is found by walking up the path to the first directory holding a
-`.git` entry (file or folder), using `lstat` only; no git call. A cwd outside any repo goes
-to "No repo". Repos are discovered as today (children of `--projects-dir`) plus any root
-found this way.
+A transcript folder can hold sessions of different cwds; each session is assigned on its own.
+The 20 session ids that have transcripts in two folders appear once, as the scanner already
+dedupes them; the row lists both files.
 
 ## Artefacts and when each is removable
 
 Numbers measured on the author's machine on 2026-12-04/08, for scale.
 
-| Artefact | Where | Removable when | Loses | Here |
+"In use" for a session means: live per `~/.claude/sessions` (a pid that is alive). When
+`stats.sessionsDirError` is set the live list is incomplete, and then **nothing tied to a
+session is selectable** (worktrees already get `live_sessions_unknown`; the same applies to
+transcripts, folders, file history, session folders and task output).
+
+| Artefact | Root it must be under | Removable when | Loses | Here |
 | --- | --- | --- | --- | --- |
-| Worktree | `<repo>/.claude/worktrees/*` | no blockers (`safeToRemove` today: clean, HEAD on a branch, nothing unpushed, no live session, no secret-like ignored files, no unchecked submodules, no git error) | its ignored files (listed) | 50, 11.8 GB; 23 safe, 5.6 GB |
-| Branch | local refs of the repo | tip is an ancestor of the default branch or of its upstream; not checked out in the main checkout or in a worktree that stays | nothing (commits are in the default branch) | not yet measured |
-| Transcript | `~/.claude/projects/<folder>/<session>.jsonl` plus `<session>/` (subagents, title) | its session is not live | `claude --resume` of that session; its history in this app | 5.6 GB in all; 385 folders |
-| Transcript folder of a gone cwd | `~/.claude/projects/<folder>/` | the cwd no longer exists (today's `gone`) | as above, for all its sessions | 295 folders, 2.6 GB |
-| File history | `~/.claude/file-history/<session>/` | its session is not live | rewind of that session's edits | 76 folders, 73 MB |
-| Task output | the task's `outputPath` (under `/private/tmp/claude-<uid>/…`) | its task is closed, or its session ended | the task's output log | 7.8 MB |
-| Session folder | `~/.claude/session-env/<session>/` | its session is not live | nothing (all empty here) | 140, 0 B |
+| Worktree | `<repo>/.claude/worktrees/` | `safeToRemove` today (clean, HEAD on a branch, nothing unpushed, no live session, no secret-like ignored files, no unchecked submodules, no git error), and not in use by a subagent (below), and not locked | git's record of the worktree (restore from the Trash gives a plain folder, not a worktree); its ignored files go to the Trash with it | 50, 11.8 GB; 23 safe, 5.6 GB |
+| Branch | local branches of the repo | merged and not "no own commits" (below), not checked out in any worktree `git worktree list` reports (main checkout included) | nothing: its commits are in the default branch | not measured |
+| Transcript | `~/.claude/projects/` | its session is not in use | `claude --resume` of that session; the session in the desktop app's list; its history in this app | 779 main transcripts, 5.6 GB in all |
+| Transcript folder of a gone cwd | `~/.claude/projects/` | its cwd is gone, none of its sessions is in use, and it holds no `memory/` folder | all its sessions as above | 295 folders, 2.6 GB |
+| File history | `~/.claude/file-history/` | its session is not in use | rewind of that session's edits | 76 folders, 73 MB |
+| Task output | `/private/tmp/claude-<uid>/` | its task is closed and its session is not in use; the path is a regular file (not a link) inside the root | the task's output log | 1.9 MB in regular files; 244 of 603 entries there are links to subagent transcripts and are never touched |
+| Session folder | `~/.claude/session-env/` | its session is not in use | nothing (all empty here) | 140, 0 B |
 
 Notes:
 
-- **Branch check.** Default branch = `refs/remotes/origin/HEAD` target, else `main`, else
-  `master`. A branch is merged when `git merge-base --is-ancestor <branch> <default>` (or the
-  default's upstream) succeeds. Squash- or rebase-merged branches look unmerged and are shown
-  as "N commits not in main", not selectable. Detecting them is out of scope.
-- **A worktree's own branch** is listed with the branch rows and is merged-checked like any
-  other; it becomes selectable when its worktree is selected for removal in the same batch.
-- **Live sessions and their worktrees, transcripts and files are never selectable.**
-- **Scan window.** Transcripts are read for the last `--days` (14). Older transcripts are
-  listed from the folder listing (name, size, date) without their summary; a worktree whose
-  last session is older shows "no session in the last 14 days" rather than a name.
+- **Auto-memory.** 46 transcript folders here hold a `memory/` folder (Claude Code's
+  per-project memory). Such a folder is never offered for removal as a whole; its transcripts
+  can still be removed one by one. The memory folder is shown as "memory, kept".
+- **Worktrees used by a subagent.** A live session whose cwd is the repo root can run a
+  subagent in `<repo>/.claude/worktrees/agent-*`. Between commits that worktree is clean and
+  safe by today's checks. So a worktree also counts as in use when any live session's
+  transcript or subagent transcript records it as a cwd, or when anything in it was modified
+  in the last 30 minutes (folder and `.git` index mtime). Shown as "in use (subagent)".
+- **Default branch.** The target of `refs/remotes/origin/HEAD` (e.g. `origin/main`), else
+  local `main`, else local `master`, else none (then no branch is "merged"). One ref, no
+  "upstream of the default".
+- **Merged.** `git merge-base --is-ancestor <branch tip> <default>` succeeds. A merged branch
+  that never moved since it was created (its reflog holds only the creation entry) is tagged
+  "no own commits" in gray and is not selectable: it is probably about to be used. A branch
+  without a reflog counts as merged. Squash- or rebase-merged branches look unmerged and show "N commits not in
+  main", not selectable; detecting them is out of scope.
+- **A worktree's own branch** becomes selectable only together with its worktree, and is
+  removed only after the worktree step succeeded.
+- **Detached HEAD.** Red when HEAD is on no branch and not reachable from any branch (today's
+  `head_not_on_any_branch` blocker); a detached HEAD reachable from a branch is safe, as today.
+- **Scan window.** Transcripts are read for the last `--days` (14). Older ones are listed
+  from the folder listing (name, size, date) with their folder's cwd. Today a folder whose cwd
+  exists gets no size and is dropped from the report (`Leftovers.swift`, `Scanner.swift`):
+  phase 1 keeps all folders and sizes them.
 - Claude Code appears to delete transcripts and file history after `cleanupPeriodDays`
   (default 30): no file history here is older than 30 days, and only 4 main transcripts are.
   Unverified; the view does not rely on it.
 
 ## Session names
 
-Live sessions: `name` from the session file, as today. Ended sessions: the `customTitle` value of
-`<session>/custom-title.json` when present (539 such files here) (set by renaming a session; metadata, not
-transcript content), else the first 8 characters of the session id and the end date. No
-prompt text is ever used as a name.
+Live sessions: `name` from the session file, as today. Ended sessions: the `customTitle` value
+of `<session>/custom-title.json` when present, else the first 8 characters of the session id
+and the end date. 539 of 779 transcripts here have such a file, so the title is likely set
+automatically, possibly from the conversation; hence the in-memory-only rule above.
+
+## Data model
+
+- New core type `ProjectInventory`, built by a new scan step from the report's live sessions,
+  transcript summaries, leftovers, plus branch, leftover-file and folder listings. It is not
+  part of `Report` and not in `ccsm --json` (schemaVersion 1 is unchanged); a `ccsm --projects`
+  text listing may follow in planning if useful.
+- Built on the full scan (start, every 10 min, refresh). The 10 s fast scan updates only the
+  "in use" state of rows (live sessions), as `Merge` does for worktrees today.
+- Rows that hold session-derived text (titles) carry it in memory only.
 
 ## Window
 
@@ -96,9 +157,10 @@ A new first sidebar item, **Projects**. The existing sections stay as cross-proj
 
 One row per project: a repo icon and name, and one line of totals ("1 waiting · 2.4 GB
 removable", "folder gone · 410 MB"). Order: projects with something that needs you (waiting
-session, stuck task) first, then by removable size, then by name. Projects whose folder is gone
-are collapsed into one "+ N gone folders" row with their total size; selecting it shows them as
-one page.
+session, stuck task) first, then by removable size, then by name. Gone projects are collapsed
+into one "+ N gone folders" row with their total size; selecting it shows a page whose only
+group is **Gone folders**, one row per folder (path, sessions, size, age, tags such as
+"memory, kept").
 
 ### Project page
 
@@ -107,13 +169,13 @@ small gray label and no column headers. Rows read on their own: icon, name, tags
 the name, muted details at the right edge (size, age, the session or checkout it belongs to).
 
 1. **Live**: live sessions, with their worktree and background tasks as indented lines.
-2. **Worktrees**: every worktree; blocked ones say why (dirty file paths, up to 3 then "+N";
-   unpushed count; `.env` names).
-3. **Branches with nothing unmerged**, then unmerged ones with their count.
+2. **Worktrees**: every worktree; blocked ones say why (uncommitted file count, unpushed
+   count, `.env` names, locked, in use by a subagent).
+3. **Branches**: merged first, then "no own commits", then unmerged with their count.
 4. **Transcripts**: one row per session (name, size including subagents, ended age, subagent
    count, the worktree it ran in); more than 20 ended rows fold into "+ N more ended · size".
 5. **Leftovers of ended sessions**: file history, task output, session folders, one summary
-   row each ("File history of 14 sessions · 61 MB").
+   row each ("File history of 14 sessions · 61 MB"), expandable to one line per session.
 
 Selecting a row shows it in the existing inspector (Reveal in Finder, Copy path).
 
@@ -121,11 +183,11 @@ Selecting a row shows it in the existing inspector (Reveal in Finder, Copy path)
 
 | Colour | Meaning | Examples |
 | --- | --- | --- |
-| green | open, in use | busy session, worktree with a live session, running task |
+| green | open, in use | busy session, worktree in use, running task |
 | purple | done, safe to remove | safe worktree, merged branch, ended session, gone folder, leftovers |
-| amber | needs you or a look | waiting session, uncommitted, unpushed, `.env`, long session, large context |
-| red | stuck or broken | stuck task, detached HEAD, git error, repo gone |
-| gray | idle, unknown | idle session, "no session" |
+| amber | needs you or a look | waiting session, uncommitted, unpushed, `.env`, locked, long session, large context |
+| red | stuck or broken | stuck task, detached HEAD not on any branch, git error, repo gone |
+| gray | idle, unknown | idle session, "no session", "no own commits", "unknown folder" |
 
 SF Symbols: `arrow.triangle.branch` (worktree or branch in use), `arrow.triangle.merge`
 (safe, merged), `arrow.triangle.pull` (unmerged branch), `book.closed` (repo). Uncommitted
@@ -137,34 +199,74 @@ and follow the name.
 
 ## Phase 2: removal
 
-- Selectable rows get a checkbox. Nothing starts ticked. "Select all safe" ticks every safe
-  worktree, merged branch and leftover row, never transcripts. (The mockups showed safe rows
-  pre-ticked; unticked is the more cautious default.)
+### Data phase 2 adds
+
+- For a worktree in the preview: its uncommitted paths (up to 3, then "+N") and a summary of
+  its ignored files: top-level ignored folders and files with sizes (`git ls-files --others
+  --ignored --exclude-standard --directory`), not every file, so `node_modules` is one line.
+- For a branch: its tip sha at check time.
+
+### Selection and preview
+
+- Selectable rows get a checkbox. Nothing starts ticked. "Select all safe" ticks safe
+  worktrees, merged branches (with their worktree when they have one) and leftover rows;
+  never transcripts and never gone folders.
 - A bar at the bottom: "N selected · size", "Select all safe", "Review and move to Trash…".
-- **Preview sheet** lists every step per item and what is lost; the only removing control is
-  in the sheet.
-- Steps:
-  - worktree: the folder goes to the Trash, then `git worktree prune` drops git's record of it,
-    so the folder (ignored files included) can be restored from the Trash. Not
-    `git worktree remove`: it deletes outright. The preview lists the ignored files. Restoring
-    the folder from the Trash needs `git worktree repair` to reconnect it; the preview says so.
-  - branch: `git branch -d <name>` (never `-D`); git refuses an unmerged branch.
-  - transcript, file history, session folder, task output: move to the Trash
-    (`FileManager.trashItem`).
-- Before each step the item is checked again (still safe, session still not live); a changed
-  item is skipped and reported.
-- No undo beyond the Trash. A deleted branch is not in the Trash; its commits are in the
-  default branch.
-- Results: a summary line ("Removed 5, skipped 1: vat-rates has new changes").
+- **Preview sheet** lists every step per item, what is lost and where it goes; the only
+  removing control is in the sheet.
+
+### Steps
+
+Each item is checked again right before its step, with the same rules as the listing (still
+safe, session still not in use, tip unchanged, still inside its root, still not a link). A
+changed item is skipped and reported. Items run one at a time.
+
+- **Worktree:** move the folder to the Trash (`FileManager.trashItem`); then, only after
+  confirming nothing is left at the path, `git worktree remove --force <path>` drops that
+  one worktree's record (checked: with the folder gone it touches only that entry, not other
+  worktrees). Not `git worktree prune` (it drops every worktree whose folder is missing, e.g.
+  on an unmounted volume) and not `git worktree remove` on a present folder (it deletes
+  outright). The preview says: restoring the folder from the Trash gives back the files, not a
+  worktree (checked: `git worktree repair` cannot reconnect it once the record is gone).
+- **Branch:** `git update-ref -d refs/heads/<name> <tip sha>` right after re-running the
+  merged check. The sha pins the tip, so a branch that moved since the check is not deleted.
+  (`git branch -d` is not used: it checks against the upstream or the current HEAD of the
+  checkout, not the default branch.) A worktree's own branch runs only after its worktree
+  step succeeded.
+- **Transcript:** the `.jsonl` and its `<session>/` folder go to the Trash. Of a session with
+  two transcripts, both go.
+- **Gone folder:** the folder goes to the Trash.
+- **File history, session folder, task output:** each goes to the Trash.
+- A volume without a Trash: `trashItem` fails, the item is skipped and reported; nothing is
+  deleted outright.
+
+### Results
+
+A summary line ("Removed 5, skipped 1: vat-rates has new changes"), and for each trashed item
+its original path, so it can be put back by hand if Finder's "Put Back" is not offered.
+Restoring is by the Trash only; transcripts work again only at their original path.
+
+### Docs
+
+Phase 2 invalidates README statements: "Read-only", "never writes" (git row), "deletes
+nothing but its own leftover temporary cache files" and "any cleanup action" under "Not yet".
+They are rewritten in that plan.
 
 ## Testing
 
-- Core: project assignment (cwd in repo, in worktree, nested worktree, no repo, gone cwd);
-  branch merged check against fixture repos (merged, unmerged, checked out, squash-merged reads
-  unmerged); leftovers by session id; sizes; nothing opened under `file-history`.
-- UI: snapshots of the project list and page from sample data, light and dark.
-- Phase 2: each step against fixture repos and temp dirs; re-check skips a changed item;
-  `git branch -d` refusal surfaces; nothing outside the selection is touched.
+- Core: project assignment (cwd in repo, in a worktree, in a nested worktree, worktree
+  folder gone, submodule, symlinked repo path, no repo, gone cwd, unknown cwd); worktree
+  membership check (a clone under `.claude/worktrees` is not a worktree of the repo); branch
+  checks against fixture repos (merged, unmerged, no own commits, checked out in a worktree,
+  squash-merged reads unmerged, no default branch); "in use" with an incomplete live list;
+  subagent-in-worktree rule; leftovers by session id; orphans; sizes; nothing opened under
+  `file-history`; links under the tmp root are never followed.
+- UI: snapshots of the project list, a project page and the gone-folders page from sample
+  data, light and dark.
+- Phase 2: each step against fixture repos and temp dirs; re-check skips a changed item; a
+  moved branch tip is not deleted; another worktree with a missing folder keeps its record; a
+  link or an out-of-root path is refused; a folder with `memory/` is never removed whole;
+  nothing outside the selection is touched.
 
 ## Out of scope
 
