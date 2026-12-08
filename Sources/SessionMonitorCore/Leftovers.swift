@@ -176,6 +176,12 @@ enum Run {
         out("/usr/bin/git", gitSafety + args, env: env, acceptFailure: acceptFailure, scrubGit: true)
     }
 
+    /// A git write (removal only): `gitOut` plus `core.hooksPath=/dev/null`, so the inspected repo's hooks
+    /// (e.g. `reference-transaction` on a ref delete) never run.
+    static func gitWrite(_ args: [String]) -> String? {
+        gitOut(["-c", "core.hooksPath=/dev/null"] + args)
+    }
+
     /// Never let an inspected repo's config run a command (`core.fsmonitor` is executed by `git status`).
     static let gitSafety = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"]
 
