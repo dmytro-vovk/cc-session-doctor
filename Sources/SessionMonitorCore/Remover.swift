@@ -168,9 +168,38 @@ public struct Remover {
         }
     }
 
-    /// Task 3.
     func worktree(_ path: String, repo: String, _ ctx: RecheckContext, _ batch: inout Batch) -> RemovalResult {
-        RemovalResult(item: .worktree(path: path, repo: repo), outcome: .skipped("not implemented"))
+        let item = RemovalItem.worktree(path: path, repo: repo)
+        func skip(_ s: String) -> RemovalResult { RemovalResult(item: item, outcome: .skipped(s)) }
+        let root = (repo as NSString).appendingPathComponent(".claude/worktrees")
+        if let why = RemovalGuard.refusal(path, root: root, kind: .directory) { return skip(why) }
+        // The listing's rules again: fresh membership and live state, admin-file activity; no size needed.
+        guard let entries = WorktreeList.list(repo: repo) else { return skip("git worktree list failed") }
+        let real = WorktreeInspector.resolved(path)
+        guard let entry = entries.first(where: { WorktreeInspector.resolved($0.path) == real }) else {
+            return skip("not a worktree of \(repo)")
+        }
+        // A worktree registered inside this one (an ignored `.claude/` of its own) was never inspected.
+        if let nested = entries.first(where: { WorktreeInspector.resolved($0.path).hasPrefix(real + "/") }) {
+            return skip("holds another worktree, \((nested.path as NSString).lastPathComponent)")
+        }
+        let r = WorktreeInspector.inspect(URL(fileURLWithPath: path), liveCwds: ctx.liveCwds, liveUnknown: ctx.live.unknown,
+                                          now: now(), sessionCwds: ctx.sessionCwds, membership: .entries(entries),
+                                          activeWindow: 1800, measure: false)
+        guard r.safeToRemove else { return skip("no longer safe: " + r.blockers.joined(separator: ", ")) }
+        let moved = moveAll([Part(path: path, root: root, kind: .directory)], item, &batch)
+        guard moved.outcome == .removed else { return moved }
+        // Only with nothing at the path (in either spelling): `git worktree remove` on a present folder would
+        // delete it outright.
+        guard RemovalGuard.isAbsent(path), RemovalGuard.isAbsent(entry.path) else {
+            return RemovalResult(item: item, outcome: .partial("folder moved to the Trash, but something is at its path again; git still lists the worktree"),
+                                 trashed: moved.trashed)
+        }
+        guard Run.gitWrite(["-C", repo, "worktree", "remove", entry.path]) != nil else {
+            return RemovalResult(item: item, outcome: .partial("folder moved to the Trash; git still lists the worktree"), trashed: moved.trashed)
+        }
+        batch.removedWorktrees.insert(real)
+        return moved
     }
 
     /// Task 4.

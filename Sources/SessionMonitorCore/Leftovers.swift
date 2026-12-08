@@ -245,7 +245,7 @@ public enum WorktreeInspector {
     /// `liveUnknown`: the live sessions could not be read, so any worktree may be in use.
     public static func inspect(_ dir: URL, liveCwds: [String], liveUnknown: Bool = false, now: Double,
                                sessionCwds: [String] = [], membership: WorktreeMembership = .unchecked,
-                               activeWindow: Double? = nil) -> WorktreeReport {
+                               activeWindow: Double? = nil, measure: Bool = true) -> WorktreeReport {
         let path = dir.standardizedFileURL.path
         let repo = path.components(separatedBy: "/.claude/worktrees/").first ?? path
         var gitError = false, hasSubmodules = false
@@ -441,7 +441,7 @@ public enum WorktreeInspector {
         return WorktreeReport(path: path, repo: repo, branch: branch, headOnBranch: facts.headOnBranch,
                               dirtyCount: dirtyPaths.count, upstream: upstream, ahead: ahead,
                               ignoredCount: ignoredCount, secretLikeIgnored: secrets,
-                              sizeBytes: diskUsage(path), ageDays: max(0, Int((now - mtime) / 86400)),
+                              sizeBytes: measure ? diskUsage(path) : nil, ageDays: max(0, Int((now - mtime) / 86400)),
                               liveSession: live, blockers: WorktreeSafety.blockers(facts))
     }
 
