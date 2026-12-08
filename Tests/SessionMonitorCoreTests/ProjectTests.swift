@@ -164,6 +164,36 @@ private func mkRepo(_ u: URL) throws {
     }
 }
 
+@Suite struct DuplicateIdCwdStateTests {
+    func build(summaryFile: String) -> ProjectInventory {
+        var sum = TranscriptSummary(sessionId: "D", path: "/c/projects/\(summaryFile)/D.jsonl")
+        sum.cwd = summaryFile == "-b" ? "/Volumes/Off/x" : "/r/app"; sum.lastTimestamp = 10
+        let a = FolderInventory(name: "-a", path: "/c/projects/-a", sessions: [
+            FolderSession(id: "D", path: "/c/projects/-a/D.jsonl", cwd: "/r/app", cwdState: .exists, bytes: 1, lastModified: 5)],
+            hasMemory: false, sizeBytes: 1)
+        let b = FolderInventory(name: "-b", path: "/c/projects/-b", sessions: [
+            FolderSession(id: "D", path: "/c/projects/-b/D.jsonl", cwd: "/Volumes/Off/x", cwdState: .undetermined, bytes: 1, lastModified: 5)],
+            hasMemory: false, sizeBytes: 1)
+        let i = ProjectBuilder.Input(summaries: [sum], folders: [a, b], worktrees: [], repos: ["/r/app"], branches: [:],
+                                     branchesFailed: [], leftovers: [], healthFlags: [:],
+                                     assign: { p, _ in (p ?? "").hasPrefix("/r/app") ? .repo("/r/app") : .gone(p ?? "") })
+        return ProjectBuilder.build(i, now: 100, title: { _ in nil })
+    }
+
+    @Test func undeterminedSummaryFileMeansNoRepoNotGone() {
+        let inv = build(summaryFile: "-b")
+        #expect(inv.projects.first { $0.id == "norepo" }?.sessions.map(\.id) == ["D"])
+        #expect(inv.projects.contains { $0.kind == .gone } == false)
+        #expect(inv.projects.first { $0.id == "repo:/r/app" }?.sessions.isEmpty == true)
+    }
+
+    @Test func existingSummaryFileAssignsByItsCwd() {
+        let inv = build(summaryFile: "-a")
+        #expect(inv.projects.first { $0.id == "repo:/r/app" }?.sessions.map(\.id) == ["D"])
+        #expect(inv.projects.first { $0.id == "norepo" }?.sessions.isEmpty == true)
+    }
+}
+
 @Suite struct LinkedSessionFolderTitleTests {
     @Test func linkedSessionFolderIsNotRead() throws {
         let d = try TempDir()

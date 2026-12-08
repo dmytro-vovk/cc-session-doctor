@@ -62,9 +62,12 @@ public struct ProjectSession: Sendable, Identifiable, Equatable {
     /// The worktree it ran in, when its cwd is inside `<repo>/.claude/worktrees/<name>`.
     public var worktree: String?
     public var flags: [HealthFlag]
+    /// Whether `cwd` exists, from the transcript file the cwd was read from; nil when not known.
+    public var cwdState: CwdState?
 
     public init(id: String, title: String?, cwd: String?, paths: [String], bytes: Int64, subagentCount: Int?,
-                lastActivity: Double?, inWindow: Bool, worktree: String?, flags: [HealthFlag]) {
+                lastActivity: Double?, inWindow: Bool, worktree: String?, flags: [HealthFlag], cwdState: CwdState? = nil) {
+        self.cwdState = cwdState
         self.id = id; self.title = title; self.cwd = cwd; self.paths = paths; self.bytes = bytes
         self.subagentCount = subagentCount; self.lastActivity = lastActivity; self.inWindow = inWindow
         self.worktree = worktree; self.flags = flags
@@ -184,15 +187,21 @@ public enum ProjectBuilder {
         // Sessions: every transcript on disk, joined with this scan's summaries; one row per id.
         let byId = Dictionary(i.summaries.map { ($0.sessionId, $0) }, uniquingKeysWith: { a, _ in a })
         var sessions: [String: ProjectSession] = [:]
-        var undetermined: Set<String> = [] // cwd on an unmounted volume or unsearchable path: says nothing about the project
+        // The cwd and its state come from one file: the summary's file when there is a summary, else the first.
+        var chosen: [String: FolderSession] = [:]
+        for f in i.folders {
+            for s in f.sessions {
+                let isSummaryFile = byId[s.id].map { URL(fileURLWithPath: $0.path).standardizedFileURL.path == URL(fileURLWithPath: s.path).standardizedFileURL.path } ?? false
+                if chosen[s.id] == nil || isSummaryFile { chosen[s.id] = s }
+            }
+        }
         for f in i.folders {
             for s in f.sessions {
                 let sum = byId[s.id]
                 var row = sessions[s.id] ?? ProjectSession(
-                    id: s.id, title: nil, cwd: sum?.cwd ?? s.cwd, paths: [], bytes: 0,
+                    id: s.id, title: nil, cwd: sum?.cwd ?? chosen[s.id]?.cwd, paths: [], bytes: 0,
                     subagentCount: sum?.subagentCount, lastActivity: sum?.lastTimestamp ?? s.lastModified,
-                    inWindow: sum != nil, worktree: nil, flags: i.healthFlags[s.id] ?? [])
-                if sessions[s.id] == nil, s.cwdState == .undetermined { undetermined.insert(s.id) }
+                    inWindow: sum != nil, worktree: nil, flags: i.healthFlags[s.id] ?? [], cwdState: chosen[s.id]?.cwdState)
                 row.paths.append(s.path)
                 row.bytes += s.bytes // this file and its folder; a duplicate id adds its own file, not the summary again
                 sessions[s.id] = row
@@ -200,7 +209,7 @@ public enum ProjectBuilder {
         }
         var keyOf: [String: ProjectKey] = [:]
         for var s in sessions.values {
-            let k = (s.cwd == nil || undetermined.contains(s.id)) ? ProjectKey.noRepo : i.assign(s.cwd, i.repos)
+            let k = (s.cwd == nil || s.cwdState == .undetermined) ? ProjectKey.noRepo : i.assign(s.cwd, i.repos)
             if case .repo(let r) = k, let c = s.cwd.map(WorktreeInspector.resolved), c.hasPrefix(r + "/.claude/worktrees/") {
                 let name = c.dropFirst((r + "/.claude/worktrees/").count).split(separator: "/").first.map(String.init) ?? ""
                 s.worktree = r + "/.claude/worktrees/" + name
