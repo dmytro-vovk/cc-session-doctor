@@ -1,0 +1,40 @@
+import Foundation
+import Testing
+@testable import SessionMonitorCore
+
+/// A session can work in several folders (a subagent in a worktree): all of them are kept.
+@Suite struct CwdSetTests {
+    @Test func mainAndSubagentCwdsAreCollected() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [userPrompt(0, cwd: "/r"), userPrompt(1, cwd: "/r/sub")])
+        try d.writeJSONL("p/S1/subagents/agent-a.jsonl", [userPrompt(2, cwd: "/r/.claude/worktrees/agent-a")])
+        let s = try TranscriptScanner.scan(url: f)
+        #expect(s.cwd == "/r")
+        #expect(s.cwds == ["/r", "/r/.claude/worktrees/agent-a", "/r/sub"])
+    }
+
+    @Test func everyDistinctCwdIsKeptOnce() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", (0..<100).map { userPrompt(Double($0), cwd: "/r/\($0 % 50)") })
+        #expect(try TranscriptScanner.scan(url: f).cwds.count == 50)
+    }
+
+    @Test func cwdsSurviveSaveAndResume() throws {
+        let d = try TempDir()
+        let f = try d.writeJSONL("p/S1.jsonl", [userPrompt(0, cwd: "/a")])
+        let file = d.path("c.plist")
+        let c = TranscriptCache()
+        _ = try c.summary(url: f)
+        try c.save(to: file)
+        let c2 = TranscriptCache()
+        #expect(c2.load(from: file))
+        try append(f, [userPrompt(1, cwd: "/b")])
+        let s = try c2.summary(url: f)
+        #expect(s.cwds == ["/a", "/b"])
+        #expect(s.bytesRead < s.bytes) // resumed, not reread
+    }
+
+    @Test func cacheVersionIsSix() {
+        #expect(TranscriptCache.fileVersion == 6)
+    }
+}

@@ -44,6 +44,8 @@ public struct TranscriptSummary: Codable, Sendable {
     public var sessionId: String
     public var path: String
     public var cwd: String?
+    /// Every cwd recorded in the main transcript and its subagent transcripts, sorted.
+    public var cwds: [String] = []
     public var firstTimestamp: Double?
     public var lastTimestamp: Double?
     /// Sum of gaps between consecutive entries that are shorter than the idle cut-off.
@@ -267,10 +269,26 @@ struct TaskTracker: Codable {
     }
 }
 
+/// Folders a transcript file records as `cwd`, for telling which worktrees a session (or one of its
+/// subagents) works in. Not capped: a dropped cwd could later let a worktree in use look removable.
+enum CwdSet {
+    /// The `cwd` of a line, if it has one. Escapes or `"cwd": "` spacing defeat the raw scan; then a full parse.
+    static func cwd(in line: LineView) -> String? {
+        if let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty { return c }
+        if line.contains("\"cwd\""), let c = line.json()?["cwd"] as? String, !c.isEmpty { return c }
+        return nil
+    }
+
+    static func insert(_ c: String, into set: inout Set<String>) {
+        set.insert(c)
+    }
+}
+
 /// Everything the scanner keeps about one main-thread transcript, resumable at a line boundary.
 /// Holds metadata only, never message content (it is saved to disk by `TranscriptCache.save`).
 struct TranscriptAccumulator: LineAccumulator {
     var cwd: String?
+    var cwds: Set<String> = []
     var times: [Double] = []
     var lastTs: Double?
     var compactions = 0
@@ -300,13 +318,9 @@ struct TranscriptAccumulator: LineAccumulator {
             times.append(t)
             lastTs = t
         }
-        if cwd == nil {
-            if let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty {
-                cwd = c
-            } else if line.contains("\"cwd\""), let c = line.json()?["cwd"] as? String, !c.isEmpty {
-                // Escapes (a quote or backslash in the path) defeat the raw scan.
-                cwd = c
-            }
+        if let c = CwdSet.cwd(in: line) {
+            if cwd == nil { cwd = c }
+            CwdSet.insert(c, into: &cwds)
         }
         if line.contains("\"subtype\":\"compact_boundary\"") { compactions += 1 }
 
@@ -326,12 +340,13 @@ struct TranscriptAccumulator: LineAccumulator {
     // Saved layout: the large arrays are packed into binary blobs (property-list arrays of
     // numbers are slow and large to encode for ~10^6 timestamps).
     enum CodingKeys: String, CodingKey {
-        case cwd, times, lastTs, compactions, usage, tracker
+        case cwd, cwds, times, lastTs, compactions, usage, tracker
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(cwd, forKey: .cwd)
+        try c.encode(cwds.sorted(), forKey: .cwds)
         try c.encode(Pack.doubles(times), forKey: .times)
         try c.encodeIfPresent(lastTs, forKey: .lastTs)
         try c.encode(compactions, forKey: .compactions)
@@ -342,6 +357,7 @@ struct TranscriptAccumulator: LineAccumulator {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         cwd = try c.decodeIfPresent(String.self, forKey: .cwd)
+        cwds = Set(try c.decode([String].self, forKey: .cwds))
         times = Pack.doubles(try c.decode(Data.self, forKey: .times))
         lastTs = try c.decodeIfPresent(Double.self, forKey: .lastTs)
         compactions = try c.decode(Int.self, forKey: .compactions)
@@ -352,6 +368,7 @@ struct TranscriptAccumulator: LineAccumulator {
     func summary(sessionId: String, path: String, thresholds: Thresholds) -> TranscriptSummary {
         var s = TranscriptSummary(sessionId: sessionId, path: path)
         s.cwd = cwd
+        s.cwds = cwds.sorted()
         s.compactions = compactions
         let sorted = times.sorted()
         s.firstTimestamp = sorted.first
@@ -423,8 +440,10 @@ struct SubagentAccumulator: LineAccumulator {
     var usage = UsageLedger()
     var lastTs: Double?
     var tracker = TaskTracker()
+    var cwds: Set<String> = []
     init() {}
     mutating func consume(_ line: LineView) {
+        if let c = CwdSet.cwd(in: line) { CwdSet.insert(c, into: &cwds) }
         if let raw = line.rawString(after: "\"timestamp\":\""), let t = ISOTime.parse(raw) { lastTs = t }
         if line.contains("\"usage\"") || line.contains("\"tool_use\""), let o = line.json(),
            let msg = o["message"] as? [String: Any] {
@@ -523,7 +542,8 @@ public final class TranscriptCache: @unchecked Sendable {
     /// 3: saved accumulators may hold tasks closed by quoted `<task-notification>` text.
     /// 4: task state moved into `TaskTracker`; subagent files track background tasks too.
     /// 5: per-message usage folded into `UsageLedger`; 64 tool uses kept instead of 512.
-    static let fileVersion = 5
+    /// 6: every cwd a main or subagent transcript records is kept (`cwds`), for worktree use.
+    static let fileVersion = 6
 
     struct SavedFile: Codable {
         var version: Int
@@ -714,6 +734,7 @@ public enum TranscriptScanner {
         var refs: [String: (ref: ToolRef, file: URL)] = [:]
         for (id, ref) in main.view.tracker.taskRefs { refs[id] = (ref, url) }
         var ends = main.view.tracker.otherEnds
+        var subCwds = Set<String>()
         for name in names {
             let file = subDir.appendingPathComponent(name)
             var st = e.subs[name] ?? TranscriptCache.SubEntry()
@@ -731,8 +752,10 @@ public enum TranscriptScanner {
                 if let ref = r.view.tracker.taskRefs[t.id] { refs[t.id] = (ref, file) }
             }
             ends.merge(r.view.tracker.otherEnds) { a, b in a + b }
+            subCwds.formUnion(r.view.cwds)
         }
         e.subs = subs
+        s.cwds = Array(Set(s.cwds).union(subCwds)).sorted()
 
         for i in s.backgroundTasks.indices {
             // A task can be ended in another file than the one that started it: a subagent's task is

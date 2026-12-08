@@ -41,6 +41,8 @@ public struct LiveSessionReport: Codable, Sendable {
     public var flags: [HealthFlag]
     /// Main transcript file, when one was found.
     public var transcriptPath: String? = nil
+    /// Every cwd the session's transcripts record (main and subagents); nil when no transcript was found.
+    public var cwds: [String]? = nil
 }
 
 public struct TaskReport: Codable, Sendable {
@@ -225,7 +227,8 @@ public enum Scanner {
                                      lastActivity: s?.lastTimestamp, activeSeconds: s?.activeSeconds,
                                      maxContextTokens: s?.maxContextTokens, compactions: s?.compactions,
                                      openBackgroundTasks: s?.backgroundTasks.filter(\.isOpen).count ?? 0,
-                                     flags: flagsById[ls.sessionId] ?? [], transcriptPath: s?.path)
+                                     flags: flagsById[ls.sessionId] ?? [], transcriptPath: s?.path,
+                                     cwds: s?.cwds)
         }
 
         var leftovers: Leftovers?
