@@ -142,6 +142,13 @@ final class Locked<T>: @unchecked Sendable {
 }
 
 public enum Scanner {
+    /// The worktrees that say which branches are checked out: the scan's own listing when it worked, else a
+    /// fresh one; nil when both fail.
+    static func worktreesForBranches(_ m: WorktreeMembership?, list: () -> [WorktreeEntry]?) -> [WorktreeEntry]? {
+        if case .entries(let e)? = m { return e }
+        return list()
+    }
+
     public static func run(_ o: ScanOptions) -> Report { scan(o).report }
 
     public static func scan(_ o: ScanOptions) -> ScanResult {
@@ -301,13 +308,10 @@ public enum Scanner {
             let branchOut = Locked<([String: [BranchInfo]], Set<String>)>(([:], []))
             DispatchQueue.concurrentPerform(iterations: repos.count) { i in
                 let r = repos[i]
-                let wts: [WorktreeEntry]
-                if case .entries(let e)? = lists.first(where: { WorktreeInspector.resolved($0.key) == r })?.value {
-                    wts = e
-                } else {
-                    wts = WorktreeList.list(repo: r) ?? []
-                }
-                let b = BranchInspector.list(repo: r, worktrees: wts)
+                let m = lists.first(where: { WorktreeInspector.resolved($0.key) == r })?.value
+                // Without the worktree list "checked out in" is unknown: fail closed, no branch listing.
+                let b = worktreesForBranches(m, list: { WorktreeList.list(repo: r) })
+                    .flatMap { BranchInspector.list(repo: r, worktrees: $0) }
                 branchOut.mutate { if let b { $0.0[r] = b } else { $0.1.insert(r) } }
             }
             let input = ProjectBuilder.Input(

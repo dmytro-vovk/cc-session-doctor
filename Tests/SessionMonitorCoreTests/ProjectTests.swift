@@ -156,3 +156,22 @@ private func mkRepo(_ u: URL) throws {
         #expect(ProjectBuilder.readTitle(transcriptPath: d.path("p/S1.jsonl").path) == nil)
     }
 }
+
+@Suite struct BranchWorktreeInputTests {
+    let e = WorktreeEntry(path: "/r", head: nil, branch: "refs/heads/main", locked: false, bare: false)
+
+    @Test func membershipEntriesAreUsedWithoutAnotherListing() {
+        let got = Scanner.worktreesForBranches(.entries([e]), list: { Issue.record("must not list"); return nil })
+        #expect(got == [e])
+    }
+
+    @Test func fallbackListingIsUsedWhenMembershipIsNotEntries() {
+        #expect(Scanner.worktreesForBranches(.failed, list: { [self.e] }) == [e])
+        #expect(Scanner.worktreesForBranches(nil, list: { [self.e] }) == [e])
+    }
+
+    @Test func bothFailingMeansNoBranchListing() {
+        #expect(Scanner.worktreesForBranches(.failed, list: { nil }) == nil)
+        #expect(Scanner.worktreesForBranches(nil, list: { nil }) == nil)
+    }
+}
