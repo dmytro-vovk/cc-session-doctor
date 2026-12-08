@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- Read-only: nothing in this plan deletes, moves or writes outside the app's own cache file. No checkboxes, no remove buttons (phase 2).
+- Read-only: nothing the app or `ccsm` does in this plan deletes, moves or writes outside the app's own cache file (installing the built app in Task 10 is the developer's step, not app behaviour). No checkboxes, no remove buttons (phase 2).
 - Git runs only through `Run.gitOut` / `Run.git` in `Leftovers.swift` (scrubbed env, `GIT_OPTIONAL_LOCKS=0`, `GIT_NO_LAZY_FETCH=1`, `core.fsmonitor=false`).
 - Never open file contents under `~/.claude/file-history`, `session-env` or `/private/tmp/claude-<uid>`; list names, sizes, dates only. Never follow a symbolic link there.
 - Session titles (`customTitle` in `<session>/custom-title.json`) are held in memory only: never in `TranscriptCache`, never in `--json`.
@@ -22,6 +22,7 @@
 - Colours (GitHub conventions): green = open/in use, purple = done/safe to remove, amber = needs you/a look, red = stuck/broken, gray = idle/unknown.
 - SF Symbols: `arrow.triangle.branch` (in use), `arrow.triangle.merge` (safe/merged), `arrow.triangle.pull` (unmerged), `book.closed` (repo), `doc.badge.ellipsis` (uncommitted), `arrow.up.circle` (unpushed).
 - Tags are as wide as their text: 4 pt horizontal padding.
+- Test fixtures: a `TempDir` deletes its folder on deinit; any test that drops the `TempDir` binding keeps it alive with `defer { withExtendedLifetime(d) {} }`.
 - TDD: every task shows its new tests failing before the code, then passing; run the full suite (`swift test`) at the end of each task and confirm counts.
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
@@ -58,7 +59,7 @@
 - Test: `Tests/SessionMonitorCoreTests/CwdSetTests.swift` (create)
 
 **Interfaces:**
-- Produces: `TranscriptSummary.cwds: [String]` (sorted, main and subagent files, at most `CwdSet.limit` each file); `LiveSessionReport.cwds: [String]?` (nil when no transcript); `CwdSet.cwd(in: LineView) -> String?`; `TranscriptCache.fileVersion == 6`.
+- Produces: `TranscriptSummary.cwds: [String]` (sorted, main and subagent files, every distinct value); `LiveSessionReport.cwds: [String]?` (nil when no transcript); `CwdSet.cwd(in: LineView) -> String?`; `TranscriptCache.fileVersion == 6`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -78,10 +79,10 @@ import Testing
         #expect(s.cwds == ["/r", "/r/.claude/worktrees/agent-a", "/r/sub"])
     }
 
-    @Test func cwdsAreCappedPerFile() throws {
+    @Test func everyDistinctCwdIsKeptOnce() throws {
         let d = try TempDir()
-        let f = try d.writeJSONL("p/S1.jsonl", (0..<100).map { userPrompt(Double($0), cwd: "/r/\($0)") })
-        #expect(try TranscriptScanner.scan(url: f).cwds.count == CwdSet.limit)
+        let f = try d.writeJSONL("p/S1.jsonl", (0..<100).map { userPrompt(Double($0), cwd: "/r/\($0 % 50)") })
+        #expect(try TranscriptScanner.scan(url: f).cwds.count == 50)
     }
 
     @Test func cwdsSurviveSaveAndResume() throws {
@@ -116,10 +117,8 @@ In `Transcript.swift`, above `struct TranscriptAccumulator`, add:
 
 ```swift
 /// Folders a transcript file records as `cwd`, for telling which worktrees a session (or one of its
-/// subagents) works in. Capped per file: a session that hops between many folders keeps the first ones.
+/// subagents) works in. Not capped: a dropped cwd could later let a worktree in use look removable.
 enum CwdSet {
-    static let limit = 32
-
     /// The `cwd` of a line, if it has one. Escapes or `"cwd": "` spacing defeat the raw scan; then a full parse.
     static func cwd(in line: LineView) -> String? {
         if let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty { return c }
@@ -128,7 +127,7 @@ enum CwdSet {
     }
 
     static func insert(_ c: String, into set: inout Set<String>) {
-        if set.count < limit { set.insert(c) }
+        set.insert(c)
     }
 }
 ```
@@ -246,7 +245,8 @@ private func repoWithWorktree() throws -> (dir: TempDir, repo: URL, wt: URL) {
     }
 
     @Test func listsRealWorktrees() throws {
-        let (_, repo, wt) = try repoWithWorktree()
+        let (d, repo, wt) = try repoWithWorktree()
+        defer { withExtendedLifetime(d) {} }
         let e = try #require(WorktreeList.list(repo: repo.path))
         #expect(e.map { WorktreeInspector.resolved($0.path) }.contains(WorktreeInspector.resolved(wt.path)))
     }
@@ -262,7 +262,8 @@ private func repoWithWorktree() throws -> (dir: TempDir, repo: URL, wt: URL) {
     }
 
     @Test func memberWorktreeIsNotBlockedByMembership() throws {
-        let (_, repo, wt) = try repoWithWorktree()
+        let (d, repo, wt) = try repoWithWorktree()
+        defer { withExtendedLifetime(d) {} }
         let r = WorktreeInspector.inspect(wt, liveCwds: [], now: Date().timeIntervalSince1970,
                                           membership: .entries(WorktreeList.list(repo: repo.path) ?? []))
         #expect(!r.blockers.contains("not_a_worktree"))
@@ -270,7 +271,8 @@ private func repoWithWorktree() throws -> (dir: TempDir, repo: URL, wt: URL) {
     }
 
     @Test func lockedWorktreeIsBlocked() throws {
-        let (_, repo, wt) = try repoWithWorktree()
+        let (d, repo, wt) = try repoWithWorktree()
+        defer { withExtendedLifetime(d) {} }
         _ = try sh(repo, "git", "worktree", "lock", wt.path)
         let r = WorktreeInspector.inspect(wt, liveCwds: [], now: Date().timeIntervalSince1970,
                                           membership: .entries(WorktreeList.list(repo: repo.path) ?? []))
@@ -279,6 +281,7 @@ private func repoWithWorktree() throws -> (dir: TempDir, repo: URL, wt: URL) {
 
     @Test func cloneUnderWorktreesIsNotAWorktree() throws {
         let (d, repo, _) = try repoWithWorktree()
+        defer { withExtendedLifetime(d) {} }
         let clone = repo.appendingPathComponent(".claude/worktrees/clone")
         _ = try sh(d.url, "git", "clone", "-q", repo.path, clone.path)
         let r = WorktreeInspector.inspect(clone, liveCwds: [], now: Date().timeIntervalSince1970,
@@ -287,13 +290,15 @@ private func repoWithWorktree() throws -> (dir: TempDir, repo: URL, wt: URL) {
     }
 
     @Test func failedListingBlocksAsNotAWorktree() throws {
-        let (_, _, wt) = try repoWithWorktree()
+        let (d, _, wt) = try repoWithWorktree()
+        defer { withExtendedLifetime(d) {} }
         let r = WorktreeInspector.inspect(wt, liveCwds: [], now: Date().timeIntervalSince1970, membership: .failed)
         #expect(r.blockers.contains("not_a_worktree"))
     }
 
     @Test func sessionCwdInsideWorktreeBlocks() throws {
-        let (_, _, wt) = try repoWithWorktree()
+        let (d, _, wt) = try repoWithWorktree()
+        defer { withExtendedLifetime(d) {} }
         let r = WorktreeInspector.inspect(wt, liveCwds: [], now: Date().timeIntervalSince1970,
                                           sessionCwds: [wt.appendingPathComponent("src").path])
         #expect(r.blockers.contains("in_use_by_session"))
@@ -301,7 +306,8 @@ private func repoWithWorktree() throws -> (dir: TempDir, repo: URL, wt: URL) {
     }
 
     @Test func recentGitActivityBlocksOnlyWhenAsked() throws {
-        let (_, _, wt) = try repoWithWorktree()
+        let (d, _, wt) = try repoWithWorktree()
+        defer { withExtendedLifetime(d) {} }
         let now = Date().timeIntervalSince1970
         #expect(!WorktreeInspector.inspect(wt, liveCwds: [], now: now).blockers.contains("recently_active"))
         #expect(WorktreeInspector.inspect(wt, liveCwds: [], now: now, activeWindow: 1800).blockers.contains("recently_active"))
@@ -310,7 +316,8 @@ private func repoWithWorktree() throws -> (dir: TempDir, repo: URL, wt: URL) {
     }
 
     @Test func missingAdminDirCountsAsRecentlyActive() throws {
-        let (_, _, wt) = try repoWithWorktree()
+        let (d, _, wt) = try repoWithWorktree()
+        defer { withExtendedLifetime(d) {} }
         try "gitdir: /nonexistent/.git/worktrees/a\n".write(to: wt.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
         let r = WorktreeInspector.inspect(wt, liveCwds: [], now: Date().timeIntervalSince1970 + 3600, activeWindow: 1800)
         #expect(r.blockers.contains("recently_active"))
@@ -446,14 +453,33 @@ Add to `WorktreeFacts` (after `liveSessionsUnknown`):
                         "in_use_by_session", "recently_active", "locked", "not_a_worktree"]
 ```
 
-In `blockers(_:)`, before `return b` (and also for the `gitError` early return keep it as is):
+In `blockers(_:)`, the new blockers apply even when git failed (a broken checkout must still show `not_a_worktree` / `recently_active`). Add a helper and use it in both returns:
 
 ```swift
+    /// Blockers that do not depend on `git status` succeeding.
+    static func sessionAndAdminBlockers(_ f: WorktreeFacts) -> [String] {
+        var b: [String] = []
         if f.inUseBySession { b.append("in_use_by_session") }
         if f.recentlyActive { b.append("recently_active") }
         if f.locked { b.append("locked") }
         if f.notAWorktree { b.append("not_a_worktree") }
+        return b
+    }
 ```
+
+The early return becomes `if f.gitError { return ["git_error"] + sessionAndAdminBlockers(f) }`, and before the final `return b` add `b += sessionAndAdminBlockers(f)`. Add a test to `WorktreeMembershipTests`:
+
+```swift
+    @Test func gitErrorKeepsTheNewBlockers() {
+        var f = WorktreeFacts(dirtyCount: 0, headOnBranch: true, upstream: nil, ahead: nil, secretLikeIgnored: [],
+                              liveSession: false, gitError: true)
+        f.notAWorktree = true
+        f.recentlyActive = true
+        #expect(WorktreeSafety.blockers(f) == ["git_error", "recently_active", "not_a_worktree"])
+    }
+```
+
+(Match `WorktreeFacts`' existing memberwise initialiser; adjust the argument list to its real one.)
 
 Change `inspect`'s signature to:
 
@@ -760,7 +786,8 @@ private func fixture() throws -> (TempDir, URL) {
 
 @Suite struct BranchTests {
     @Test func classifiesLocalBranches() throws {
-        let (_, r) = try fixture()
+        let (d, r) = try fixture()
+        defer { withExtendedLifetime(d) {} }
         let wts = try #require(WorktreeList.list(repo: r.path))
         let b = Dictionary(uniqueKeysWithValues: try #require(BranchInspector.list(repo: r.path, worktrees: wts)).map { ($0.name, $0) })
         #expect(BranchInspector.defaultRef(repo: r.path) == "refs/heads/main")
@@ -774,6 +801,7 @@ private func fixture() throws -> (TempDir, URL) {
 
     @Test func remoteDefaultAndTrackedUpstream() throws {
         let (d, r) = try fixture()
+        defer { withExtendedLifetime(d) {} }
         let c = d.path("c")
         _ = try sh(d.url, "git", "clone", "-q", r.path, c.path)
         _ = try sh(c, "git", "branch", "-q", "--track", "done", "origin/done")
@@ -843,7 +871,11 @@ public enum BranchInspector {
                                     "--format=%(refname)%00%(objectname)%00%(upstream)%00%(committerdate:unix)", "refs/heads"])
         else { return nil }
         let def = defaultRef(repo: repo)
-        let defShort = def.map { ($0 as NSString).lastPathComponent }
+        // refs/heads/<name> or refs/remotes/<remote>/<name>; <name> may contain '/'.
+        let defShort = def.map { d -> String in
+            let parts = d.split(separator: "/", omittingEmptySubsequences: false)
+            return parts.dropFirst(d.hasPrefix("refs/remotes/") ? 3 : 2).joined(separator: "/")
+        }
         let remotes = Set((Run.gitOut(["-C", repo, "for-each-ref", "--format=%(refname)", "refs/remotes"]) ?? "")
             .split(separator: "\n").map(String.init))
         let merged: Set<String> = def.map { d in
@@ -874,6 +906,24 @@ public enum BranchInspector {
         }
     }
 }
+```
+
+Add to `BranchTests` (uses the same fixture style):
+
+```swift
+    @Test func defaultWithSlashKeepsTheFullName() throws {
+        let d = try TempDir()
+        let r = d.path("r")
+        try FileManager.default.createDirectory(at: r, withIntermediateDirectories: true)
+        _ = try sh(r, "git", "init", "-q", "-b", "release/stable")
+        try commit(r, "i")
+        _ = try sh(r, "git", "branch", "stable")
+        _ = try sh(r, "git", "update-ref", "refs/remotes/origin/release/stable", "HEAD")
+        _ = try sh(r, "git", "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/release/stable")
+        let b = try #require(BranchInspector.list(repo: r.path, worktrees: WorktreeList.list(repo: r.path) ?? []))
+        #expect(b.first { $0.name == "release/stable" }?.isDefaultLocal == true)
+        #expect(b.first { $0.name == "stable" }?.isDefaultLocal == false)
+    }
 ```
 
 Note for the implementer: `defaultRef` for a repo with a local `main` and no remote returns `refs/heads/main`, and then local `main` is both the default and its own local counterpart (`isDefaultLocal`), which is intended.
@@ -1145,13 +1195,24 @@ private func mkRepo(_ u: URL) throws {
         let inv = ProjectBuilder.build(input("/r/app"), now: 100, title: { _ in nil })
         let app = try #require(inv.projects.first { $0.id == "repo:/r/app" })
         #expect(app.sessions.map(\.id).sorted() == ["S1", "S2"])
-        #expect(app.sessions.first { $0.id == "S1" }?.bytes == 150)       // main + subagents from the summary
+        #expect(app.sessions.first { $0.id == "S1" }?.bytes == 150)       // the file and its folder
         #expect(app.sessions.first { $0.id == "S1" }?.inWindow == true)
         #expect(app.sessions.first { $0.id == "S2" }?.worktree == "/r/app/.claude/worktrees/w")
         #expect(app.leftovers.map(\.sessionId) == ["S2"])
         let gone = try #require(inv.projects.first { $0.kind == .gone })
         #expect(gone.folders.map(\.name) == ["-old"] && gone.name == "old")
         #expect(inv.projects.first { $0.kind == .noRepo }?.leftovers.map(\.sessionId) == ["S9"]) // orphan
+    }
+
+    @Test func branchesAreOrderedMergedNoOwnUnmerged() {
+        func b(_ n: String, merged: Bool, noOwn: Bool = false, def: Bool = false) -> BranchInfo {
+            BranchInfo(name: n, tip: "0", upstream: nil, upstreamExists: false, merged: merged, noOwnCommits: noOwn,
+                       notInDefault: merged ? nil : 1, checkedOutAt: nil, isDefaultLocal: def, lastCommitAt: nil)
+        }
+        var i = input("/r/app")
+        i.branches = ["/r/app": [b("a-wip", merged: false), b("main", merged: true, def: true), b("b-fresh", merged: true, noOwn: true), b("c-done", merged: true)]]
+        let app = ProjectBuilder.build(i, now: 100, title: { _ in nil }).projects.first { $0.id == "repo:/r/app" }!
+        #expect(app.branches.map(\.name) == ["c-done", "b-fresh", "a-wip", "main"])
     }
 
     @Test func duplicateSessionIdIsOneRowWithBothFiles() throws {
@@ -1162,6 +1223,7 @@ private func mkRepo(_ u: URL) throws {
         let app = try #require(ProjectBuilder.build(i, now: 100, title: { _ in nil }).projects.first { $0.id == "repo:/r/app" })
         #expect(app.sessions.filter { $0.id == "S1" }.count == 1)
         #expect(app.sessions.first { $0.id == "S1" }?.paths.count == 2)
+        #expect(app.sessions.first { $0.id == "S1" }?.bytes == 155) // each file counted once
     }
 
     @Test func removableBytesRespectLiveState() throws {
@@ -1318,6 +1380,13 @@ public enum ProjectBuilder {
         public var assign: (String?, [String]) -> ProjectKey = ProjectAssigner.assign
     }
 
+    /// Spec: merged first, then "no own commits", then unmerged; the default and checked-out branches last.
+    static func branchRank(_ b: BranchInfo) -> Int {
+        if b.isDefaultLocal || b.checkedOutAt != nil { return 3 }
+        if b.merged { return b.noOwnCommits ? 1 : 0 }
+        return 2
+    }
+
     public static func readTitle(transcriptPath: String) -> String? {
         let f = (transcriptPath as NSString).deletingPathExtension + "/custom-title.json"
         guard let d = FileManager.default.contents(atPath: f),
@@ -1350,7 +1419,7 @@ public enum ProjectBuilder {
                     subagentCount: sum?.subagentCount, lastActivity: sum?.lastTimestamp ?? s.lastModified,
                     inWindow: sum != nil, worktree: nil, flags: i.healthFlags[s.id] ?? [])
                 row.paths.append(s.path)
-                row.bytes += sum.map { Int64($0.bytes + $0.subagentBytes) } ?? s.bytes
+                row.bytes += s.bytes // this file and its folder; a duplicate id adds its own file, not the summary again
                 sessions[s.id] = row
             }
         }
@@ -1392,7 +1461,7 @@ public enum ProjectBuilder {
             var p = p
             p.sessions.sort { ($0.lastActivity ?? 0) > ($1.lastActivity ?? 0) }
             p.worktrees = Leftovers.ordered(p.worktrees)
-            p.branches.sort { $0.name < $1.name }
+            p.branches.sort { (branchRank($0), $0.name) < (branchRank($1), $1.name) }
             p.folders.sort { $0.sizeBytes > $1.sizeBytes }
             return p
         }.filter { $0.kind == .repo || !$0.sessions.isEmpty || !$0.folders.isEmpty || !$0.leftovers.isEmpty || !$0.worktrees.isEmpty }
@@ -1456,6 +1525,23 @@ import Testing
         #expect(Scanner.run(o).stats.transcriptsScanned == res.report.stats.transcriptsScanned)
     }
 
+    @Test func repoReachedOnlyFromASessionCwdGetsBranches() throws {
+        let d = try TempDir()
+        let repo = d.path("elsewhere/lib") // not under projectsDir
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        _ = try sh(repo, "git", "init", "-q", "-b", "main")
+        _ = try sh(repo, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "i")
+        try d.writeJSONL("claude/projects/-lib/S1.jsonl", [userPrompt(Date().timeIntervalSince1970 - base, cwd: repo.path)])
+        try FileManager.default.createDirectory(at: d.path("claude/sessions"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: d.path("Projects"), withIntermediateDirectories: true)
+        var o = ScanOptions(claudeDir: d.path("claude"), projectsDir: d.path("Projects"), days: 14,
+                            now: Date().timeIntervalSince1970, includeLeftovers: true)
+        o.includeProjects = true
+        o.tmpRoot = d.path("tmp")
+        let lib = try #require(Scanner.scan(o).inventory?.projects.first { $0.name == "lib" })
+        #expect(lib.branches.map(\.name) == ["main"])
+    }
+
     @Test func noInventoryUnlessAsked() throws {
         let d = try TempDir()
         try FileManager.default.createDirectory(at: d.path("claude/projects"), withIntermediateDirectories: true)
@@ -1498,14 +1584,21 @@ Declare `var worktreeLists: [String: WorktreeMembership] = [:]` before `var left
 ```swift
         var inventory: ProjectInventory?
         if o.includeProjects, let l = leftovers {
-            let repos = o.projectsDir.map { ProjectAssigner.repos(projectsDir: $0) } ?? []
             let knownCwds = summaries.compactMapValues(\.cwd)
             let folders = TranscriptFolders.inventory(projectsRoot: projects, knownCwds: knownCwds)
+            // Repos the worktree scan visits, plus any repo root a session cwd walks up to (spec: Projects).
+            let found = o.projectsDir.map { ProjectAssigner.repos(projectsDir: $0) } ?? []
+            var repoSet = Set(found)
+            for c in Set(folders.flatMap { $0.sessions.compactMap(\.cwd) } + live.compactMap(\.cwd)) {
+                if case .repo(let r) = ProjectAssigner.assign(c, repos: found) { repoSet.insert(r) }
+            }
+            let repos = repoSet.sorted()
+            let lists = worktreeLists // a `let` copy: a mutable local cannot be captured by the concurrent closure
             let branchOut = Locked<([String: [BranchInfo]], Set<String>)>(([:], []))
             DispatchQueue.concurrentPerform(iterations: repos.count) { i in
                 let r = repos[i]
                 let wts: [WorktreeEntry]
-                if case .entries(let e)? = worktreeLists.first(where: { WorktreeInspector.resolved($0.key) == r })?.value {
+                if case .entries(let e)? = lists.first(where: { WorktreeInspector.resolved($0.key) == r })?.value {
                     wts = e
                 } else {
                     wts = WorktreeList.list(repo: r) ?? []
@@ -1627,6 +1720,26 @@ import Testing
         #expect(Set(ids).count == ids.count)
     }
 
+    @Test func worktreeRowsFollowTheCurrentReport() {
+        let inv = SampleProjects.inventory(now: now)
+        let shop = inv.projects.first { $0.name == "shop" }!
+        let safe = shop.worktrees.first { $0.safeToRemove }!
+        var r = SampleReports.attention(now: now)
+        let i = r.leftovers!.worktrees.firstIndex { $0.path == safe.path }!
+        r.leftovers!.worktrees[i].blockers = ["in_use_by_session"] // what a fast scan relabel sets
+        let row = ProjectRows.page(shop.id, inv, report: r, now: now).first { $0.id == "\(shop.id)|worktree:\(safe.path)" }!
+        #expect(row.tone == .open)
+    }
+
+    @Test func orphanLeftoversAreGrayNoSession() {
+        var inv = SampleProjects.inventory(now: now)
+        let i = inv.projects.firstIndex { $0.name == "shop" }!
+        inv.projects[i].leftovers.append(SessionLeftover(kind: .sessionEnv, sessionId: "nobody", path: "/x/nobody", bytes: 0, lastModified: nil))
+        let rows = ProjectRows.page(inv.projects[i].id, inv, report: nil, now: now).flatMap(\.children)
+        let orphan = rows.first { $0.id.hasSuffix("leftover:sessionEnv:nobody") }!
+        #expect(orphan.tone == .idle && orphan.tags.map(\.text) == ["no session"])
+    }
+
     @Test func manyEndedTranscriptsFold() {
         var inv = SampleProjects.inventory(now: now)
         let i = inv.projects.firstIndex { $0.name == "shop" }!
@@ -1733,7 +1846,7 @@ public struct Tag: Equatable, Hashable, Sendable {
 }
 
 public enum ProjectGroup: String, CaseIterable, Sendable {
-    case live, worktrees, branches, transcripts, leftovers, goneFolders
+    case live, worktrees, branches, transcripts, leftovers, goneFolders, gone
     public var title: String {
         switch self {
         case .live: "Live"
@@ -1742,6 +1855,7 @@ public enum ProjectGroup: String, CaseIterable, Sendable {
         case .transcripts: "Transcripts"
         case .leftovers: "Leftovers of ended sessions"
         case .goneFolders: "Folders of gone worktrees"
+        case .gone: "Gone folders"
         }
     }
 }
@@ -1786,7 +1900,7 @@ public enum ProjectRows {
 
     public static func list(_ inv: ProjectInventory, report: Report?) -> [ProjectListRow] {
         let live = live(report)
-        let real = inv.projects.filter { $0.kind != .gone }
+        let real = inv.projects.filter { $0.kind != .gone }.map { current($0, report: report) }
             .sorted { a, b in
                 (needsYou(a, report) ? 0 : 1, -a.removableBytes(live), a.name.lowercased())
                     < (needsYou(b, report) ? 0 : 1, -b.removableBytes(live), b.name.lowercased())
@@ -1816,18 +1930,20 @@ public enum ProjectRows {
             let gone = inv.projects.filter { $0.kind == .gone }
             return ("Gone folders", nil, "\(gone.count) · \(Fmt.bytes(gone.reduce(0) { $0 + $1.removableBytes(live) })) removable")
         }
-        guard let p = inv.projects.first(where: { $0.id == id }) else { return nil }
+        guard let p0 = inv.projects.first(where: { $0.id == id }) else { return nil }
+        let p = current(p0, report: report)
         return (p.name, p.path, "\(Fmt.bytes(p.removableBytes(live))) removable · \(Fmt.bytes(p.inUseBytes(live))) in use")
     }
 
     public static func page(_ id: String, _ inv: ProjectInventory, report: Report?, now: Double) -> [ProjectItemRow] {
         if id == goneId {
-            return inv.projects.filter { $0.kind == .gone }.flatMap { p in p.folders.map { folderRow($0, project: p.id, report: report, now: now) } }
+            return inv.projects.filter { $0.kind == .gone }.flatMap { p in p.folders.map { var r = folderRow($0, project: p.id, report: report, now: now); r.group = .gone; return r } }
         }
-        guard let p = inv.projects.first(where: { $0.id == id }) else { return [] }
+        guard let p0 = inv.projects.first(where: { $0.id == id }) else { return [] }
+        let p = current(p0, report: report)
         let live = live(report)
         var rows: [ProjectItemRow] = []
-        rows += liveRows(p, report: report, now: now)
+        rows += liveRows(p, inv, report: report, now: now)
         rows += p.worktrees.map { worktreeRow($0, project: p.id) }
         rows += p.branches.map { branchRow($0, project: p.id, now: now) }
         rows += transcriptRows(p, live: live, now: now)
@@ -1838,11 +1954,29 @@ public enum ProjectRows {
 
     // MARK: groups
 
-    static func liveRows(_ p: Project, report: Report?, now: Double) -> [ProjectItemRow] {
+    /// The project with its worktrees replaced by the current report's (the fast scan relabels them
+    /// every 10 s, so `in_use_by_session` / `live_session` show without waiting for the next full scan).
+    public static func current(_ p: Project, report: Report?) -> Project {
+        guard let now = report?.leftovers?.worktrees else { return p }
+        var p = p
+        let byPath = Dictionary(now.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        p.worktrees = p.worktrees.map { byPath[$0.path] ?? $0 }
+        return p
+    }
+
+    /// The project a live session belongs to: the one holding its transcript; else the one whose path is the
+    /// longest prefix of its cwd (nested repos go to the inner one); else "No repo".
+    static func projectId(ofLive s: LiveSessionReport, _ inv: ProjectInventory) -> String {
+        if let p = inv.projects.first(where: { $0.sessions.contains { $0.id == s.sessionId } }) { return p.id }
+        let c = (s.cwd ?? "") + "/"
+        let owner = inv.projects.filter { $0.kind == .repo }.filter { p in p.path.map { c.hasPrefix($0 + "/") } ?? false }
+            .max { ($0.path?.count ?? 0) < ($1.path?.count ?? 0) }
+        return owner?.id ?? ProjectKey.noRepo.id
+    }
+
+    static func liveRows(_ p: Project, _ inv: ProjectInventory, report: Report?, now: Double) -> [ProjectItemRow] {
         guard let r = report else { return [] }
-        let ids = Set(p.sessions.map(\.id))
-        let prefix = p.path.map { $0 + "/" }
-        let sessions = r.live.filter { ids.contains($0.sessionId) || (prefix != nil && (($0.cwd ?? "") + "/").hasPrefix(prefix!)) }
+        let sessions = r.live.filter { projectId(ofLive: $0, inv) == p.id }
         return sessions.map { s in
             let (tone, image): (Tone, String) = switch s.status {
             case "waiting": (.attention, "exclamationmark.bubble")
@@ -1935,6 +2069,7 @@ public enum ProjectRows {
             else if live.unknown { tags.append(Tag(text: "sessions unknown", tone: .idle)) }
             if let n = s.subagentCount, n > 0 { tags.append(Tag(text: Fmt.plural(n, "subagent"), tone: .idle)) }
             if let w = s.worktree { tags.append(Tag(text: (w as NSString).lastPathComponent, tone: .idle)) }
+            if s.cwd == nil { tags.append(Tag(text: "unknown folder", tone: .idle)) }
             for f in s.flags { tags.append(Tag(text: f.kind.replacingOccurrences(of: "_", with: " "), tone: .attention)) }
             let ended = s.lastActivity.map { "\(Fmt.duration(now - $0)) ago" } ?? "?"
             return ProjectItemRow(id: "\(p.id)|session:\(s.id)", group: .transcripts,
@@ -1943,11 +2078,13 @@ public enum ProjectRows {
                                   facts: facts([("Session", s.id), ("Folder", s.cwd), ("Files", s.paths.joined(separator: "\n"))]),
                                   actions: s.paths.first.map { [.reveal("Reveal in Finder", path: $0), .copy("Copy path", text: $0)] } ?? [])
         }
-        let liveFirst = p.sessions.filter { live.sessionIds.contains($0.id) } + p.sessions.filter { !live.sessionIds.contains($0.id) }
-        guard liveFirst.count > transcriptLimit else { return liveFirst.map(row) }
-        let shown = liveFirst.prefix(transcriptLimit), rest = liveFirst.dropFirst(transcriptLimit)
+        // Live transcripts always show; only ended ones fold, past 20.
+        let liveOnes = p.sessions.filter { live.sessionIds.contains($0.id) }
+        let ended = p.sessions.filter { !live.sessionIds.contains($0.id) }
+        guard ended.count > transcriptLimit else { return (liveOnes + ended).map(row) }
+        let shown = ended.prefix(transcriptLimit), rest = ended.dropFirst(transcriptLimit)
         let bytes = rest.reduce(Int64(0)) { $0 + $1.bytes }
-        return shown.map(row) + [ProjectItemRow(id: "\(p.id)|session-more", group: .transcripts, systemImage: "ellipsis.circle",
+        return (liveOnes + shown).map(row) + [ProjectItemRow(id: "\(p.id)|session-more", group: .transcripts, systemImage: "ellipsis.circle",
                                                 tone: .done, title: "+ \(rest.count) more ended", detail: Fmt.bytes(bytes),
                                                 children: rest.map { var r = row($0); r.indent = true; return r })]
     }
@@ -1964,9 +2101,12 @@ public enum ProjectRows {
             let bytes = items.reduce(Int64(0)) { $0 + $1.bytes }
             var tags: [Tag] = []
             if kind == .fileHistory { tags.append(Tag(text: "file copies", tone: .attention)) }
+            let ids = Set(p.sessions.map(\.id))
             let children = items.map { l in
-                ProjectItemRow(id: "\(p.id)|leftover:\(kind.rawValue):\(l.sessionId)", group: .leftovers, systemImage: image,
-                               tone: .done, title: String(l.sessionId.prefix(8)), detail: Fmt.bytes(l.bytes), indent: true,
+                let orphan = !ids.contains(l.sessionId) // no transcript for this session anywhere
+                return ProjectItemRow(id: "\(p.id)|leftover:\(kind.rawValue):\(l.sessionId)", group: .leftovers, systemImage: image,
+                               tone: orphan ? .idle : .done, title: String(l.sessionId.prefix(8)),
+                               tags: orphan ? [Tag(text: "no session", tone: .idle)] : [], detail: Fmt.bytes(l.bytes), indent: true,
                                facts: facts([("Path", l.path)]),
                                actions: [.reveal("Reveal in Finder", path: l.path), .copy("Copy path", text: l.path)])
             }
