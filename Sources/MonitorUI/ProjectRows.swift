@@ -271,7 +271,7 @@ public enum ProjectRows {
             else if live.unknown { tags.append(Tag(text: "sessions unknown", tone: .idle)) }
             if let n = s.subagentCount, n > 0 { tags.append(Tag(text: Fmt.plural(n, "subagent"), tone: .idle)) }
             if let w = s.worktree { tags.append(Tag(text: (w as NSString).lastPathComponent, tone: .idle)) }
-            if s.cwd == nil { tags.append(Tag(text: "unknown folder", tone: .idle)) }
+            if s.cwd == nil || s.cwdState == .undetermined { tags.append(Tag(text: "unknown folder", tone: .idle)) }
             for f in s.flags { tags.append(Tag(text: f.kind.replacingOccurrences(of: "_", with: " "), tone: .attention)) }
             let ended = s.lastActivity.map { "\(Fmt.duration(now - $0)) ago" } ?? "?"
             return ProjectItemRow(id: "\(p.id)|session:\(s.id)", group: .transcripts,
