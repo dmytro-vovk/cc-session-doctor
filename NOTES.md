@@ -72,3 +72,8 @@
 - Sources/SessionMonitorCore/Scanner.swift:204 — `uniquingKeysWith` keeps an arbitrary summary when two picked files share a session id (Fable).
 - Sources/SessionMonitorCore/Leftovers.swift:583 — `TranscriptFolders.treeSize` counts regular files without excluding symbolic links (Codex, Gemini).
 - Sources/MonitorUI/Window/MainWindow.swift:7 — `window.section` defaults to `.sessions`, not the new first section `.projects` (Gemini).
+- Sources/SessionMonitorCore/Transcript.swift:285 — the `","sessionId":"` anchor would accept a nested tool input holding `"cwd":"…","sessionId":"…"`; no such line exists on disk today (Codex).
+- Sources/SessionMonitorCore/Projects.swift:190 — a session whose summary path is missing from the folder inventory takes its cwd state from another file of the same id (Fable).
+- Sources/SessionMonitorCore/Projects.swift:165 — `readTitle` accepts a session folder linked to a directory inside the same project folder; the comment says no link is followed (Fable).
+- Sources/SessionMonitorCore/Projects.swift:167 — `readTitle` reads `custom-title.json` with no size limit (Fable).
+- Sources/MonitorUI/ProjectRows.swift:69 — stuck background tasks under a gone project do not make the gone row `.attention` (Fable).
