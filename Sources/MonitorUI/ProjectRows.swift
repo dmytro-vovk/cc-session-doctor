@@ -87,17 +87,17 @@ public enum ProjectRows {
         let real = inv.projects.filter { $0.kind != .gone }.map { current($0, report: report) }
             .filter { p in p.kind != .noRepo || liveHere.contains(p.id) || !p.sessions.isEmpty || !p.worktrees.isEmpty
                 || !p.folders.isEmpty || !p.leftovers.isEmpty }
-            .sorted { a, b in
-                (needsYou(a, report, liveProject) ? 0 : 1, -a.removableBytes(live), a.name.lowercased())
-                    < (needsYou(b, report, liveProject) ? 0 : 1, -b.removableBytes(live), b.name.lowercased())
-            }
-        var rows = real.map { p -> ProjectListRow in
+            // Each project's totals once, then sort: in the comparator they cost n log n project walks (this list
+            // is rebuilt on every 10 s refresh while Projects is shown).
+            .map { p in (p: p, needs: needsYou(p, report, liveProject), removable: p.removableBytes(live), name: p.name.lowercased()) }
+            .sorted { a, b in (a.needs ? 0 : 1, -a.removable, a.name) < (b.needs ? 0 : 1, -b.removable, b.name) }
+        var rows = real.map { e -> ProjectListRow in
+            let p = e.p, removable = e.removable
             let waiting = waitingCount(p, report, liveProject)
-            let removable = p.removableBytes(live)
             var parts: [String] = []
             if waiting > 0 { parts.append("\(waiting) waiting") }
             parts.append(removable > 0 ? "\(Fmt.bytes(removable)) removable" : "nothing to clean")
-            let tone: Tone = needsYou(p, report, liveProject) ? .attention : removable > 0 ? .done : .idle
+            let tone: Tone = e.needs ? .attention : removable > 0 ? .done : .idle
             return ProjectListRow(id: p.id, name: p.name, subtitle: parts.joined(separator: " · "), tone: tone,
                                   systemImage: p.kind == .noRepo ? "questionmark.folder" : "book.closed")
         }
