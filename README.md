@@ -31,7 +31,7 @@ timestamps, token counts, 64-bit hashes of message ids, tool/task ids, byte offs
 task end statuses (keywords such as `completed`; anything else is stored as `other`) and
 paths (working directory, task output file): no prompt, command or output text. Background-task labels are read back from the transcript line when needed
 and kept in memory only. Deleting the file is safe; the next scan reads everything again.
-A file from another cache version is ignored; an entry that cannot be read is dropped and
+A file from another cache version is ignored (version 6 keeps every cwd a transcript records, so the first launch after upgrading rereads every transcript once); an entry that cannot be read is dropped and
 that transcript is read again. A save killed halfway leaves `.transcripts-v1.plist.<UUID>.tmp`;
 the next save removes such files once they are an hour old.
 
@@ -57,15 +57,26 @@ quit, and loaded at launch (~0.3 s), so a restart does not read everything again
 The menu bar popover lists only what needs you: sessions waiting on you and stuck
 background tasks ("All clear" otherwise). Flagged live sessions and safe-to-remove
 worktrees can be shown as rows or as one hint line from the gear menu. "Open window"
-(⌘O) or any row opens the window: a sidebar (Sessions, Background tasks, Health,
-Worktrees, Transcript folders), sortable tables with a filter that take any extra width
+(⌘O) or any row opens the window: a sidebar (Projects, Sessions, Background tasks, Health,
+Worktrees, Transcript folders; Projects comes first), sortable tables with a filter that take any extra width
 when the window grows, and a details inspector on the right (about 300 pt; hide or show it
 from the toolbar) whose only actions are Reveal in Finder and Copy. While the window is
 open the app also has a Dock icon and a ⌘-Tab entry. Requires macOS 15.
 
+The Projects section has one entry per git repo (by the realpath of its root) found under
+the projects folder or reached from a session's cwd. Worktrees and their sessions sit under
+their repo; projects whose folder is gone collapse into "+ N gone folders", and anything
+else is listed under "No repo". A project's page groups, in order: Live, Worktrees,
+Branches, Transcripts (more than 20 ended ones fold), Leftovers of ended sessions (file
+history, task output, session folders) and Folders of gone worktrees. Colours follow GitHub:
+green in use or open, purple safe to remove or merged, amber needs a look, red stuck or
+broken, gray idle or unknown. It is read-only: the details pane offers only Reveal in Finder
+and Copy, and nothing is removed. Session titles come from Claude Code's `custom-title.json`
+and are held in memory only (never cached, never in `--json`).
+
 Snapshots from built-in sample data (no scan):
 `CCSessionMonitor --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]`
-and `CCSessionMonitor --snapshot out.png --window sessions|tasks|health|worktrees|folders [--select <row id>] [--width <points>]`.
+and `CCSessionMonitor --snapshot out.png --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>]`.
 
 ## What it reads
 
@@ -80,6 +91,7 @@ stores transcript content. It writes only its own cache file (app always, CLI wi
 
 ## Report sections
 
+- **live[].cwds**: every cwd the session's main and subagent transcripts record; absent when no transcript was found. `schemaVersion` stays 1.
 - **needsYou**: live sessions with status `waiting` (first) or `idle`, longest wait first.
 - **backgroundTasks**: open tasks of live sessions. Start = `toolUseResult.backgroundTaskId`, or in a
   subagent transcript (which has no such field) the result of a `run_in_background` Bash call that starts
@@ -99,6 +111,7 @@ stores transcript content. It writes only its own cache file (app always, CLI wi
 - **leftovers.worktrees**: `safeToRemove` when there are no `blockers`:
   `uncommitted_changes`, `head_not_on_any_branch`, `unpushed_commits`,
   `submodules_not_checked` (the index has gitlinks; git is never run inside them), `live_session`,
+  `in_use_by_session` (a live session's or subagent's transcript records a folder inside it), `recently_active` (git's index, HEAD or HEAD log for it changed in the last 30 min, or could not be read), `locked`, `not_a_worktree` (not in the repo's `git worktree list`, or the list failed; these four still apply when `git_error` is set),
   `live_sessions_unknown` (`~/.claude/sessions` or a session file in it could not be read, so any worktree may be in use;
   `stats.sessionsDirError` says why; the app keeps it until the next full scan, as it does `live_session`), `secret_like_ignored_files` (e.g. `.env`; listed by path), `git_error`.
   `sizeBytes` is `null` when `du` gave no total (shown as `?`); with unreadable subfolders it is
