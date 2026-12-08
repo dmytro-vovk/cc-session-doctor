@@ -98,6 +98,17 @@ private func mkRepo(_ u: URL) throws {
         #expect(inv.projects.first { $0.kind == .noRepo }?.folders.map(\.name).sorted() == ["-vol", "-x"])
     }
 
+    @Test func undeterminedSessionCwdIsNoRepoNotGone() throws {
+        var i = input("/r/app")
+        i.folders.append(FolderInventory(name: "-vol", path: "/c/projects/-vol", sessions: [
+            FolderSession(id: "S8", path: "/c/projects/-vol/S8.jsonl", cwd: "/Volumes/Off/x", cwdState: .undetermined, bytes: 1, lastModified: 1),
+        ], hasMemory: false, sizeBytes: 1))
+        let inv = ProjectBuilder.build(i, now: 100, title: { _ in nil })
+        let noRepo = try #require(inv.projects.first { $0.kind == .noRepo })
+        #expect(noRepo.sessions.map(\.id) == ["S8"])
+        #expect(!inv.projects.contains { $0.id == "gone:/Volumes/Off/x" })
+    }
+
     @Test func branchesAreOrderedMergedNoOwnUnmerged() {
         func b(_ n: String, merged: Bool, noOwn: Bool = false, def: Bool = false) -> BranchInfo {
             BranchInfo(name: n, tip: "0", upstream: nil, upstreamExists: false, merged: merged, noOwnCommits: noOwn,

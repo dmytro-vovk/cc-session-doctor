@@ -175,6 +175,7 @@ public enum ProjectBuilder {
         // Sessions: every transcript on disk, joined with this scan's summaries; one row per id.
         let byId = Dictionary(i.summaries.map { ($0.sessionId, $0) }, uniquingKeysWith: { a, _ in a })
         var sessions: [String: ProjectSession] = [:]
+        var undetermined: Set<String> = [] // cwd on an unmounted volume or unsearchable path: says nothing about the project
         for f in i.folders {
             for s in f.sessions {
                 let sum = byId[s.id]
@@ -182,6 +183,7 @@ public enum ProjectBuilder {
                     id: s.id, title: nil, cwd: sum?.cwd ?? s.cwd, paths: [], bytes: 0,
                     subagentCount: sum?.subagentCount, lastActivity: sum?.lastTimestamp ?? s.lastModified,
                     inWindow: sum != nil, worktree: nil, flags: i.healthFlags[s.id] ?? [])
+                if sessions[s.id] == nil, s.cwdState == .undetermined { undetermined.insert(s.id) }
                 row.paths.append(s.path)
                 row.bytes += s.bytes // this file and its folder; a duplicate id adds its own file, not the summary again
                 sessions[s.id] = row
@@ -189,7 +191,7 @@ public enum ProjectBuilder {
         }
         var keyOf: [String: ProjectKey] = [:]
         for var s in sessions.values {
-            let k = i.assign(s.cwd, i.repos)
+            let k = (s.cwd == nil || undetermined.contains(s.id)) ? ProjectKey.noRepo : i.assign(s.cwd, i.repos)
             if case .repo(let r) = k, let c = s.cwd.map(WorktreeInspector.resolved), c.hasPrefix(r + "/.claude/worktrees/") {
                 let name = c.dropFirst((r + "/.claude/worktrees/").count).split(separator: "/").first.map(String.init) ?? ""
                 s.worktree = r + "/.claude/worktrees/" + name
