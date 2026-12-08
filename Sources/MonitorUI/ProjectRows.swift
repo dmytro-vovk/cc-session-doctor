@@ -216,6 +216,8 @@ public enum ProjectRows {
         if w.safeToRemove { tags.append(Tag(text: "safe", tone: .done)) }
         if w.dirtyCount > 0 { tags.append(Tag(text: "\(w.dirtyCount) uncommitted", tone: .attention)) }
         if let a = w.ahead, a > 0 { tags.append(Tag(text: "\(a) unpushed", tone: .attention)) }
+        else if b.contains("unpushed_commits") { tags.append(Tag(text: "unpushed", tone: .attention)) } // count unknown
+        if b.contains("not_a_worktree") { tags.append(Tag(text: "not a worktree", tone: .attention)) }
         for s in w.secretLikeIgnored.prefix(2) { tags.append(Tag(text: (s as NSString).lastPathComponent, tone: .attention)) }
         for x in ["live_session": "live session", "in_use_by_session": "in use (subagent)", "recently_active": "recently active",
                   "locked": "locked", "head_not_on_any_branch": "detached HEAD", "git_error": "git error",
@@ -300,7 +302,7 @@ public enum ProjectRows {
             let ids = Set(p.sessions.map(\.id))
             let children = items.map { l in
                 let orphan = !ids.contains(l.sessionId) // no transcript for this session anywhere
-                return ProjectItemRow(id: "\(p.id)|leftover:\(kind.rawValue):\(l.sessionId)", group: .leftovers, systemImage: image,
+                return ProjectItemRow(id: "\(p.id)|leftover:\(kind.rawValue):\(l.path)", group: .leftovers, systemImage: image,
                                tone: orphan ? .idle : .done, title: String(l.sessionId.prefix(8)),
                                tags: orphan ? [Tag(text: "no session", tone: .idle)] : [], detail: Fmt.bytes(l.bytes), indent: true,
                                facts: facts([("Path", l.path)]),
@@ -322,11 +324,12 @@ public enum ProjectRows {
         if existing > 0 { tags.append(Tag(text: "\(existing) with existing folder", tone: .attention)) }
         if f.sessions.contains(where: { $0.cwd == nil || $0.cwdState == .undetermined }) { tags.append(Tag(text: "unknown folder", tone: .idle)) }
         tags.append(Tag(text: Fmt.plural(f.sessions.count, "session"), tone: .idle))
+        let newest = f.sessions.max { ($0.lastModified ?? 0) < ($1.lastModified ?? 0) } // as ProjectBuilder picks the folder's project
         let age = f.sessions.compactMap(\.lastModified).max().map { "\(Fmt.duration(now - $0)) ago" } ?? "?"
         return ProjectItemRow(id: "\(project)|folder:\(f.path)", group: .goneFolders, systemImage: "folder.badge.minus",
-                              tone: ok ? .done : .attention, title: f.sessions.first?.cwd.map { ($0 as NSString).lastPathComponent } ?? f.name,
+                              tone: ok ? .done : .attention, title: newest?.cwd.map { ($0 as NSString).lastPathComponent } ?? f.name,
                               tags: tags, detail: "\(Fmt.bytes(f.sizeBytes)) · \(age)",
-                              facts: facts([("Folder", f.path), ("Recorded folder", f.sessions.first?.cwd)]),
+                              facts: facts([("Folder", f.path), ("Recorded folder", newest?.cwd)]),
                               actions: [.reveal("Reveal in Finder", path: f.path), .copy("Copy path", text: f.path)])
     }
 

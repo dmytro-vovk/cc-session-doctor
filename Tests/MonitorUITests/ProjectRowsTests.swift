@@ -70,7 +70,7 @@ import Testing
         let i = inv.projects.firstIndex { $0.name == "shop" }!
         inv.projects[i].leftovers.append(SessionLeftover(kind: .sessionEnv, sessionId: "nobody", path: "/x/nobody", bytes: 0, lastModified: nil))
         let rows = ProjectRows.page(inv.projects[i].id, inv, report: nil, now: now).flatMap(\.children)
-        let orphan = rows.first { $0.id.hasSuffix("leftover:sessionEnv:nobody") }!
+        let orphan = rows.first { $0.id.hasSuffix("leftover:sessionEnv:/x/nobody") }!
         #expect(orphan.tone == .idle && orphan.tags.map(\.text) == ["no session"])
     }
 
@@ -185,5 +185,39 @@ import Testing
         let swapped = shop.worktrees.map { w in r.leftovers!.worktrees.first { $0.path == w.path } ?? w }
         #expect(swapped.map(\.path) != Leftovers.ordered(swapped).map(\.path)) // the swap alone would leave it out of order
         #expect(ProjectRows.current(shop, report: r).worktrees.map(\.path) == Leftovers.ordered(swapped).map(\.path))
+    }
+
+    @Test func leftoverChildIdsAreUniquePerPath() {
+        var inv = SampleProjects.inventory(now: now)
+        let i = inv.projects.firstIndex { $0.name == "shop" }!
+        inv.projects[i].leftovers = ["/tmp/a/S/tasks", "/tmp/b/S/tasks"].map {
+            SessionLeftover(kind: .taskOutput, sessionId: "S", path: $0, bytes: 1, lastModified: nil)
+        }
+        let kids = ProjectRows.page(inv.projects[i].id, inv, report: nil, now: now).flatMap(\.children).filter { $0.id.contains("leftover:taskOutput") }
+        #expect(kids.count == 2 && Set(kids.map(\.id)).count == 2)
+    }
+
+    @Test func everyWorktreeBlockerHasATag() {
+        func row(_ blockers: [String], ahead: Int?) -> ProjectItemRow {
+            let w = WorktreeReport(path: "/r/.claude/worktrees/a", repo: "/r", branch: nil, headOnBranch: true, dirtyCount: 0, upstream: "o/b",
+                                   ahead: ahead, ignoredCount: 0, secretLikeIgnored: [], sizeBytes: 10, ageDays: 1,
+                                   liveSession: false, blockers: blockers)
+            return ProjectRows.worktreeRow(w, project: "p")
+        }
+        #expect(row(["not_a_worktree"], ahead: nil).tags.contains(Tag(text: "not a worktree", tone: .attention)))
+        #expect(row(["unpushed_commits"], ahead: nil).tags.contains(Tag(text: "unpushed", tone: .attention)))
+        #expect(row(["unpushed_commits"], ahead: 0).tags.contains(Tag(text: "unpushed", tone: .attention)))
+        #expect(row(["unpushed_commits"], ahead: 3).tags.map(\.text) == ["3 unpushed"]) // the count wins, no duplicate
+    }
+
+    @Test func folderRowUsesItsNewestSession() {
+        func s(_ id: String, _ cwd: String, _ at: Double) -> FolderSession {
+            FolderSession(id: id, path: "/p/\(id).jsonl", cwd: cwd, cwdState: .gone, bytes: 1, lastModified: at)
+        }
+        let f = FolderInventory(name: "-x", path: "/p", sessions: [s("a", "/old/oldname", 1), s("b", "/old/newname", 9)],
+                                hasMemory: false, sizeBytes: 2)
+        let row = ProjectRows.folderRow(f, project: "p", report: nil, now: now)
+        #expect(row.title == "newname")
+        #expect(row.facts.contains { $0.value == "/old/newname" })
     }
 }
