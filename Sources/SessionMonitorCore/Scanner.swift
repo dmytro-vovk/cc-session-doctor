@@ -249,7 +249,7 @@ public enum Scanner {
             let wts = o.projectsDir.map { WorktreeInspector.discover(projectsDir: $0) } ?? []
             let sessionCwds = live.flatMap { summaries[$0.sessionId]?.cwds ?? [] }
             // One `git worktree list` per repo.
-            let repoOf = { (u: URL) in u.standardizedFileURL.path.components(separatedBy: "/.claude/worktrees/").first ?? u.path }
+            let repoOf: @Sendable (URL) -> String = { u in u.standardizedFileURL.path.components(separatedBy: "/.claude/worktrees/").first ?? u.path }
             let lists = Locked<[String: WorktreeMembership]>([:])
             let repoPaths = Array(Set(wts.map(repoOf)))
             DispatchQueue.concurrentPerform(iterations: repoPaths.count) { i in
