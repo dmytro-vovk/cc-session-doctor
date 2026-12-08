@@ -59,8 +59,8 @@ public enum WorktreeList {
         var st = stat()
         guard lstat(gitFile, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG,
               let text = try? String(contentsOfFile: gitFile, encoding: .utf8) else { return nil }
-        guard let line = text.split(separator: "\n").first(where: { $0.hasPrefix("gitdir: ") }) else { return nil }
-        let p = String(line.dropFirst("gitdir: ".count)).trimmingCharacters(in: .whitespaces)
+        guard let line = text.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("gitdir: ") }) else { return nil }
+        let p = String(line.dropFirst("gitdir: ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
         let abs = p.hasPrefix("/") ? p : (worktree as NSString).appendingPathComponent(p)
         return URL(fileURLWithPath: abs).standardizedFileURL.path
     }

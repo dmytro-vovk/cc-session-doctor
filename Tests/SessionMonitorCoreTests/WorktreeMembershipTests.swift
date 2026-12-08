@@ -36,6 +36,8 @@ private func repoWithWorktree() throws -> (dir: TempDir, repo: URL, wt: URL) {
         #expect(WorktreeList.adminDir(worktree: d.path("wt2").path)
                 == URL(fileURLWithPath: d.path("r/.git/worktrees/b").path).standardizedFileURL.path)
         #expect(WorktreeList.adminDir(worktree: d.path("none").path) == nil)
+        try d.write("wt3/.git", "gitdir: /x/.git/worktrees/a\r\n")
+        #expect(WorktreeList.adminDir(worktree: d.path("wt3").path) == "/x/.git/worktrees/a")
     }
 
     @Test func memberWorktreeIsNotBlockedByMembership() throws {
