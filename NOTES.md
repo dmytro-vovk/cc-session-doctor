@@ -64,3 +64,11 @@
 - Sources/SessionMonitorCore/Leftovers.swift:492 — a transcript folder's cwd is taken from its 3 newest files only; a folder with sessions of different cwds gets one state (Fable).
 - Sources/SessionMonitorCore/Leftovers.swift:156 — `Run.gitOut` discards stderr, so a failed git call has no reason to report (Fable, projects spec review round 2).
 - Sources/SessionMonitorCore/Leftovers.swift:223 — a worktree's `repo` is derived by string split on `/.claude/worktrees/`, not from git (Fable, projects spec review round 3).
+- Sources/SessionMonitorCore/Scanner.swift:168 — only the newest of a session id's two transcript files is summarised, so cwds recorded in the other file never reach `in_use_by_session` (Fable, Projects phase 1 review; deferred).
+- Sources/SessionMonitorCore/Transcript.swift:729 — subagent transcripts under `subagents/workflows/<…>/` are not read, so a workflow agent in a worktree does not set `in_use_by_session` (Fable, Projects phase 1 review; deferred).
+- Sources/MonitorUI/Model.swift:109 — `Merge.combine` relabels from `full.leftovers` each fast scan, so a fast-added `live_session` disappears when the session ends, despite the "never removes it" comment (Fable).
+- Sources/MonitorUI/Model.swift:125 — `Merge.relabel` returns early for `git_error` worktrees, so they never get fast-scan blockers (Fable).
+- Sources/SessionMonitorCore/Leftovers.swift:570 — `TranscriptFolders.firstCwd` takes the first raw `"cwd":"` on a line, which can be a nested tool value (Fable).
+- Sources/SessionMonitorCore/Scanner.swift:204 — `uniquingKeysWith` keeps an arbitrary summary when two picked files share a session id (Fable).
+- Sources/SessionMonitorCore/Leftovers.swift:583 — `TranscriptFolders.treeSize` counts regular files without excluding symbolic links (Codex, Gemini).
+- Sources/MonitorUI/Window/MainWindow.swift:7 — `window.section` defaults to `.sessions`, not the new first section `.projects` (Gemini).
