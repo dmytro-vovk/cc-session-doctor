@@ -14,6 +14,10 @@ public struct ScanOptions: Sendable {
     /// After the scan, drop cache entries for transcripts this scan did not pick (left the window).
     /// Only for window scans: a live-only scan picks a subset.
     public var pruneCache = false
+    /// Also build the Projects inventory (needs `includeLeftovers`). Full scans only.
+    public var includeProjects = false
+    /// Where task output lives (`/private/tmp/claude-<uid>`); tests point it elsewhere.
+    public var tmpRoot: URL = SessionFiles.defaultTmpRoot
 
     public init(claudeDir: URL, projectsDir: URL?, days: Double, now: Double, includeLeftovers: Bool) {
         self.claudeDir = claudeDir; self.projectsDir = projectsDir; self.days = days
@@ -115,6 +119,11 @@ public struct Report: Encodable, Sendable {
     public var stats: ScanStats
 }
 
+public struct ScanResult: Sendable {
+    public var report: Report
+    public var inventory: ProjectInventory?
+}
+
 public enum ReportEncoder {
     public static func json(_ r: Report) throws -> Data {
         let e = JSONEncoder()
@@ -133,7 +142,9 @@ final class Locked<T>: @unchecked Sendable {
 }
 
 public enum Scanner {
-    public static func run(_ o: ScanOptions) -> Report {
+    public static func run(_ o: ScanOptions) -> Report { scan(o).report }
+
+    public static func scan(_ o: ScanOptions) -> ScanResult {
         let started = Date()
         let th = o.thresholds
         let fm = FileManager.default
@@ -231,6 +242,7 @@ public enum Scanner {
                                      cwds: s?.cwds)
         }
 
+        var worktreeLists: [String: WorktreeMembership] = [:]
         var leftovers: Leftovers?
         if o.includeLeftovers {
             let liveCwds = live.compactMap(\.cwd).map { URL(fileURLWithPath: $0).standardizedFileURL.path }
@@ -245,6 +257,7 @@ public enum Scanner {
                 lists.mutate { $0[repoPaths[i]] = m }
             }
             let membership = lists.get
+            worktreeLists = membership
             let reports = Locked<[WorktreeReport]>([])
             DispatchQueue.concurrentPerform(iterations: wts.count) { i in
                 let r = WorktreeInspector.inspect(wts[i], liveCwds: liveCwds, liveUnknown: sessionsDirError != nil, now: o.now,
@@ -261,7 +274,7 @@ public enum Scanner {
                                   goneFolderBytes: folders.filter { $0.cwdState == .gone }.reduce(0) { $0 + $1.sizeBytes })
         }
 
-        return Report(generatedAt: ISOTime.format(o.now), claudeDir: o.claudeDir.path, windowDays: o.days,
+        let report = Report(generatedAt: ISOTime.format(o.now), claudeDir: o.claudeDir.path, windowDays: o.days,
                       thresholds: th, live: liveReports,
                       staleSessionFiles: sessions.filter { !alivePids.contains($0.pid) }.map(\.pid),
                       needsYou: NeedsYou.items(live: live, isAlive: { alivePids.contains($0) }, now: o.now),
@@ -272,5 +285,37 @@ public enum Scanner {
                                        scanErrors: errors.get, openTasksInEndedSessions: endedOpen,
                                        durationMs: Int(Date().timeIntervalSince(started) * 1000),
                                        sessionsDirError: sessionsDirError))
+
+        var inventory: ProjectInventory?
+        if o.includeProjects, let l = leftovers {
+            let knownCwds = summaries.compactMapValues(\.cwd)
+            let folders = TranscriptFolders.inventory(projectsRoot: projects, knownCwds: knownCwds)
+            // Repos the worktree scan visits, plus any repo root a session cwd walks up to (spec: Projects).
+            let found = o.projectsDir.map { ProjectAssigner.repos(projectsDir: $0) } ?? []
+            var repoSet = Set(found)
+            for c in Set(folders.flatMap { $0.sessions.compactMap(\.cwd) } + live.compactMap(\.cwd)) {
+                if case .repo(let r) = ProjectAssigner.assign(c, repos: found) { repoSet.insert(r) }
+            }
+            let repos = repoSet.sorted()
+            let lists = worktreeLists // a `let` copy: a mutable local cannot be captured by the concurrent closure
+            let branchOut = Locked<([String: [BranchInfo]], Set<String>)>(([:], []))
+            DispatchQueue.concurrentPerform(iterations: repos.count) { i in
+                let r = repos[i]
+                let wts: [WorktreeEntry]
+                if case .entries(let e)? = lists.first(where: { WorktreeInspector.resolved($0.key) == r })?.value {
+                    wts = e
+                } else {
+                    wts = WorktreeList.list(repo: r) ?? []
+                }
+                let b = BranchInspector.list(repo: r, worktrees: wts)
+                branchOut.mutate { if let b { $0.0[r] = b } else { $0.1.insert(r) } }
+            }
+            let input = ProjectBuilder.Input(
+                summaries: Array(summaries.values), folders: folders, worktrees: l.worktrees, repos: repos,
+                branches: branchOut.get.0, branchesFailed: branchOut.get.1,
+                leftovers: SessionFiles.list(claudeDir: o.claudeDir, tmpRoot: o.tmpRoot), healthFlags: flagsById)
+            inventory = ProjectBuilder.build(input, now: o.now)
+        }
+        return ScanResult(report: report, inventory: inventory)
     }
 }

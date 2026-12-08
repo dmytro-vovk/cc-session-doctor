@@ -9,6 +9,7 @@ import SessionMonitorCore
 @MainActor
 public final class Store: ObservableObject {
     @Published public private(set) var report: Report?
+    @Published public private(set) var inventory: ProjectInventory?
     @Published public private(set) var fullScanning = false
     @Published public private(set) var lastFullScan: Date?
     @Published public private(set) var lastFastScan: Date?
@@ -118,6 +119,12 @@ public final class Store: ObservableObject {
         lastFastScan = Date()
     }
 
+    /// Shows a report and inventory without scanning (snapshots).
+    public func show(_ r: Report, inventory: ProjectInventory?) {
+        show(r)
+        self.inventory = inventory
+    }
+
     public func open(_ r: Route) {
         route = r
         routeID = UUID()
@@ -195,12 +202,15 @@ public final class Store: ObservableObject {
                                now: Date().timeIntervalSince1970, includeLeftovers: true)
         opts.cache = cache
         opts.pruneCache = true
+        opts.includeProjects = true
         let loadFirst = !cacheLoaded
         cacheLoaded = true
         let cache = cache, cacheURL = cacheURL
         Task.detached(priority: .utility) {
             if loadFirst { cache.load(from: cacheURL) }
-            let r = Scanner.run(opts)
+            let res = Scanner.scan(opts)
+            let r = res.report
+            let inv = res.inventory
             _ = try? cache.saveIfDirty(to: cacheURL)
             // realpath can block on a stalled mount: resolve the new worktrees off the main actor.
             var fullMap: [String: String] = [:]
@@ -208,6 +218,7 @@ public final class Store: ObservableObject {
             let resolvedNow = fullMap
             await MainActor.run {
                 self.fullResolved = resolvedNow
+                self.inventory = inv
                 self.fullScanning = false
                 self.cacheReady = true
                 self.full = Merge.carryOver(oldFull: self.full, newFull: r, since: opts.now, bornAfter: { path in
