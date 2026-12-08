@@ -141,4 +141,24 @@ import Testing
         #expect(rows.first?.tone == .attention)
         #expect(rows.first?.subtitle.hasPrefix("1 waiting") == true)
     }
+
+    @Test func goneRowsAreFoundAndShowEverythingOfGoneProjects() {
+        var inv = SampleProjects.inventory(now: now)
+        let g = inv.projects.firstIndex { $0.kind == .gone }!
+        inv.projects[g].leftovers.append(SessionLeftover(kind: .fileHistory, sessionId: "s-proto", path: "/x/fh/s-proto", bytes: 5, lastModified: nil))
+        inv.projects[g].sessions.append(ProjectSession(id: "s-extra", title: nil, cwd: inv.projects[g].path, paths: ["/p/s-extra.jsonl"], bytes: 1,
+                                                        subagentCount: 0, lastActivity: now, inWindow: true, worktree: nil, flags: []))
+        var r = SampleReports.attention(now: now)
+        var s = r.live[0]
+        s.cwd = (inv.projects[g].path ?? "") + "/sub"
+        r.live = [s]
+        let rows = ProjectRows.page(ProjectRows.goneId, inv, report: r, now: now)
+        #expect(rows.contains { $0.group == .gone })
+        #expect(rows.contains { $0.group == .live })
+        #expect(rows.contains { $0.group == .leftovers })
+        #expect(rows.filter { $0.group == .transcripts }.map(\.title) == ["s-extra"]) // s-proto is covered by its folder row
+        let folder = rows.first { $0.group == .gone }!
+        #expect(ProjectRows.find(folder.id, inv, report: r, now: now)?.id == folder.id)
+        #expect(ProjectRows.find(rows.first { $0.group == .live }!.id, inv, report: r, now: now)?.group == .live)
+    }
 }

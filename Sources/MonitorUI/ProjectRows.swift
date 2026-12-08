@@ -114,7 +114,17 @@ public enum ProjectRows {
 
     public static func page(_ id: String, _ inv: ProjectInventory, report: Report?, now: Double, resolve: (String) -> String = { $0 }) -> [ProjectItemRow] {
         if id == goneId {
-            return inv.projects.filter { $0.kind == .gone }.flatMap { p in p.folders.map { var r = folderRow($0, project: p.id, report: report, now: now); r.group = .gone; return r } }
+            let live = live(report)
+            return inv.projects.filter { $0.kind == .gone }.sorted { $0.name.lowercased() < $1.name.lowercased() }.flatMap { p -> [ProjectItemRow] in
+                // Everything the project has: live sessions, its folders, the transcripts no folder row covers, leftovers.
+                let inFolders = Set(p.folders.flatMap { $0.sessions.map(\.id) })
+                var rest = p
+                rest.sessions = p.sessions.filter { !inFolders.contains($0.id) }
+                return liveRows(p, inv, report: report, now: now, resolve: resolve)
+                    + p.folders.map { var r = folderRow($0, project: p.id, report: report, now: now); r.group = .gone; return r }
+                    + transcriptRows(rest, live: live, now: now)
+                    + leftoverRows(p, live: live)
+            }
         }
         guard let p0 = inv.projects.first(where: { $0.id == id }) else { return [] }
         let p = current(p0, report: report)
@@ -321,7 +331,8 @@ public enum ProjectRows {
 
     /// A row (or a child row) by id.
     public static func find(_ id: String, _ inv: ProjectInventory, report: Report?, now: Double, resolve: (String) -> String = { $0 }) -> ProjectItemRow? {
-        guard let p = project(ofRow: id) else { return nil }
+        guard var p = project(ofRow: id) else { return nil }
+        if p.hasPrefix("gone:") { p = goneId } // gone projects share one page
         for r in page(p, inv, report: report, now: now, resolve: resolve) {
             if r.id == id { return r }
             if let c = r.children.first(where: { $0.id == id }) { return c }
