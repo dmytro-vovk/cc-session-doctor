@@ -9,6 +9,12 @@ struct LineView {
 
     func contains(_ needle: StaticString) -> Bool { find(needle, from: 0) != nil }
 
+    /// Whether the line has exactly these bytes at `at`.
+    func has(_ needle: StaticString, at: Int) -> Bool {
+        let n = needle.utf8CodeUnitCount
+        return at >= 0 && at + n <= count && memcmp(base + at, needle.utf8Start, n) == 0
+    }
+
     func find(_ needle: StaticString, from: Int) -> Int? {
         guard from < count else { return nil }
         let r = memmem(base + from, count - from, needle.utf8Start, needle.utf8CodeUnitCount)

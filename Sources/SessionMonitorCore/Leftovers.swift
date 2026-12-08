@@ -570,9 +570,7 @@ public enum TranscriptFolders {
     static func firstCwd(_ url: URL) -> String? {
         var found: String?
         _ = try? Lines.forEachLineWhile(url, maxBytes: 4 << 20) { line in
-            if let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty { found = c; return false }
-            // Escapes or `"cwd": "` spacing defeat the raw scan; fall back to a full parse.
-            if line.contains("\"cwd\""), let c = line.json()?["cwd"] as? String, !c.isEmpty { found = c; return false }
+            if let c = CwdSet.cwd(in: line) { found = c; return false }
             return true
         }
         return found

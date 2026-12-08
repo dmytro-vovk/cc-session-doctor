@@ -47,3 +47,35 @@ import Testing
         #expect(TranscriptCache.fileVersion == 6)
     }
 }
+
+@Suite struct TopLevelCwdAnchorTests {
+    func cwd(_ s: String) throws -> String? {
+        let d = try TempDir()
+        let f = try d.write("a.jsonl", s + "\n")
+        var out: String?
+        _ = try Lines.forEachLineWhile(f) { out = CwdSet.cwd(in: $0); return false }
+        return out
+    }
+
+    @Test func toolInputNestedBeforeTopLevel() throws {
+        #expect(try cwd(#"{"type":"user","message":{"content":[{"type":"tool_use","input":{"cwd":"/nested"}}]},"cwd":"/top","sessionId":"S1"}"#) == "/top")
+    }
+
+    @Test func attachmentNestedBeforeTopLevel() throws {
+        #expect(try cwd(#"{"type":"attachment","attachment":{"cwd":"/nested"},"cwd":"/top","sessionId":"S1"}"#) == "/top")
+    }
+
+    @Test func spacedMessageKey() throws {
+        #expect(try cwd(#"{"message" : {"input":{"cwd":"/nested"}},"cwd":"/top","sessionId":"S1"}"#) == "/top")
+    }
+
+    @Test func spacedCwdFallsBackToParse() throws {
+        #expect(try cwd(#"{"type":"x","cwd": "/spaced"}"#) == "/spaced")
+    }
+
+    @Test func firstCwdUsesTheTopLevelOne() throws {
+        let d = try TempDir()
+        let f = try d.write("a.jsonl", #"{"type":"user","message":{"content":[{"type":"tool_use","input":{"cwd":"/nested"}}]},"cwd":"/top","sessionId":"S1"}"# + "\n")
+        #expect(TranscriptFolders.firstCwd(f) == "/top")
+    }
+}

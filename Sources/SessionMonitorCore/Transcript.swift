@@ -272,11 +272,20 @@ struct TaskTracker: Codable {
 /// Folders a transcript file records as `cwd`, for telling which worktrees a session (or one of its
 /// subagents) works in. Not capped: a dropped cwd could later let a worktree in use look removable.
 enum CwdSet {
-    /// The `cwd` of a line, if it has one. Escapes or `"cwd": "` spacing defeat the raw scan; then a full parse.
+    /// The top-level `cwd` of a line, if it has one. In every real line it is followed by `","sessionId":"`
+    /// (a nested `cwd` in a tool input or attachment is not), so that anchor picks it without a parse.
+    /// A line without the anchor (spacing, escapes) falls back to a full parse of the top-level key.
     static func cwd(in line: LineView) -> String? {
-        // The raw scan only counts before the first `"message":`: a tool input further in may carry its own `"cwd"`.
-        if let k = line.find("\"cwd\":\"", from: 0), line.find("\"message\":", from: 0).map({ k < $0 }) ?? true,
-           let c = line.rawString(after: "\"cwd\":\""), !c.isEmpty { return c }
+        let key: StaticString = "\"cwd\":\""
+        let anchor: StaticString = "\",\"sessionId\":\""
+        var from = 0
+        while let k = line.find(key, from: from) {
+            if let c = line.rawString(after: key, from: k), !c.isEmpty {
+                let end = k + key.utf8CodeUnitCount + c.utf8.count
+                if line.has(anchor, at: end) { return c }
+            }
+            from = k + 1
+        }
         if line.contains("\"cwd\""), let c = line.json()?["cwd"] as? String, !c.isEmpty { return c }
         return nil
     }
