@@ -110,4 +110,21 @@ import Testing
         inv.projects[i].defaultName = nil
         #expect(tag() == "4 not merged")
     }
+
+    @Test func resolveParameterIsUsedAndDefaultsToIdentity() {
+        let inv = SampleProjects.inventory(now: now)
+        var s = SampleReports.attention(now: now).live[0]
+        s.cwd = "/alias/atlas/sub"
+        var r = SampleReports.attention(now: now)
+        r.live = [s]
+        let atlas = "repo:/Users/me/Projects/atlas"
+        let viaAlias: (String) -> String = { $0.replacingOccurrences(of: "/alias", with: "/Users/me/Projects") }
+        #expect(ProjectRows.page(atlas, inv, report: r, now: now).filter { $0.group == .live }.isEmpty)
+        let live = ProjectRows.page(atlas, inv, report: r, now: now, resolve: viaAlias).filter { $0.group == .live }
+        #expect(live.count == 1)
+        #expect(ProjectRows.find(live[0].id, inv, report: r, now: now, resolve: viaAlias)?.id == live[0].id)
+        #expect(ProjectRows.find(live[0].id, inv, report: r, now: now) == nil)
+        #expect(ProjectRows.list(inv, report: r, resolve: viaAlias).contains { $0.id == atlas })
+        #expect(ProjectRows.header(atlas, inv, report: r, resolve: viaAlias) != nil)
+    }
 }

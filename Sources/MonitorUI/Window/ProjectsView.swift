@@ -35,7 +35,7 @@ struct ProjectsView: View {
 
     var body: some View {
         if let inv = store.inventory {
-            let list = ProjectRows.list(inv, report: store.report)
+            let list = ProjectRows.list(inv, report: store.report, resolve: store.resolvedPath)
             HStack(spacing: 0) {
                 List(selection: Binding(get: { projectId ?? list.first?.id }, set: { projectId = $0; selection = nil })) {
                     ForEach(list.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }) { p in
@@ -59,8 +59,8 @@ struct ProjectsView: View {
     }
 
     @ViewBuilder func page(_ inv: ProjectInventory, id: String?) -> some View {
-        if let id, let h = ProjectRows.header(id, inv, report: store.report) {
-            let rows = ProjectRows.page(id, inv, report: store.report, now: now)
+        if let id, let h = ProjectRows.header(id, inv, report: store.report, resolve: store.resolvedPath) {
+            let rows = ProjectRows.page(id, inv, report: store.report, now: now, resolve: store.resolvedPath)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {

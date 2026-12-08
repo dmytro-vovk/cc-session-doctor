@@ -119,6 +119,12 @@ public final class Store: ObservableObject {
         lastFastScan = Date()
     }
 
+    /// The resolved form of a path the scans already resolved (live cwds, worktrees); anything else comes back
+    /// unchanged. Never calls realpath, so views can use it on the main actor.
+    public func resolvedPath(_ p: String) -> String {
+        lastFast?.resolved[p] ?? fullResolved[p] ?? p
+    }
+
     /// Shows a report and inventory without scanning (snapshots).
     public func show(_ r: Report, inventory: ProjectInventory?) {
         show(r)
@@ -214,7 +220,7 @@ public final class Store: ObservableObject {
             _ = try? cache.saveIfDirty(to: cacheURL)
             // realpath can block on a stalled mount: resolve the new worktrees off the main actor.
             var fullMap: [String: String] = [:]
-            for w in r.leftovers?.worktrees ?? [] { fullMap[w.path] = WorktreeInspector.resolved(w.path) }
+            for p in (r.leftovers?.worktrees ?? []).map(\.path) + r.live.compactMap(\.cwd) { fullMap[p] = WorktreeInspector.resolved(p) }
             let resolvedNow = fullMap
             await MainActor.run {
                 self.fullResolved = resolvedNow

@@ -23,7 +23,7 @@ struct DetailView: View {
         switch section {
         case .projects:
             guard let inv = store.inventory else { return nil }
-            return ProjectRows.find(id, inv, report: r, now: now)
+            return ProjectRows.find(id, inv, report: r, now: now, resolve: store.resolvedPath)
                 .map { Selected(title: $0.title, subtitle: $0.tags.map(\.text).joined(separator: " · "), facts: $0.facts, actions: $0.actions) }
         case .sessions:
             return Rows.sessions(r, now: now).first { $0.id == id }

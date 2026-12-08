@@ -63,9 +63,9 @@ public enum ProjectRows {
             || r.backgroundTasks.contains { ids.contains($0.sessionId) && $0.state == .stuck }
     }
 
-    public static func list(_ inv: ProjectInventory, report: Report?) -> [ProjectListRow] {
+    public static func list(_ inv: ProjectInventory, report: Report?, resolve: (String) -> String = { $0 }) -> [ProjectListRow] {
         let live = live(report)
-        let liveHere = Set(report?.live.map { projectId(ofLive: $0, inv) } ?? [])
+        let liveHere = Set(report?.live.map { projectId(ofLive: $0, inv, resolve: resolve) } ?? [])
         let real = inv.projects.filter { $0.kind != .gone }.map { current($0, report: report) }
             .filter { p in p.kind != .noRepo || liveHere.contains(p.id) || !p.sessions.isEmpty || !p.worktrees.isEmpty
                 || !p.folders.isEmpty || !p.leftovers.isEmpty }
@@ -92,7 +92,7 @@ public enum ProjectRows {
         return rows
     }
 
-    public static func header(_ id: String, _ inv: ProjectInventory, report: Report?) -> (title: String, path: String?, summary: String)? {
+    public static func header(_ id: String, _ inv: ProjectInventory, report: Report?, resolve: (String) -> String = { $0 }) -> (title: String, path: String?, summary: String)? {
         let live = live(report)
         if id == goneId {
             let gone = inv.projects.filter { $0.kind == .gone }
@@ -103,7 +103,7 @@ public enum ProjectRows {
         return (p.name, p.path, "\(Fmt.bytes(p.removableBytes(live))) removable · \(Fmt.bytes(p.inUseBytes(live))) in use")
     }
 
-    public static func page(_ id: String, _ inv: ProjectInventory, report: Report?, now: Double) -> [ProjectItemRow] {
+    public static func page(_ id: String, _ inv: ProjectInventory, report: Report?, now: Double, resolve: (String) -> String = { $0 }) -> [ProjectItemRow] {
         if id == goneId {
             return inv.projects.filter { $0.kind == .gone }.flatMap { p in p.folders.map { var r = folderRow($0, project: p.id, report: report, now: now); r.group = .gone; return r } }
         }
@@ -111,7 +111,7 @@ public enum ProjectRows {
         let p = current(p0, report: report)
         let live = live(report)
         var rows: [ProjectItemRow] = []
-        rows += liveRows(p, inv, report: report, now: now)
+        rows += liveRows(p, inv, report: report, now: now, resolve: resolve)
         rows += p.worktrees.map { worktreeRow($0, project: p.id) }
         rows += p.branches.map { branchRow($0, project: p.id, defaultName: p.defaultName, now: now) }
         rows += transcriptRows(p, live: live, now: now)
@@ -137,7 +137,7 @@ public enum ProjectRows {
     /// realpaths), then the repo or gone project whose path is the longest prefix wins (nested repos go to
     /// the inner one, worktrees under `.claude/worktrees` to their repo); else "No repo".
     static func projectId(ofLive s: LiveSessionReport, _ inv: ProjectInventory,
-                          resolve: (String) -> String = WorktreeInspector.resolved) -> String {
+                          resolve: (String) -> String = { $0 }) -> String {
         guard let cwd = s.cwd else { return ProjectKey.noRepo.id }
         let c = resolve(cwd) + "/"
         let owner = inv.projects.filter { $0.kind != .noRepo }.filter { p in p.path.map { c.hasPrefix($0 + "/") } ?? false }
@@ -145,9 +145,9 @@ public enum ProjectRows {
         return owner?.id ?? ProjectKey.noRepo.id
     }
 
-    static func liveRows(_ p: Project, _ inv: ProjectInventory, report: Report?, now: Double) -> [ProjectItemRow] {
+    static func liveRows(_ p: Project, _ inv: ProjectInventory, report: Report?, now: Double, resolve: (String) -> String = { $0 }) -> [ProjectItemRow] {
         guard let r = report else { return [] }
-        let sessions = r.live.filter { projectId(ofLive: $0, inv) == p.id }
+        let sessions = r.live.filter { projectId(ofLive: $0, inv, resolve: resolve) == p.id }
         return sessions.map { s in
             let (tone, image): (Tone, String) = switch s.status {
             case "waiting": (.attention, "exclamationmark.bubble")
@@ -311,9 +311,9 @@ public enum ProjectRows {
     }
 
     /// A row (or a child row) by id.
-    public static func find(_ id: String, _ inv: ProjectInventory, report: Report?, now: Double) -> ProjectItemRow? {
+    public static func find(_ id: String, _ inv: ProjectInventory, report: Report?, now: Double, resolve: (String) -> String = { $0 }) -> ProjectItemRow? {
         guard let p = project(ofRow: id) else { return nil }
-        for r in page(p, inv, report: report, now: now) {
+        for r in page(p, inv, report: report, now: now, resolve: resolve) {
             if r.id == id { return r }
             if let c = r.children.first(where: { $0.id == id }) { return c }
         }
