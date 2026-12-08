@@ -52,6 +52,13 @@ public enum ProjectRows {
     public static let goneId = "gone"
     static let transcriptLimit = 20
 
+    /// Sessions a gone project's removable folder rows stand for. A folder that cannot go whole (memory, a
+    /// session with an existing or unknown folder) does not cover its sessions: they get transcript rows, so
+    /// they can still be removed one by one (spec "Auto-memory").
+    static func coveredByFolders(_ p: Project) -> Set<String> {
+        Set(p.folders.filter(\.removableWhole).flatMap { $0.sessions.map(\.id) })
+    }
+
     public static func live(_ r: Report?) -> LiveState {
         LiveState(sessionIds: Set(r?.live.map(\.sessionId) ?? []), unknown: r?.stats.sessionsDirError != nil)
     }
@@ -127,7 +134,7 @@ public enum ProjectRows {
             let live = live(report)
             return inv.projects.filter { $0.kind == .gone }.sorted { $0.name.lowercased() < $1.name.lowercased() }.flatMap { p -> [ProjectItemRow] in
                 // Everything the project has: live sessions, its folders, the transcripts no folder row covers, leftovers.
-                let inFolders = Set(p.folders.flatMap { $0.sessions.map(\.id) })
+                let inFolders = coveredByFolders(p)
                 var rest = p
                 rest.sessions = p.sessions.filter { !inFolders.contains($0.id) }
                 return liveRows(p, inv, report: report, now: now, resolve: resolve)

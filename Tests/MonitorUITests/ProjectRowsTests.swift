@@ -49,7 +49,7 @@ import Testing
     @Test func rowIdsAreUniqueAcrossTheSection() {
         let inv = SampleProjects.inventory(now: now)
         let r = SampleReports.attention(now: now)
-        let ids = (inv.projects.map(\.id) + [ProjectRows.goneId]).flatMap { ProjectRows.page($0, inv, report: r, now: now) }
+        let ids = ProjectRows.list(inv, report: r).map(\.id).flatMap { ProjectRows.page($0, inv, report: r, now: now) }
             .flatMap { [$0] + $0.children }.map(\.id)
         #expect(Set(ids).count == ids.count)
     }
@@ -156,7 +156,7 @@ import Testing
         #expect(rows.contains { $0.group == .gone })
         #expect(rows.contains { $0.group == .live })
         #expect(rows.contains { $0.group == .leftovers })
-        #expect(rows.filter { $0.group == .transcripts }.map(\.title) == ["s-extra"]) // s-proto is covered by its folder row
+        #expect(rows.filter { $0.group == .transcripts }.map(\.title).sorted() == ["s-extra", "s-proto"]) // its folder holds memory: s-proto is a row of its own
         let folder = rows.first { $0.group == .gone }!
         #expect(ProjectRows.find(folder.id, inv, report: r, now: now)?.id == folder.id)
         #expect(ProjectRows.find(rows.first { $0.group == .live }!.id, inv, report: r, now: now)?.group == .live)
