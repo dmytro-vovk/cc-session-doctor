@@ -150,9 +150,7 @@ public struct MainWindow: View {
         }
     }
 
-    var scanning: some View {
-        ContentUnavailableView { Label("Scanning…", systemImage: "hourglass") }
-    }
+    var scanning: some View { ScanningView() }
 
     /// Chips, then the table of rows that pass filter and chip, or an empty state.
     @ViewBuilder func table<Row: FilterableRow & Identifiable, T: View>(_ rows: [Row], chips: [Chip],
@@ -200,4 +198,15 @@ private struct FrameAutosave: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: Probe, context: Context) {}
+}
+
+/// Placeholder while a scan the view needs is still running: a spinner, so the wait reads as work in progress.
+struct ScanningView: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            ProgressView()
+            Text("Scanning…").foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 }

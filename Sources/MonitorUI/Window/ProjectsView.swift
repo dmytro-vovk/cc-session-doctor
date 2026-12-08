@@ -66,7 +66,7 @@ struct ProjectsView: View {
                 }
             }
         } else {
-            ContentUnavailableView { Label("Scanning…", systemImage: "hourglass") }
+            ScanningView()
         }
     }
 
@@ -75,7 +75,7 @@ struct ProjectsView: View {
             let rows = ProjectRows.page(id, inv, report: store.report, now: now, resolve: store.resolvedPath)
             let rem = RemovalSelection.removables(id, inv, report: store.report, resolve: store.resolvedPath)
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) { // lazy: only rows on screen are laid out (a long page froze the window)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(h.title).font(.title3.weight(.semibold)).lineLimit(1).fixedSize()
                         Spacer(minLength: 8)
