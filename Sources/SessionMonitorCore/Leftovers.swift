@@ -643,17 +643,17 @@ extension TranscriptFolders {
     }
 
     /// One transcript folder, each transcript's cwd from `knownCwds` (standardized path → cwd) or its first
-    /// lines. Also used by the removal step to check a gone folder again.
-    public static func folder(at dir: URL, knownCwds known: [String: String] = [:]) -> FolderInventory {
+    /// lines. Also used by the removal step to check a gone folder again, with `neverOpenLinks`: a linked
+    /// `.jsonl` is then not opened (its cwd stays unknown, so the folder is not removable whole).
+    public static func folder(at dir: URL, knownCwds known: [String: String] = [:], neverOpenLinks: Bool = false) -> FolderInventory {
         let fm = FileManager.default
         let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileAllocatedSizeKey])) ?? [])
             .filter { $0.pathExtension == "jsonl" }.sorted { $0.path < $1.path }
         let sessions = files.map { f -> FolderSession in
             let id = f.deletingPathExtension().lastPathComponent
             let v = try? f.resourceValues(forKeys: [.contentModificationDateKey, .fileAllocatedSizeKey])
-            // A linked `.jsonl` is never opened: its cwd stays unknown, so the folder is not removable whole.
             var lst = stat()
-            let isLink = lstat(f.path, &lst) != 0 || (lst.st_mode & S_IFMT) != S_IFREG
+            let isLink = neverOpenLinks && (lstat(f.path, &lst) != 0 || (lst.st_mode & S_IFMT) != S_IFREG)
             let cwd = isLink ? nil : (known[f.standardizedFileURL.path] ?? firstCwd(f))
             let sub = dir.appendingPathComponent(id)
             return FolderSession(id: id, path: f.path, cwd: cwd, cwdState: cwd.map(cwdState) ?? .undetermined,

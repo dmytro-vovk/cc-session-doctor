@@ -145,3 +145,17 @@ import Testing
         #expect(RemovalSelection.toggle(f, in: sel.union([other]), rem) == [other])
     }
 }
+
+@Suite struct RemovalSelectionSharedTranscriptTests {
+    @Test func untickingOneFolderKeepsATranscriptAnotherTickedFolderNeeds() {
+        let s = "p|session:S", f1 = "p|folder:/f1", f2 = "p|folder:/f2"
+        let rem: [String: Removable] = [
+            s: Removable(item: .transcript(sessionId: "S", paths: ["/f1/S.jsonl", "/f2/S.jsonl"]), bytes: 1, safe: true),
+            f1: Removable(item: .goneFolder(path: "/f1"), bytes: 1, requires: [s], safe: true),
+            f2: Removable(item: .goneFolder(path: "/f2"), bytes: 1, requires: [s], safe: true),
+        ]
+        let both: Set<String> = [s, f1, f2]
+        #expect(RemovalSelection.toggle(f1, in: both, rem) == [s, f2]) // f2 still needs S
+        #expect(RemovalSelection.toggle(f2, in: [s, f2], rem).isEmpty)  // last one out takes S along
+    }
+}

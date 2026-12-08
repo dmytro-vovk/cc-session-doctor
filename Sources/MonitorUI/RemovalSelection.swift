@@ -102,7 +102,10 @@ public enum RemovalSelection {
         // A gone folder takes the transcript rows it needed along (a branch leaves its worktree).
         for id in ids {
             guard let r = rem[id], case .goneFolder = r.item else { continue }
-            for q in r.requires { s.remove(q) }
+            // ...unless another folder still ticked needs the same row.
+            for q in r.requires where !rem.contains(where: { k, o in
+                s.contains(k) && { if case .goneFolder = o.item { return true } else { return false } }() && o.requires.contains(q)
+            }) { s.remove(q) }
         }
         // Whatever needs an unticked row goes too (requires are one level deep).
         for (id, r) in rem where s.contains(id) && r.requires.contains(where: { rem[$0] != nil && !s.contains($0) }) {

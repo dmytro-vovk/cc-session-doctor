@@ -109,7 +109,7 @@ public struct RemovalSheet: View {
         Text("Moving to the Trash…").font(.headline)
         let p = store.removalProgress
         ProgressView(value: Double(p?.done ?? 0), total: Double(max(p?.total ?? 1, 1)))
-        Text(store.fullScanning ? "Waiting for the scan to finish" : "Item \(min((p?.done ?? 0) + 1, max(request.count, 1))) of \(max(request.count, 1))")
+        Text(store.fullScanning ? "Waiting for the scan to finish" : "Step \(min((p?.done ?? 0) + 1, max(p?.total ?? 1, 1))) of \(max(p?.total ?? 1, 1))")
             .foregroundStyle(.secondary)
         Spacer()
     }

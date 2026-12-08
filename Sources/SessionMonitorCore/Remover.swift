@@ -73,6 +73,9 @@ public struct Remover {
         var root: String
         var kind: RemovalGuard.Kind
         var direct = false
+        /// Real folders above the path (each with its root, direct children), re-checked before every move: an
+        /// earlier move may have given someone time to swap one for a link.
+        var ancestors: [(path: String, root: String)] = []
     }
 
     func inUse(_ id: String, _ ctx: RecheckContext) -> String? {
@@ -87,7 +90,9 @@ public struct Remover {
         for part in parts {
             let name = (part.path as NSString).lastPathComponent
             var why: String?
-            if let refusal = RemovalGuard.refusal(part.path, root: part.root, kind: part.kind, direct: part.direct) {
+            if let bad = part.ancestors.compactMap({ a in RemovalGuard.refusal(a.path, root: a.root, kind: .directory, direct: true).map { (a.path, $0) } }).first {
+                why = "\(name): \((bad.0 as NSString).lastPathComponent) \(bad.1)"
+            } else if let refusal = RemovalGuard.refusal(part.path, root: part.root, kind: part.kind, direct: part.direct) {
                 why = "\(name) \(refusal)"
             } else {
                 let resolved = WorktreeInspector.resolved(part.path)
@@ -137,7 +142,7 @@ public struct Remover {
         func skip(_ s: String) -> RemovalResult { RemovalResult(item: item, outcome: .skipped(s)) }
         if let why = RemovalGuard.refusal(path, root: roots.projects, kind: .directory, direct: true) { return skip(why) }
         // The per-file cwd check again (first lines only), and the memory rule.
-        let f = TranscriptFolders.folder(at: URL(fileURLWithPath: path))
+        let f = TranscriptFolders.folder(at: URL(fileURLWithPath: path), neverOpenLinks: true)
         if f.hasMemory { return skip("holds a memory folder") }
         guard f.removableWhole else { return skip("not every session's folder is known and gone") }
         if ctx.live.unknown { return skip("live sessions could not be read") }
@@ -173,7 +178,8 @@ public struct Remover {
             let files = SessionFiles.children(path).map(\.1)
                 .filter { RemovalGuard.refusal($0, root: roots.tmpRoot, kind: .regularFile) == nil }
             if files.isEmpty { return skip("nothing to move") }
-            return moveAll(files.map { Part(path: $0, root: roots.tmpRoot, kind: .regularFile) }, item, &batch)
+            let above = [(folderDir, roots.tmpRoot), (sessionDir, folderDir), (path, sessionDir)]
+            return moveAll(files.map { Part(path: $0, root: roots.tmpRoot, kind: .regularFile, ancestors: above) }, item, &batch)
         }
     }
 
