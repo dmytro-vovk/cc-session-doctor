@@ -101,10 +101,19 @@ struct ProjectsView: View {
                 .buttonStyle(.plain)
             }
             Image(systemName: r.systemImage).foregroundStyle(r.tone.color).frame(width: 16)
+            // Space goes to the detail first (fixed), then the title, then whole tags.
             Text(r.title).lineLimit(1).layoutPriority(1)
-            ForEach(r.tags, id: \.self) { TagView(tag: $0) }
+            // Whole tags only: as many as fit, in order (all of them are listed in the details inspector).
+            ViewThatFits(in: .horizontal) {
+                ForEach((0...r.tags.count).reversed(), id: \.self) { n in
+                    HStack(spacing: 8) { ForEach(r.tags.prefix(n), id: \.self) { TagView(tag: $0) } }
+                }
+            }
             Spacer(minLength: 8)
             Text(r.detail).font(.callout).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                .truncationMode(.middle)
+                // Sizes and ages never truncate; a live row's folder path does (its status tag matters more).
+                .fixedSize(horizontal: r.group != .live, vertical: false)
         }
         .padding(.vertical, 4)
         .padding(.leading, r.indent ? 24 : 0)

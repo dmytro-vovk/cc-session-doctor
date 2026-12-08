@@ -96,7 +96,7 @@ public enum ProjectRows {
         let live = live(report)
         if id == goneId {
             let gone = inv.projects.filter { $0.kind == .gone }
-            return ("Gone folders", nil, "\(gone.count) · \(Fmt.bytes(gone.reduce(0) { $0 + $1.removableBytes(live) })) removable")
+            return ("Gone folders", nil, "\(Fmt.plural(gone.count, "gone folder")) · \(Fmt.bytes(gone.reduce(0) { $0 + $1.removableBytes(live) })) removable")
         }
         guard let p0 = inv.projects.first(where: { $0.id == id }) else { return nil }
         let p = current(p0, report: report)
@@ -291,11 +291,12 @@ public enum ProjectRows {
         let live = live(report)
         let inUse = f.sessions.contains { live.inUse($0.id) }
         let ok = f.removableWhole && !inUse
-        var tags: [Tag] = [Tag(text: Fmt.plural(f.sessions.count, "session"), tone: .idle)]
+        var tags: [Tag] = [] // most important first: narrow rows keep only the leading tags
         if f.hasMemory { tags.append(Tag(text: "memory, kept", tone: .attention)) }
         let existing = f.sessions.filter { $0.cwdState == .exists }.count
         if existing > 0 { tags.append(Tag(text: "\(existing) with existing folder", tone: .attention)) }
         if f.sessions.contains(where: { $0.cwd == nil || $0.cwdState == .undetermined }) { tags.append(Tag(text: "unknown folder", tone: .idle)) }
+        tags.append(Tag(text: Fmt.plural(f.sessions.count, "session"), tone: .idle))
         let age = f.sessions.compactMap(\.lastModified).max().map { "\(Fmt.duration(now - $0)) ago" } ?? "?"
         return ProjectItemRow(id: "\(project)|folder:\(f.path)", group: .goneFolders, systemImage: "folder.badge.minus",
                               tone: ok ? .done : .attention, title: f.sessions.first?.cwd.map { ($0 as NSString).lastPathComponent } ?? f.name,
