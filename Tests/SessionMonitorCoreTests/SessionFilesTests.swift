@@ -27,6 +27,17 @@ import Testing
         #expect(!l.contains { $0.sessionId == "S9" })
     }
 
+    @Test func linkedRootsAreNotFollowed() throws {
+        let d = try TempDir()
+        try d.write("outside/S1/f", "x")
+        try d.write("outside-tmp/-repo/S3/tasks/o", "x")
+        try FileManager.default.createDirectory(at: d.path("claude"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: d.path("claude/file-history"), withDestinationURL: d.path("outside"))
+        try FileManager.default.createSymbolicLink(at: d.path("claude/session-env"), withDestinationURL: d.path("outside"))
+        try FileManager.default.createSymbolicLink(at: d.path("tmp"), withDestinationURL: d.path("outside-tmp"))
+        #expect(SessionFiles.list(claudeDir: d.path("claude"), tmpRoot: d.path("tmp")).isEmpty)
+    }
+
     @Test func insideChecksTheResolvedParent() throws {
         let d = try TempDir()
         try d.write("root/a/f", "x")

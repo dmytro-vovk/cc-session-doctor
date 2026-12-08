@@ -32,12 +32,14 @@ public enum SessionFiles {
         var out: [SessionLeftover] = []
         for (kind, dir) in [(SessionLeftover.Kind.fileHistory, claudeDir.appendingPathComponent("file-history")),
                             (.sessionEnv, claudeDir.appendingPathComponent("session-env"))] {
+            guard isDirectory(dir.path) else { continue } // a root that is itself a link is not followed
             for (name, path) in children(dir.path) where isDirectory(path) && isInside(path, root: dir.path) {
                 out.append(SessionLeftover(kind: kind, sessionId: name, path: path, bytes: regularBytes(path),
                                            lastModified: mtime(path)))
             }
         }
         // <tmpRoot>/<folder>/<session id>/tasks/
+        guard isDirectory(tmpRoot.path) else { return out }
         for (_, folder) in children(tmpRoot.path) where isDirectory(folder) {
             for (sid, sdir) in children(folder) where isDirectory(sdir) {
                 let tasks = (sdir as NSString).appendingPathComponent("tasks")
