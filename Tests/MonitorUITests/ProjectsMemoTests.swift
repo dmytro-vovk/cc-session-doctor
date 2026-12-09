@@ -122,6 +122,31 @@ import Testing
         #expect(store.windowShown)
     }
 
+    /// Closing the window drops the page's views; what was ticked or expanded stays with the window.
+    @Test func ticksAndExpandedRowsSurviveCloseAndReopen() throws {
+        let (store, id) = loaded()
+        let page = try #require(store.projectPage(id, now: now))
+        let tick = try #require(page.removables.keys.sorted().first)
+        let group = try #require(page.rows.first { !$0.children.isEmpty && $0.group != .live })
+        let state = ProjectsPageState()
+        state.ticked = [tick, "\(id)|gone-since-ticked"] // the second stopped being removable while closed
+        state.expanded = [group.id]
+        let host = NSHostingView(rootView: MainWindow(store: store, actions: SystemActions(), section: .projects,
+                                                      selectedId: nil, projectId: id, pageState: state)
+            .frame(width: 1100, height: 640))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 640), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.contentView = host
+        settle(host)
+        store.windowShown = false
+        settle(host)
+        store.windowShown = true
+        settle(host)
+        #expect(state.ticked == [tick])
+        #expect(state.expanded == [group.id])
+        _ = window
+    }
+
     @Test func detailsUseThePageAlreadyBuilt() throws {
         let (store, id) = loaded()
         let page = try #require(store.projectPage(id, now: now))

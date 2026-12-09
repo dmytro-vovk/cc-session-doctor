@@ -11,6 +11,9 @@ public struct MainWindow: View {
     /// The details inspector on the right; hidden or shown from the toolbar, remembered.
     @AppStorage("window.details") private var showDetails = true
     @State private var clockStart = Date()
+    /// Ticks and expanded rows of the Projects page. Kept here, not in the page: SwiftUI drops the page's
+    /// views when the window closes, and this view stays alive.
+    @State private var pageState: ProjectsPageState
     private let initial: Route?
     private let initialProject: String?
     private let initialTick: String?
@@ -21,8 +24,9 @@ public struct MainWindow: View {
 
     /// `section`/`selectedId` are for snapshots; the app opens it without them.
     public init(store: Store, actions: Actions, section: SidebarSection? = nil, selectedId: String? = nil, projectId: String? = nil,
-                tick: String? = nil) {
+                tick: String? = nil, pageState: ProjectsPageState = ProjectsPageState()) {
         self.store = store
+        _pageState = State(initialValue: pageState)
         self.actions = actions
         initial = section.map { Route($0, selectedId: selectedId) }
         initialProject = projectId
@@ -136,7 +140,7 @@ public struct MainWindow: View {
         if let r = store.report {
             switch section {
             case .projects: ProjectsView(store: store, selection: $selection, projectId: projectBinding, filter: filter, now: now,
-                                         initialTick: initialTick)
+                                         initialTick: initialTick, pageState: pageState)
             case .sessions: table(Rows.sessions(r, now: now), chips: []) { SessionsTable(rows: $0, selection: $selection) }
             case .tasks: table(Rows.tasks(r, now: now), chips: []) { TasksTable(rows: $0, selection: $selection) }
             case .health:

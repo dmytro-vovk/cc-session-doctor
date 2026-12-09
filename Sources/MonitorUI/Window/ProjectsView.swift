@@ -25,16 +25,31 @@ struct TagView: View {
     }
 }
 
+/// What the reader ticked and expanded on the Projects page.
+@MainActor @Observable public final class ProjectsPageState {
+    var ticked: Set<String> = []
+    var expanded: Set<String> = []
+    public init() {}
+}
+
 struct ProjectsView: View {
     @ObservedObject var store: Store
     @Binding var selection: String?
     @Binding var projectId: String?
     let filter: String
     let now: Double
-    @State private var expanded: Set<String> = []
     /// Snapshots only: "all-safe" ticks what "Select all safe" would.
     var initialTick: String? = nil
-    @State private var ticked: Set<String> = []
+    /// Owned by the window, so it outlives this view when the window closes.
+    var pageState = ProjectsPageState()
+    private var ticked: Set<String> {
+        get { pageState.ticked }
+        nonmutating set { pageState.ticked = newValue }
+    }
+    private var expanded: Set<String> {
+        get { pageState.expanded }
+        nonmutating set { pageState.expanded = newValue }
+    }
     @State private var request: RemovalRequest?
 
     var body: some View {
@@ -101,7 +116,11 @@ struct ProjectsView: View {
             .safeAreaInset(edge: .bottom) {
                 if !rem.isEmpty { bar(rem, rows: rows, defaultName: inv.projects.first { $0.id == id }?.defaultName) }
             }
-            .onAppear { if initialTick == "all-safe" { ticked = RemovalSelection.allSafe(rem) } }
+            .onAppear {
+                if initialTick == "all-safe" { ticked = RemovalSelection.allSafe(rem) }
+                // Reopened: a row that stopped being removable while the window was closed loses its tick.
+                else { ticked.formIntersection(rem.keys) }
+            }
             // A row that stops being removable (session went live, worktree got blocked) loses its tick for good.
             .onChange(of: Set(rem.keys)) { _, keys in ticked.formIntersection(keys) }
         } else {
