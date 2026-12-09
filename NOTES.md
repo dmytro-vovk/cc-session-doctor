@@ -1,6 +1,7 @@
 # Notes
 
 ## Observed, not fixed
+- Sources/SessionMonitorCore/SampleReports.swift:16,21 — sample Atlas session says 3 compactions but its compaction_churn flag says "23 compactions" (visible in the window snapshot on the site).
 - Tests/SessionMonitorCoreTests/FixRound5Tests.swift:218 comment gives the wrong reason for setting bits before enabling sparse (git clears skip-worktree on present files under sparse).
 
 - Sources/MonitorUI/Model.swift `Merge.carryOver` — a session whose transcript predates a full scan, read clean by it, flagged by a fast scan during it and ended before it finishes loses those flags until the next full scan. Carrying by activity time instead brings back flags the full scan saw cleared (3 reviewers objected); this is the chosen trade-off.

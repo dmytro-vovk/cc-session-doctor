@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- CC Session Monitor app icon. Two speech bubbles, the menu bar's
+       bubble.left.and.bubble.right symbol; the front one carries the app's
+       status dots (green all clear, orange waiting on you, red stuck). Same
+       dark squircle as cc-usage-stats; the squircle mask is baked in (legacy
+       macOS convention), rx≈22% approximates Apple's continuous corner.
+       scripts/make-icon.sh renders AppIcon.icns and the site images from it. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#262B3C"/>
+      <stop offset="1" stop-color="#171A26"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect width="1024" height="1024" rx="228" ry="228"/>
+    </clipPath>
+    <g id="front">
+      <rect x="322" y="402" width="512" height="340" rx="170"/>
+      <path d="M676 700 L792 842 L586 728 Z" stroke-linejoin="round"/>
+    </g>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+  </g>
+  <g transform="translate(512 536) scale(1.18) translate(-512 -536)">
+  <!-- Back bubble, tail lower left -->
+  <rect x="190" y="230" width="480" height="320" rx="160" fill="#5B6382"/>
+  <path d="M280 490 L196 652 L410 530 Z" fill="#5B6382" stroke="#5B6382" stroke-width="20" stroke-linejoin="round"/>
+  <!-- Gap that cuts the front bubble out of the back one -->
+  <use href="#front" fill="#1F2331" stroke="#1F2331" stroke-width="64" stroke-linejoin="round"/>
+  <!-- Front bubble, tail lower right -->
+  <use href="#front" fill="#F4F1EA" stroke="#F4F1EA" stroke-width="20" stroke-linejoin="round"/>
+  <!-- Status dots -->
+  <circle cx="458" cy="572" r="48" fill="#34C759"/>
+  <circle cx="578" cy="572" r="48" fill="#FF9500"/>
+  <circle cx="698" cy="572" r="48" fill="#FF3B30"/>
+  </g>
+</svg>

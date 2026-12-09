@@ -73,6 +73,10 @@ green in use or open, purple safe to remove or merged, amber needs a look, red s
 broken, gray idle or unknown. Rows that are safe to remove have a checkbox (nothing starts ticked); "Select all safe" ticks safe worktrees, merged branches that do not track an existing upstream, and leftovers, never transcripts or folders. "Review and move to Trash…" opens a preview with every step and what each item loses (a worktree's ignored files are listed). Each item is checked again right before its step and skipped if anything changed. Worktrees, transcripts, gone folders and leftovers go to the Trash (restore from there; a worktree comes back as a plain folder, transcripts work only at their original path); a merged branch is deleted with `git update-ref -d` pinned to the tip the preview showed, and its `branch.<name>` settings are removed. Session titles come from Claude Code's `custom-title.json`
 and are held in memory only (never cached, never in `--json`).
 
+App icon: `assets/icon-master.svg`; `scripts/make-icon.sh` renders it into
+`assets/AppIcon.icns` (bundled by `make-app.sh`) and the website's icons (needs
+`rsvg-convert` from librsvg). Website: `site/` (see `site/README.md`).
+
 Snapshots from built-in sample data (no scan):
 `CCSessionMonitor --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]`
 and `CCSessionMonitor --snapshot out.png --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>] [--tick all-safe]`

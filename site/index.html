@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CC Session Monitor — Which Claude Code session is waiting on me?</title>
+<meta name="description" content="A read-only macOS menu bar monitor and CLI for live Claude Code sessions: who is waiting on you, stuck background tasks, health flags, and leftover worktrees and transcript folders. Local-only.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171A26" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="CC Session Monitor — Which Claude Code session is waiting on me?">
+<meta property="og:description" content="A read-only macOS menu bar monitor and CLI for live Claude Code sessions, stuck background tasks and leftover worktrees. Local-only.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="img/app-icon.png">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Menu bar glyphs, drawn after the SF Symbols the app uses:
+     bubble.left.and.bubble.right (all clear) and exclamationmark.bubble
+     (sessions waiting on you or tasks stuck, with a count beside it). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="g-clear" viewBox="0 0 24 24">
+      <path d="M6.2 3.6h6.6a4.2 4.2 0 0 1 0 8.4H8.4l-3.1 2.3.5-2.4A4.2 4.2 0 0 1 6.2 3.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M11.2 10.6h6.6a4.2 4.2 0 0 1 .4 8.4l.5 2.4-3.1-2.4h-4.4a4.2 4.2 0 0 1 0-8.4z" fill="var(--menubar-solid)" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="g-waiting" viewBox="0 0 24 24">
+      <path d="M7 4h10a5 5 0 0 1 0 10h-5.2l-4.3 3.4.7-3.5A5 5 0 0 1 7 4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M12 6.6v3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="12" cy="12.2" r="1.05" fill="currentColor"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <a class="brand" href="#" aria-label="CC Session Monitor, home">
+    <img src="img/app-icon.png" width="28" height="28" alt="">
+    <span>CC Session Monitor</span>
+  </a>
+  <nav aria-label="Primary">
+    <a href="#see">What you see</a>
+    <a href="#cli">CLI</a>
+    <a href="#setup">Build</a>
+    <a href="#readonly">Read-only</a>
+  </nav>
+</header>
+
+<main>
+
+<section class="hero">
+  <h1>Which Claude Code session is waiting on me?</h1>
+  <p class="lede">A read‑only monitor for the Claude Code sessions on your Mac — the CLI and the desktop app's Code tab. It puts the sessions waiting on you and the stuck background tasks in your menu bar, flags sessions that run too long or burn too many tokens, and finds the worktrees and transcript folders left behind.</p>
+
+  <figure class="demo" aria-labelledby="demo-caption">
+    <div class="menubar" aria-hidden="true">
+      <span class="apps"><b>Terminal</b> Shell Edit View Window Help</span>
+      <span class="status" id="status" data-state="clear">
+        <svg class="glyph" width="19" height="19"><use id="status-glyph" href="#g-clear"/></svg>
+        <span class="count" id="count"></span>
+      </span>
+      <span class="clock">Fri 14:52</span>
+    </div>
+    <figcaption id="demo-caption">Two bubbles while nothing needs you. When a session waits for your input or a background task stalls, the icon changes and shows how many.</figcaption>
+  </figure>
+
+  <div class="cta">
+    <a class="button primary" href="#setup">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Build it from source</span>
+    </a>
+    <a class="button" href="#cli">See the CLI</a>
+  </div>
+  <p class="fine">macOS 15+ · Swift 6 · menu bar app plus the <code>ccsm</code> command · reads local files only, never deletes or kills anything</p>
+</section>
+
+<section id="see" class="section">
+  <h2>What you see</h2>
+  <p>The menu bar popover lists only what needs you: sessions waiting on you, longest wait first, and background tasks that look stuck. Anything else says “All clear”. Click a row, or press ⌘O, for the full window.</p>
+
+  <div class="split">
+    <img class="shot popover" src="img/popover-attention.png" width="640" height="386" alt="The popover: one session waiting on a permission prompt for 4 minutes, and one stuck background task, make e2e, whose output has been idle for 42 minutes.">
+    <ul class="features">
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M12 8.5v3M12 14.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <div><strong>Sessions waiting on you.</strong> Live sessions that want input or a permission, then idle ones, with how long each has waited and where it runs — refreshed every ten seconds.</div>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+        <div><strong>Background tasks, subagents' too.</strong> Every open background task of a live session, including the ones its subagents started. A task older than 30 minutes whose output hasn't changed for 30 minutes is <em>stuck</em>; with no output file to judge by it is <em>unknown</em>, never guessed.</div>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div><strong>Health flags.</strong> Sessions from the last two weeks that ran over 8 active hours, sent more than 800K of context in one request, compacted twice or more, rewrote large caches, leaned on subagents more than the main thread, or left a task stuck.</div>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M18 9a3 3 0 1 0 0-.01M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 12c0 4-6 3-12 3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+        <div><strong>Leftover worktrees and transcript folders.</strong> Worktrees under <code>.claude/worktrees</code> with their size, marked safe to remove only when nothing blocks it — no uncommitted or unpushed work, no detached head, no live session, no <code>.env</code>‑like files — and transcript folders whose project directory is gone.</div>
+      </li>
+    </ul>
+  </div>
+
+  <figure class="window">
+    <img class="shot" src="img/window-sessions.png" width="2200" height="1384" alt="The window: a sidebar with Sessions, Background tasks, Health, Worktrees and Transcript folders; a sortable table of live sessions with status, context size and flags; and a detail pane for the selected session.">
+    <figcaption>The window: a sidebar of five sections, sortable tables with a filter, and a detail pane whose only actions are Reveal in Finder and Copy.</figcaption>
+  </figure>
+</section>
+
+<section id="cli" class="section">
+  <h2>The same report in a terminal</h2>
+  <p><code>ccsm</code> prints the report as text, or as JSON for scripts and agents. It shares the app's transcript cache when asked, so a scan reads only the bytes appended since the last one.</p>
+<pre class="term" aria-label="Example ccsm output, abridged"><code><span class="prompt">$</span> ccsm
+Live sessions: 4   stale session files: 0   …
+
+Needs you
+  4m     permission     Checkout flow  ~/Projects/shop
+  12m    idle           Recent sessions audit  ~/Projects/shop/.claude/worktrees/search-filters
+
+Background tasks (live sessions)
+  <b class="red">stuck</b>    2.2h   output idle 1.9h       Atlas: make e2e
+  running  3m     output idle 5s         Numbers formatting (subagent): swift test
+
+Health flags (last 14 days)
+  LIVE ~/Projects/atlas [s-atlas]: max context 966K; 23 compactions; 1 stuck background task
+
+Leftover worktrees: 5 (1.7 GB), safe to remove: 2 (760 MB)
+  …</code></pre>
+  <ul class="flags">
+    <li><code>ccsm --json</code> the full report, <code>schemaVersion 1</code></li>
+    <li><code>ccsm --no-leftovers</code> skip the worktree and folder inventory</li>
+    <li><code>ccsm --days 3</code> a shorter health window (default 14)</li>
+    <li><code>ccsm --cache</code> reuse and update the app's transcript cache</li>
+  </ul>
+</section>
+
+<section id="setup" class="section">
+  <h2>Build and run</h2>
+  <ol class="steps">
+    <li><span>1</span><div>With Xcode's command line tools (Swift 6) on macOS 15 or later, build the CLI: <code>swift build -c release</code>, then run <code>.build/release/ccsm</code>.</div></li>
+    <li><span>2</span><div>Build and start the menu bar app: <code>scripts/make-app.sh --open</code>. It writes <code>dist/CCSessionMonitor.app</code>, ad‑hoc signed; copy it to Applications to keep it.</div></li>
+    <li><span>3</span><div>The first full scan reads every transcript from the last two weeks (about five seconds for 5.5 GB). After that the cache keeps scans to a few hundred milliseconds, also across restarts.</div></li>
+  </ol>
+</section>
+
+<section id="readonly" class="section">
+  <h2>Read‑only by design</h2>
+  <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in leftover worktrees with optional locks off, so it never writes to a repository. It never deletes, moves or kills anything — the window can only reveal a path in Finder or copy it — and it makes no network requests.</p>
+  <p>Besides the app's own preferences (popover options, the window's section and size), the only file it writes is its transcript cache in <code>~/Library/Caches/cc-session-monitor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
+</section>
+
+</main>
+
+<footer class="foot">
+  <p>Made by Dmytro Vovk · a companion to <a href="https://ccusagestats.app/">cc-usage-stats</a></p>
+  <p class="fine">Not affiliated with, endorsed by or sponsored by Anthropic. Claude and Claude Code are trademarks of Anthropic.</p>
+</footer>
+
+<script>
+(function () {
+  var status = document.getElementById('status'),
+      glyph = document.getElementById('status-glyph'),
+      count = document.getElementById('count');
+  if (!status || !glyph || !count) return;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // The menu bar icon through a working day: all clear, then one session
+  // waiting, then a second (or a stuck task), then clear again.
+  // Reduced motion: the attention state, still.
+  var states = [['clear', ''], ['waiting', '1'], ['waiting', '2'], ['clear', '']];
+  var i = 0;
+  function show(s) {
+    status.dataset.state = s[0];
+    glyph.setAttribute('href', '#g-' + s[0]);
+    count.textContent = s[1];
+  }
+  if (reduce.matches) { show(states[2]); return; }
+  show(states[0]);
+  var timer = setInterval(function () {
+    if (document.hidden) return;
+    i = (i + 1) % states.length; show(states[i]);
+  }, 2400);
+  reduce.addEventListener && reduce.addEventListener('change', function (e) {
+    if (e.matches) { clearInterval(timer); show(states[2]); }
+  });
+})();
+</script>
+</body>
+</html>
