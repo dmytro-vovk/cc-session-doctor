@@ -151,6 +151,9 @@ struct ProjectsView: View {
         .background(.bar)
     }
 
+    /// The tooltip of a group row's expand chevron.
+    static func expandHelp(expanded: Bool, count: Int) -> String { "\(expanded ? "Hide" : "Show") the \(Fmt.plural(count, "row")) inside" }
+
     /// The tooltip of a removable row's checkbox.
     static func tickHelp(_ item: RemovalItem) -> String {
         if case .branch = item { return "Select to delete this branch" } // a ref, not a file: nothing goes to the Trash
@@ -183,7 +186,7 @@ struct ProjectsView: View {
                     Image(systemName: expanded.contains(r.id) ? "chevron.down" : "chevron.right").font(.caption2)
                 }
                 .buttonStyle(.plain)
-                .help(expanded.contains(r.id) ? "Hide the \(r.children.count) rows inside" : "Show the \(r.children.count) rows inside")
+                .help(Self.expandHelp(expanded: expanded.contains(r.id), count: r.children.count))
             }
             Image(systemName: r.systemImage).foregroundStyle(r.tone.color).frame(width: 16).help(r.iconHelp)
             // Space goes to the detail first (fixed), then the title, then whole tags.

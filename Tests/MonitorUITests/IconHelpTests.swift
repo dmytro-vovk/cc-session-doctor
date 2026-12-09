@@ -102,4 +102,9 @@ import Testing
         #expect(!ProjectsView.tickHelp(branch).localizedCaseInsensitiveContains("trash"))
         #expect(ProjectsView.tickHelp(.worktree(path: "/r/w", repo: "/r")).localizedCaseInsensitiveContains("trash"))
     }
+
+    @Test func chevronHelpCountsRows() {
+        #expect(ProjectsView.expandHelp(expanded: false, count: 1) == "Show the 1 row inside")
+        #expect(ProjectsView.expandHelp(expanded: true, count: 3) == "Hide the 3 rows inside")
+    }
 }
