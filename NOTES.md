@@ -113,3 +113,4 @@
 - Sources/MonitorUI/RemovalSelection.swift:35 — an unmeasured worktree (`sizeBytes == nil`) counts as 0 bytes in the total.
 - Sources/MonitorUI/Window/RemovalSheet.swift:68,133 — Escape does nothing in the done phase.
 - Sources/MonitorUI/Window/RemovalSheet.swift:104 — the failed-listing message names only the first failed worktree.
+- Sources/MonitorUI/Window/RemovalSheet.swift (previewRow) — the disclosure chevron is centred on a tall worktree row (with its ignored lines) rather than aligned with the title; rows are ~50 pt, so 6 items already scroll (seen in the build 235 snapshot).
