@@ -37,24 +37,30 @@ public struct MainWindow: View {
         } detail: {
             // A fixed start: `.now` here restarted the clock on every window update, so the page was rebuilt each
             // time. Ages refresh every minute and with every scan, as before.
-            TimelineView(.periodic(from: clockStart, by: 60)) { ctx in
-                content(now: max(ctx.date, store.lastFastScan ?? .distantPast).timeIntervalSince1970)
+            Group {
+                if store.windowShown {
+                    TimelineView(.periodic(from: clockStart, by: 60)) { ctx in
+                        content(now: max(ctx.date, store.lastFastScan ?? .distantPast).timeIntervalSince1970)
+                    }
+                }
             }
             .id(section) // switching section restores each table's default order
             .frame(minWidth: 420)
         }
         .inspector(isPresented: $showDetails) {
-            DetailView(store: store, actions: actions, section: section, selectedId: selection)
+            Group { if store.windowShown { DetailView(store: store, actions: actions, section: section, selectedId: selection) } }
                 .inspectorColumnWidth(min: 240, ideal: Self.detailsWidth, max: 440)
         }
         .navigationTitle(section.title)
         .toolbar { toolbar }
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter")
         .onAppear {
+            store.windowShown = true
             if let initialProject { storedProject = initialProject }
             if let initial { apply(initial) } else if let r = store.takeRoute() { apply(r) }
         }
         .onChange(of: store.routeID) { if let r = store.takeRoute() { apply(r) } }
+        .onDisappear { store.windowShown = false }
         // State restoration is off for this scene (it would reopen the window at launch), so the
         // frame is restored and autosaved by name. Not for snapshots: they use their own window.
         .background { if initial == nil { FrameAutosave(name: "CCSessionMonitor.main") } }
@@ -96,7 +102,8 @@ public struct MainWindow: View {
     @ToolbarContentBuilder var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             HStack(spacing: 6) {
-                Text(section == .projects
+                Text(!store.windowShown ? ""
+                     : section == .projects
                      ? (store.projectList().flatMap { ProjectRows.effectiveId(storedProject, in: $0) }
                         .flatMap { store.projectHeader($0)?.summary } ?? "")
                      : (Summaries.text(section, store.report) ?? "")).foregroundStyle(.secondary)

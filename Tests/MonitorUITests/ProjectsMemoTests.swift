@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import Foundation
 import Testing
 @testable import MonitorUI
@@ -73,6 +75,51 @@ import Testing
         _ = Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: .projects, selectedId: nil,
                                     projectId: id), width: 1100, height: 640, chrome: true)
         #expect(store.projectsBuilds == .init(list: 1, header: 1, page: 1))
+    }
+
+    func hosted(_ store: Store, _ id: String) -> (NSWindow, NSHostingView<some View>) {
+        let host = NSHostingView(rootView: MainWindow(store: store, actions: SystemActions(), section: .projects,
+                                                      selectedId: nil, projectId: id).frame(width: 1100, height: 640))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 640), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded(); host.displayIfNeeded()
+        return (window, host)
+    }
+
+    func settle(_ host: NSView) {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        host.layoutSubtreeIfNeeded(); host.displayIfNeeded()
+    }
+
+    /// SwiftUI keeps a closed window's views alive and still observing the store: the closed window
+    /// rebuilt the Projects page on every refresh, also while only the popover was open.
+    @Test func closedWindowBuildsNothingOnRefresh() {
+        let (store, id) = loaded()
+        let (window, host) = hosted(store, id)
+        #expect(store.projectsBuilds == .init(list: 1, header: 1, page: 1)) // shown: built
+        store.windowShown = false
+        settle(host)
+        let before = store.projectsBuilds
+        store.show(SampleReports.clear(now: now)) // a refresh while closed
+        settle(host)
+        #expect(store.projectsBuilds == before)
+        store.windowShown = true // reopened: built again
+        settle(host)
+        #expect(store.projectsBuilds.page == before.page + 1)
+        _ = window
+    }
+
+    @Test func closingAndOpeningTheWindowSetTheFlag() {
+        let (store, id) = loaded()
+        let (window, host) = hosted(store, id)
+        #expect(store.windowShown)
+        window.contentView = NSView() // its views disappear
+        settle(host)
+        #expect(!store.windowShown)
+        window.contentView = host
+        settle(host)
+        #expect(store.windowShown)
     }
 
     @Test func detailsUseThePageAlreadyBuilt() throws {

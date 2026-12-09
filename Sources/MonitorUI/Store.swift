@@ -21,6 +21,10 @@ public final class Store: ObservableObject {
     /// A removal batch is running: scans wait (their results could race the steps).
     @Published public private(set) var removing = false
     @Published public private(set) var removalProgress: RemovalProgress?
+    /// False while the main window is closed. SwiftUI keeps a closed window's views alive and still observing
+    /// the store, so without it the closed window rebuilt its section on every refresh. A store property, not
+    /// view state: a state change made as the window disappears never reaches its views.
+    @Published public var windowShown = true
 
     /// Where the window should go next; `routeID` changes on every `open`, even for the same route.
     @Published public private(set) var route: Route?
