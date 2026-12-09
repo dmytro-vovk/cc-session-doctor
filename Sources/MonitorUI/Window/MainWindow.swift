@@ -1,12 +1,17 @@
 import SessionMonitorCore
 import SwiftUI
 
+/// Each section's filter text and chip, kept while the reader moves between sections.
+@MainActor @Observable public final class SectionFilters {
+    var text: [SidebarSection: String] = [:]
+    var chip: [SidebarSection: String] = [:]
+    public init() {}
+}
+
 public struct MainWindow: View {
     @ObservedObject var store: Store
     let actions: Actions
     @AppStorage("window.section") private var section: SidebarSection = .sessions
-    @State private var filter = ""
-    @State private var chip = "all"
     @State private var selection: String?
     /// The details inspector on the right; hidden or shown from the toolbar, remembered.
     @AppStorage("window.details") private var showDetails = true
@@ -16,6 +21,10 @@ public struct MainWindow: View {
     @State private var pageState: ProjectsPageState
     /// The tables' sort orders, kept here for the same reason.
     @State private var orders: TableOrders
+    @State private var filters: SectionFilters
+    /// The shown section's filter text and chip.
+    private var filter: String { filters.text[section] ?? "" }
+    private var chip: String { filters.chip[section] ?? "all" }
     private let initial: Route?
     private let initialProject: String?
     private let initialTick: String?
@@ -26,8 +35,9 @@ public struct MainWindow: View {
 
     /// `section`/`selectedId` are for snapshots; the app opens it without them.
     public init(store: Store, actions: Actions, section: SidebarSection? = nil, selectedId: String? = nil, projectId: String? = nil,
-                tick: String? = nil, pageState: ProjectsPageState = ProjectsPageState(), orders: TableOrders = TableOrders()) {
+                tick: String? = nil, pageState: ProjectsPageState = ProjectsPageState(), orders: TableOrders = TableOrders(), filters: SectionFilters = SectionFilters()) {
         self.store = store
+        _filters = State(initialValue: filters)
         _pageState = State(initialValue: pageState)
         _orders = State(initialValue: orders)
         self.actions = actions
@@ -60,7 +70,7 @@ public struct MainWindow: View {
         }
         .navigationTitle(section.title)
         .toolbar { toolbar }
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter")
+        .searchable(text: Binding(get: { filter }, set: { filters.text[section] = $0 }), placement: .toolbar, prompt: "Filter")
         .onAppear {
             store.windowShown = true
             if let initialProject { storedProject = initialProject }
@@ -81,16 +91,16 @@ public struct MainWindow: View {
         // A row or chip the section no longer has is dropped, not left armed.
         let r = route.resolved(in: store.report, now: Date().timeIntervalSince1970)
         section = r.section
-        filter = ""
-        chip = r.chip ?? "all"
+        filters.text[r.section] = ""
+        filters.chip[r.section] = r.chip ?? "all"
         selection = r.selectedId
     }
 
     var sidebar: some View {
         List(selection: Binding(get: { section }, set: { s in
-            // Only a real change of section resets the view state.
+            // Only a real change of section resets the selection; each section keeps its filter and chip.
             guard let s, s != section else { return }
-            filter = ""; chip = "all"; selection = nil
+            selection = nil
             section = s
         })) {
             ForEach(["Projects", "Now", "History", "Cleanup"], id: \.self) { group in
@@ -177,7 +187,7 @@ public struct MainWindow: View {
         let shown = rows.filter { $0.matches(filter) && ((($0 as? any ChipRow)?.shown(in: active)) ?? true) }
         let shownIds = shown.map(\.id)
         VStack(spacing: 0) {
-            ChipBar(chips: chips, selected: Binding(get: { active }, set: { chip = $0 }))
+            ChipBar(chips: chips, selected: Binding(get: { active }, set: { filters.chip[section] = $0 }))
             // The table stays mounted so its sort order survives an empty filter result.
             make(shown)
                 .overlay {
@@ -188,7 +198,7 @@ public struct MainWindow: View {
                     }
                 }
         }
-        .onChange(of: active) { chip = active }
+        .onChange(of: active) { filters.chip[section] = active }
         .onChange(of: shownIds) { selection = Selection.kept(selection, shownIds: shownIds) }
     }
 }
