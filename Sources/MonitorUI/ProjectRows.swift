@@ -102,7 +102,7 @@ public enum ProjectRows {
             if waiting > 0 { parts.append("\(waiting) waiting") }
             parts.append(removable > 0 ? "\(Fmt.bytes(removable)) removable" : "nothing to clean")
             let tone: Tone = e.needs ? .attention : removable > 0 ? .done : .idle
-            let what = p.kind == .noRepo ? "Sessions in folders outside any git repository" : "Git repository"
+            let what = p.kind == .noRepo ? "Sessions with no git repository found (none, or their folder could not be checked)" : "Git repository"
             let state = e.needs ? "needs you" : removable > 0 ? "has something to clean" : "nothing to clean"
             return ProjectListRow(id: p.id, name: p.name, subtitle: parts.joined(separator: " · "), tone: tone,
                                   systemImage: p.kind == .noRepo ? "questionmark.folder" : "book.closed",
@@ -165,8 +165,8 @@ public enum ProjectRows {
             rows += p.folders.map {
                 var r = folderRow($0, project: p.id, report: report, now: now)
                 r.group = .unknownFolders
-                r.iconHelp = r.tone == .done ? "Transcript folder of sessions outside any git repository: safe to remove"
-                    : "Transcript folder of sessions outside any git repository: kept, see its tags"
+                r.iconHelp = r.tone == .done ? "Transcript folder with no git repository found: safe to remove"
+                    : "Transcript folder with no git repository found: kept, see its tags"
                 return r
             }
         }

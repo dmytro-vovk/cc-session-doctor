@@ -86,7 +86,13 @@ import Testing
         let inv = ProjectInventory(projects: [p], generatedAt: now)
         let rows = ProjectRows.page(p.id, inv, report: SampleReports.clear(now: now), now: now).filter { $0.group == .unknownFolders }
         try #require(!rows.isEmpty)
-        for row in rows { #expect(!row.iconHelp.localizedCaseInsensitiveContains("gone"), "\(row.iconHelp)") }
+        for row in rows {
+            #expect(!row.iconHelp.localizedCaseInsensitiveContains("gone"), "\(row.iconHelp)")
+            // Its folder could not be checked: whether it is in a repository is unknown.
+            #expect(!row.iconHelp.localizedCaseInsensitiveContains("outside"), "\(row.iconHelp)")
+        }
+        let listHelp = ProjectRows.list(inv, report: SampleReports.clear(now: now)).first { $0.id == p.id }?.iconHelp ?? ""
+        #expect(!listHelp.isEmpty && !listHelp.localizedCaseInsensitiveContains("outside"), "\(listHelp)")
     }
 
     /// A branch is deleted, not moved to the Trash.
