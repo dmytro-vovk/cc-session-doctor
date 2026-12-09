@@ -107,4 +107,4 @@
     - ProjectsView page at 820 pt width clips on the right (also on 86f2ac6, before the checkboxes) (Task 8 implementer).
     - Out of scope, unchanged files: `du -sk` without `--` (Leftovers.swift:513), `treeSize` follows no link check (Leftovers.swift:585), `Project.removableBytes` for sessions split over two folders (Projects.swift:108) (Gemini).
 - Sources/MonitorUI/Store.swift (projectPage) — after eee32f8 a refresh with changed data still rebuilds the open page once (~40 ms main thread per refresh on the author's machine, `ProjectRows.page`); nothing else rebuilds it (2026-12-09).
-- Sources/MonitorUI/Window/MainWindow.swift:41 — since 4aa1206 closing the window drops the section's own view state: expanded rows, ticked cleanup items and table sort reset on reopen (filter, selection, section, project and details stay). Codex P2, 2026-12-09.
+- Sources/MonitorUI/Window/MainWindow.swift:41 — since 4aa1206 closing the window drops the section's own view state: table sort resets on reopen (ticks and expanded rows are kept since 9e5c562; filter, selection, section, project and details stay). Codex P2, 2026-12-09.
