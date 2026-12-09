@@ -50,4 +50,88 @@ import Testing
         let part = [RemovalResult(item: .worktree(path: "/w/a", repo: "/w"), outcome: .partial("folder moved to the Trash; git still lists the worktree"))]
         #expect(RemovalText.summary(part) == "Removed 0, partly done 1: a: folder moved to the Trash; git still lists the worktree")
     }
+
+    let wt = RemovalItem.worktree(path: "/r/.claude/worktrees/a", repo: "/r")
+    let branch = RemovalItem.branch(repo: "/r", name: "wa", tip: "0123", afterWorktree: nil)
+    let transcript = RemovalItem.transcript(sessionId: "abcdef0123", paths: ["/c/p/abcdef0123.jsonl"])
+    let folder = RemovalItem.goneFolder(path: "/c/projects/-x")
+    let history = RemovalItem.leftover(kind: .fileHistory, sessionId: "s", path: "/h")
+
+    @Test func messageSaysRemoveOnlyWithBranches() {
+        #expect(RemovalText.message([wt], count: 1) == "Move 1 item to the Trash?")
+        #expect(RemovalText.message([wt, branch], count: 2) == "Remove 2 items?")
+    }
+
+    @Test func informativeListsEachLossOnceInOrder() {
+        let all = RemovalText.informative([history, transcript, branch, wt, folder, wt], bytes: 2048, sizeUnknown: false, defaultName: "main")
+        #expect(all == "\(Fmt.bytes(2048)). Worktrees lose git's record of them; branches are deleted, their commits stay in main; "
+                + "transcripts can no longer be resumed; file history loses rewind. The rest can be put back from the Trash.")
+        #expect(RemovalText.informative([wt], bytes: 2048, sizeUnknown: true, defaultName: nil)
+                == "At least \(Fmt.bytes(2048)). Worktrees lose git's record of them. Files can be put back from the Trash.")
+        #expect(RemovalText.informative([branch], bytes: 0, sizeUnknown: false, defaultName: nil)
+                == "Branches are deleted, their commits stay in the default branch.")
+        #expect(RemovalText.informative([.leftover(kind: .sessionEnv, sessionId: "s", path: "/e")], bytes: 0, sizeUnknown: false,
+                                        defaultName: nil) == "Files can be put back from the Trash.")
+    }
+
+    @Test func kindLabelsAndShortLosses() {
+        #expect([wt, branch, transcript, folder, history].map(RemovalText.kindLabel)
+                == ["Worktree", "Branch", "Transcript", "Gone folder", "File history"])
+        #expect(RemovalText.kindLabel(.leftover(kind: .taskOutput, sessionId: "s", path: "/t")) == "Task output")
+        #expect(RemovalText.kindLabel(.leftover(kind: .sessionEnv, sessionId: "s", path: "/e")) == "Session folder")
+        #expect(RemovalText.shortLoss(wt, defaultName: "main") == "git record dropped")
+        #expect(RemovalText.shortLoss(branch, defaultName: nil) == "merged into the default branch")
+        #expect(RemovalText.shortLoss(transcript, defaultName: nil) == "can't be resumed")
+        #expect(RemovalText.shortLoss(folder, defaultName: nil, sessions: 3) == "3 sessions can't be resumed")
+        #expect(RemovalText.shortLoss(folder, defaultName: nil, sessions: 1, coveredTranscripts: 2)
+                == "1 session can't be resumed · includes 2 transcripts")
+        #expect(RemovalText.shortLoss(history, defaultName: nil) == "rewind lost")
+        #expect(RemovalText.shortLoss(.leftover(kind: .taskOutput, sessionId: "s", path: "/t"), defaultName: nil) == "logs removed")
+        #expect(RemovalText.shortLoss(.leftover(kind: .sessionEnv, sessionId: "s", path: "/e"), defaultName: nil) == "nothing lost")
+    }
+
+    @Test func secondaryLineOmitsBranchSizeAndSaysWhenUnknown() {
+        #expect(RemovalText.secondaryLine(wt, bytes: 2048, defaultName: nil) == "Worktree · \(Fmt.bytes(2048)) · git record dropped")
+        #expect(RemovalText.secondaryLine(wt, bytes: nil, defaultName: nil) == "Worktree · size unknown · git record dropped")
+        #expect(RemovalText.secondaryLine(branch, bytes: 0, defaultName: "main") == "Branch · merged into main")
+    }
+
+    @Test func entriesHaveNoBackticksAndTranscriptsSayWhereTheyWork() {
+        for item in [wt, branch, transcript, folder, history] {
+            let e = RemovalText.entry(id: "x", item, defaultName: "main", ignored: nil)
+            #expect(!(e.steps + [e.loses]).joined().contains("`"))
+        }
+        #expect(RemovalText.entry(id: "x", transcript, defaultName: nil, ignored: nil).loses.hasSuffix("it works again only at its original path"))
+        #expect(RemovalText.entry(id: "x", folder, defaultName: nil, ignored: nil).loses.hasSuffix("its transcripts work again only at their original path"))
+    }
+
+    @Test func styledMarksCommandsMonospaced() {
+        let s = RemovalText.styled("Then git worktree remove drops git's record")
+        #expect(s.runs.count == 3)
+        #expect(String(s.characters) == "Then git worktree remove drops git's record")
+        #expect(RemovalText.styled("Move /a to the Trash").runs.count == 1)
+    }
+
+    @Test func listingFailedNamesEveryWorktree() {
+        #expect(RemovalText.listingFailed([]) == nil)
+        #expect(RemovalText.listingFailed(["a", "b"]) == "The ignored files of a, b could not be listed: untick them to remove the rest.")
+    }
+
+    @Test func finishedTextsCountAsThePreviewDid() {
+        let done = [RemovalResult(item: wt, outcome: .removed, trashed: [TrashedPath(original: "/r/.claude/worktrees/a", inTrash: nil)]),
+                    RemovalResult(item: folder, outcome: .removed, trashed: [TrashedPath(original: "/c/projects/-x", inTrash: nil)]),
+                    RemovalResult(item: transcript, outcome: .removed)] // went with its folder: not an item
+        #expect(RemovalText.allRemoved(done))
+        #expect(RemovalText.finishedMessage(done, count: 2) == "2 items moved to the Trash")
+        #expect(RemovalText.finishedMessage([RemovalResult(item: branch, outcome: .removed)], count: 1) == "1 item removed")
+        let mixed = done + [RemovalResult(item: branch, outcome: .skipped("moved since the preview")),
+                            RemovalResult(item: history, outcome: .partial("folder moved; its settings stay"))]
+        #expect(!RemovalText.allRemoved(mixed))
+        #expect(RemovalText.finishedMessage(mixed, count: 4) == "2 of 4 items removed")
+        #expect(RemovalText.finishedDetail(mixed) == "1 skipped, 1 partly done:")
+        #expect(RemovalText.finishedDetail(Array(mixed.prefix(4))) == "1 skipped:")
+        #expect(RemovalText.reason(mixed[3]) == "Skipped: moved since the preview")
+        #expect(RemovalText.reason(mixed[4]) == "Partly done: folder moved; its settings stay")
+        #expect(RemovalText.reason(mixed[0]) == nil)
+    }
 }
