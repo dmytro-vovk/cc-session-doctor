@@ -170,9 +170,9 @@ public enum RemovalText {
     }
 
     /// `folded`: transcripts that had no row because a ticked folder covered them. They belong to that folder,
-    /// except one removed on its own (its folder was skipped): that one is an item too.
+    /// except one of which something moved on its own (its folder was skipped): that one is an item too.
     static func ownItems(_ results: [RemovalResult], folded: Set<RemovalItem>) -> [RemovalResult] {
-        results.filter { !folded.contains($0.item) || ($0.outcome == .removed && !$0.trashed.isEmpty) }
+        results.filter { !folded.contains($0.item) || !$0.trashed.isEmpty }
     }
 
     public static func allRemoved(_ results: [RemovalResult], folded: Set<RemovalItem> = []) -> Bool {
@@ -185,7 +185,7 @@ public enum RemovalText {
             return results.contains(where: { isBranch($0.item) }) ? "\(Fmt.plural(count, "item")) removed"
                                                                  : "\(Fmt.plural(count, "item")) moved to the Trash"
         }
-        let extra = results.filter { folded.contains($0.item) && $0.outcome == .removed && !$0.trashed.isEmpty }.count
+        let extra = results.filter { folded.contains($0.item) && !$0.trashed.isEmpty }.count
         return "\(removedCount(results)) of \(Fmt.plural(count + extra, "item")) removed"
     }
 

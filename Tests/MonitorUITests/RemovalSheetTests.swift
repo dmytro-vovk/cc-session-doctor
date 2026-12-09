@@ -73,6 +73,9 @@ import Testing
         // A result with no row of its own (a transcript folded into its folder) belongs to that folder: not listed.
         let orphan = RemovalResult(item: .transcript(sessionId: "abcdef0123", paths: ["/c/f/a.jsonl"]), outcome: .skipped("in use"))
         #expect(RemovalSheet.notDone([orphan], rows: r.rows).isEmpty)
+        var moved = orphan
+        moved.outcome = .partial("its folder stayed"); moved.trashed = [TrashedPath(original: "/c/f/a.jsonl", inTrash: nil)]
+        #expect(RemovalSheet.notDone([moved], rows: r.rows).map { $0.row.title } == ["session abcdef01"])
     }
 
     @Test func windowRendersWithEverythingSafeTicked() {

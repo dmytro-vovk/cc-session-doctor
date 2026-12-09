@@ -52,11 +52,15 @@ public struct RemovalSheet: View {
     }
 
     /// The finished view's list: what was skipped or only partly done, each with why. A result with no row of
-    /// its own (a transcript folded into its folder) belongs to that folder and is not listed.
+    /// its own (a transcript folded into its folder) belongs to that folder and is not listed, unless something
+    /// of it moved on its own: then it is listed by name.
     static func notDone(_ results: [RemovalResult], rows: [RemovalRow]) -> [(row: RemovalRow, reason: String)] {
         results.compactMap { res in
-            guard let why = RemovalText.reason(res), let row = rows.first(where: { $0.item == res.item }) else { return nil }
-            return (row, why)
+            guard let why = RemovalText.reason(res) else { return nil }
+            if let row = rows.first(where: { $0.item == res.item }) { return (row, why) }
+            guard !res.trashed.isEmpty else { return nil }
+            return (RemovalRow(id: RemovalText.name(res.item), item: res.item, title: RemovalText.name(res.item),
+                               systemImage: "doc", tone: .idle, iconHelp: "", bytes: nil), why)
         }
     }
 

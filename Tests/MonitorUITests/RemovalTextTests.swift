@@ -131,6 +131,12 @@ import Testing
                           RemovalResult(item: t2, outcome: .skipped("in use"))]
         #expect(RemovalText.finishedMessage(allSkipped, count: 1, folded: [transcript, t2]) == "0 of 1 item removed")
         #expect(RemovalText.finishedDetail(allSkipped, folded: [transcript, t2]) == "1 skipped:")
+        // Partly moved on its own (its file went, its folder did not): an item, shown with why.
+        let part = [RemovalResult(item: folder, outcome: .skipped("in use")),
+                    RemovalResult(item: transcript, outcome: .partial("its folder stayed"),
+                                  trashed: [TrashedPath(original: "/c/p/abcdef0123.jsonl", inTrash: nil)])]
+        #expect(RemovalText.finishedMessage(part, count: 1, folded: [transcript]) == "0 of 2 items removed")
+        #expect(RemovalText.finishedDetail(part, folded: [transcript]) == "1 skipped, 1 partly done:")
     }
 
     @Test func finishedTextsCountAsThePreviewDid() {
