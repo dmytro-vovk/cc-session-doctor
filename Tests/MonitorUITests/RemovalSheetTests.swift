@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import MonitorUI
@@ -14,17 +15,64 @@ import Testing
                                     defaultName: "main")
     }
 
-    @Test func sheetRendersPreviewAndResults() {
+    /// Height in points of a snapshot rendered 520 pt wide (the bitmap may be @2x).
+    func height(_ png: Data?) -> Double {
+        guard let png, let rep = NSBitmapImageRep(data: png) else { return 0 }
+        return Double(rep.pixelsHigh) * 520 / Double(rep.pixelsWide)
+    }
+
+    func ignoredFor(_ r: RemovalRequest, _ s: IgnoredSummary) -> [String: IgnoredSummary] {
+        Dictionary(uniqueKeysWithValues: r.items.compactMap { e -> (String, IgnoredSummary)? in
+            if case .worktree(let p, _) = e.item { return (p, s) }
+            return nil
+        })
+    }
+
+    @Test func sheetFitsItsContent() {
+        let store = Store()
+        let full = request()
+        let ok = IgnoredSummary(top: [.init(path: ".build/", bytes: 400 << 20)], restCount: 2, restBytes: 8 << 10, failed: false)
+        var one = full
+        one.items = Array(full.items.prefix(1)); one.rows = Array(full.rows.prefix(1))
+        let small = height(Snapshot.png(RemovalSheet(store: store, request: one, ignored: ignoredFor(one, ok), onClose: { _ in }), width: 520))
+                #expect(small > 100 && small < 330) // one row: no empty gap (the old sheet was a fixed 480)
+        var many = full
+        many.rows = (0..<40).map { i in var r = full.rows[0]; r.id = "\(i)"; return r }
+        let big = height(Snapshot.png(RemovalSheet(store: store, request: many, ignored: ignoredFor(many, ok), onClose: { _ in }), width: 520))
+                #expect(big > small && big < Double(RemovalSheet.listCap) + 260) // the list stops at 320 and scrolls
+    }
+
+    @Test func sheetRendersEveryPhase() {
         let store = Store()
         let r = request()
-        let ignored = IgnoredSummary(top: [.init(path: ".build/", bytes: 400 << 20)], restCount: 2, restBytes: 8 << 10, failed: false)
-        let paths = r.items.compactMap { e -> String? in if case .worktree(let p, _) = e.item { return p }; return nil }
-        let preview = Snapshot.png(RemovalSheet(store: store, request: r, ignored: Dictionary(uniqueKeysWithValues: paths.map { ($0, ignored) }),
-                                                onClose: { _ in }), width: 560, height: 480)
-        let done = Snapshot.png(RemovalSheet(store: store, request: r, ignored: [:],
-                                             phase: .done(r.items.map { RemovalResult(item: $0.item, outcome: .removed) }),
-                                             onClose: { _ in }), width: 560, height: 480)
-        #expect((preview?.count ?? 0) > 10_000 && (done?.count ?? 0) > 10_000)
+        let removed = r.items.map { RemovalResult(item: $0.item, outcome: .removed, trashed: [TrashedPath(original: "/x/\($0.row)", inTrash: nil)]) }
+        var mixed = removed
+        mixed[0].outcome = .skipped("moved since the preview")
+        mixed[1].outcome = .partial("folder moved; git still lists the worktree")
+        for phase: RemovalSheet.Phase in [.preview, .running, .done(removed), .done(mixed)] {
+            let png = Snapshot.png(RemovalSheet(store: store, request: r, ignored: [:], phase: phase, onClose: { _ in }), width: 520)
+            #expect((png?.count ?? 0) > 10_000)
+        }
+        // A mixed selection: everything removable on the page, so a branch and a gone folder with its transcripts.
+        let inv = SampleProjects.inventory(now: now), report = SampleReports.attention(now: now)
+        let rem = RemovalSelection.removables(shop, inv, report: report)
+        let all = RemovalRequest.build(Set(rem.keys), rem, rows: ProjectRows.page(shop, inv, report: report, now: now), defaultName: "main")
+        #expect(all.items.contains { RemovalText.isBranch($0.item) })
+        #expect(all.rows.contains { if case .goneFolder = $0.item { true } else { false } })
+        let png = Snapshot.png(RemovalSheet(store: store, request: all, ignored: [:], onClose: { _ in }), width: 520)
+        #expect((png?.count ?? 0) > 10_000)
+    }
+
+    @Test func finishedListShowsOnlyWhatWasNotDone() {
+        let r = request()
+        var results = r.items.map { RemovalResult(item: $0.item, outcome: .removed) }
+        results[1].outcome = .skipped("has new changes")
+        let left = RemovalSheet.notDone(results, rows: r.rows)
+        #expect(left.map { $0.row.item } == [results[1].item])
+        #expect(left.map { $0.reason } == ["Skipped: has new changes"])
+        // A result with no row of its own (a transcript folded into its folder) still shows, by name.
+        let orphan = RemovalResult(item: .transcript(sessionId: "abcdef0123", paths: ["/c/f/a.jsonl"]), outcome: .skipped("in use"))
+        #expect(RemovalSheet.notDone([orphan], rows: r.rows).map { $0.row.title } == ["session abcdef01"])
     }
 
     @Test func windowRendersWithEverythingSafeTicked() {

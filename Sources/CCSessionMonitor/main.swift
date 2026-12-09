@@ -87,7 +87,7 @@ func snapshotUsage() -> Int32 {
         data = Snapshot.png(RemovalSheet(store: store, request: request, ignored: ignored,
                                          phase: sheet == "results" ? .done(results) : .preview, onClose: { _ in })
                                 .background(Color(nsColor: .windowBackgroundColor)),
-                            width: 560, height: 480)
+                            width: 520)
     } else {
         return snapshotUsage()
     }

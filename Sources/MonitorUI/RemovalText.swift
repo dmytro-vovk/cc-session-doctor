@@ -198,8 +198,6 @@ public enum RemovalText {
         }
     }
 
-    public static let footer = "Restoring is from the Trash only. Transcripts work again only at their original path."
-
     public static func ignoredLines(_ s: IgnoredSummary) -> [String] {
         if s.failed { return ["Ignored files could not be listed"] }
         if s.top.isEmpty { return ["No ignored files"] }
