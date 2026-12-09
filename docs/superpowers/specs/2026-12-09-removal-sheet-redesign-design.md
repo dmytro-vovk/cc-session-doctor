@@ -1,6 +1,6 @@
 # Removal sheet: an idiomatic macOS confirmation
 
-Date: 2026-12-09. Status: designed in conversation; awaiting user review.
+Date: 2026-12-09. Status: designed in conversation; revised after a Fable review (2026-12-09); one open decision; awaiting user review.
 
 ## Goal
 
@@ -64,91 +64,142 @@ selection rules and the removal itself do not change.
 
 - **Header.** Left: the app icon (`NSApp.applicationIconImage`, 64 pt) with a caution badge
   (`exclamationmark.triangle.fill`, yellow, bottom-right), the way `NSAlert` marks a critical
-  alert. Right: the message in bold system font (`.headline`), then the informative text in
-  `.callout`, secondary colour.
+  alert; the badge is hidden from VoiceOver, the icon labelled "Warning". Right: the message in
+  bold system font (`.headline`), then the informative text in `.callout`, secondary colour.
+- **What counts as an item.** As today, `RemovalRequest.count` (`RemovalSelection.count`): a
+  transcript that a ticked gone folder already covers is part of that folder, not an item.
+  Such transcripts get no row of their own; their folder's row says "includes N transcripts"
+  in its secondary line. So the list has exactly `count` rows, and the row sizes add up to the
+  header's total.
 - **Message.** "Move N items to the Trash?" when every item goes to the Trash. With at least
-  one branch selected: "Remove N items?" (a branch is deleted, not moved). N is
-  `RemovalRequest.count`, as today.
-- **Informative text,** built from the kinds present, in this order, each clause once:
-  1. the total size (`RemovalSelection.bytes`, which counts a file once), when > 0;
-  2. "Worktrees lose git's record of them" (any worktree);
-  3. "branches are deleted; their commits stay in <default>" (any branch);
-  4. "transcripts can no longer be resumed" (any transcript or gone folder);
-  5. "file history loses rewind" (any file-history leftover);
-  6. then "Files can be put back from the Trash." when anything goes to the Trash. This
-     replaces today's footer; its second half ("Transcripts work again only at their original
-     path") moves into the transcript and gone-folder rows' details.
-- **List.** A bordered, inset list (`List` with `.listStyle(.bordered)` and alternating rows
-  off), one row per request item in page order. It grows with its content up to 320 pt, then
-  scrolls. The sheet's width is fixed at 520 pt; its height fits its content (no fixed
-  height, so no empty gap).
-- **Row, collapsed.** A disclosure triangle (`DisclosureGroup`), the item's icon in its tone
-  colour (the same `systemImage`/`tone` as its row on the Projects page, looked up with
-  `Store.projectRow(row id)`; by kind if the row is gone), the name in `.body`, then one
-  secondary line in `.caption`: "<Kind> · <size> · <short loss>". Short losses: worktree "git
-  record dropped"; branch "merged into <default>"; transcript "can't be resumed"; gone folder
-  "N sessions can't be resumed"; file history "rewind lost"; task output "logs removed";
-  session folder "nothing lost". Size is the `Removable.bytes` of the row, omitted when 0
-  (branches).
-- **Worktree rows** add a second secondary line, always visible: "Ignored: " and the first
-  ignored entries with sizes, as many as fit on one line, then "+N more". Secret-like ignored
-  files (`WorktreeReport.secretLikeIgnored`, e.g. `.env`) come first and in orange. While the
-  listing runs: "Listing ignored files…" with a small spinner. When it failed: "Ignored files
-  could not be listed" in red. When there are none: "No ignored files".
-- **Row, expanded.** Indented under the name, in `.caption`, secondary colour: the steps as
+  one branch selected: "Remove N items?" (a branch is deleted, not moved).
+- **Informative text.** Sentences, built from the kinds present:
+  1. The total size (`RemovalSelection.bytes`, which counts a file once) followed by ".", when
+     > 0; with any worktree of unknown size, "at least <size>".
+  2. One sentence of losses, clauses in this order joined with "; ", each once, the first
+     capitalised, ending with ".": "worktrees lose git's record of them" (any worktree);
+     "branches are deleted, their commits stay in <default>" (any branch; <default> is the
+     request's `defaultName`, else "the default branch"); "transcripts can no longer be
+     resumed" (any transcript or gone folder); "file history loses rewind" (any file-history
+     leftover).
+  3. "The rest can be put back from the Trash." when anything goes to the Trash and a branch is
+     selected, else "Files can be put back from the Trash." when anything goes to the Trash.
+  This replaces today's footer. Its second half ("Transcripts work again only at their
+  original path") is appended to the "Loses" text of transcript and gone-folder items.
+- **Item list.** Not a SwiftUI `List` (it is greedy and does not size to its content): a
+  `ScrollView` holding a `VStack` of rows with dividers, inside a rounded rectangle with the
+  standard separator-colour border and the control background colour. Its height is the
+  measured height of the `VStack` (`onGeometryChange`), capped at 320 pt; past that it
+  scrolls. It re-measures when a row expands. The sheet's width is fixed at 520 pt and its
+  height fits its content, so a single item leaves no empty gap.
+- **Row, collapsed.** A disclosure chevron (`DisclosureGroup`), the item's icon in its tone
+  colour, the title in `.body` (one line, truncated in the middle, full title in its tooltip),
+  then one secondary line in `.caption`: "<Kind> · <size> · <short loss>".
+  - Icon, tone and title are those of the item's row on the Projects page, copied into the
+    request when it is built in `ProjectsView.bar` (the page has the rows at hand). The sheet
+    never looks them up, so they stay right in the finished phase after the rows are gone.
+    The icon carries the row's `iconHelp` as its accessibility label.
+  - Kind words (`RemovalText.kindLabel`): Worktree, Branch, Transcript, Gone folder, File
+    history, Task output, Session folder.
+  - Size: the row's `Removable.bytes`; omitted for branches; "size unknown" for a worktree
+    whose size was not measured (`WorktreeReport.sizeBytes == nil`, carried in the request as
+    an optional, so it is not shown as 0).
+  - Short losses (`RemovalText.shortLoss`): worktree "git record dropped"; branch "merged into
+    <default>"; transcript "can't be resumed"; gone folder "N sessions can't be resumed",
+    N being the number of sessions in the folder (carried in the request; plus "includes M
+    transcripts" when it covers ticked transcript rows); file history "rewind lost"; task
+    output "logs removed"; session folder "nothing lost".
+- **Worktree rows: ignored files are always on screen,** never behind the disclosure, as
+  today, so the HANDOFF rule holds with the row collapsed. Under the secondary line, in
+  `.caption`, the full `RemovalText.ignoredLines` list: every listed entry (`IgnoredSummary.top`,
+  up to 10, largest first) as "<path> · <size>" ("?" when `du` gave no size), then "+N more ·
+  <size>" from `restCount`/`restBytes`. While the listing runs: "Listing ignored files…" with
+  a small spinner (labelled for VoiceOver). When it failed: "Ignored files could not be
+  listed" in red. When there are none: "No ignored files". (A worktree with secret-like
+  ignored files such as `.env` is never removable, so none appear here.)
+- **Row, expanded.** Indented under the title, in `.caption`, secondary colour: the steps as
   plain sentences, one per line (no bullets; git commands in `.monospaced()` instead of
-  backticks), then "Loses: …" in the same colour (not orange), then for worktrees the full
-  ignored list (`RemovalText.ignoredLines`). Texts come from `RemovalText.entry`, reworded
-  only to drop the backticks.
+  backticks), then "Loses: …" in the same colour (not orange). Texts come from
+  `RemovalText.entry`, reworded only to drop the backticks.
 - **Buttons,** bottom right, regular size: "Cancel" (`.cancelAction`), then the destructive
   button: "Move to Trash", or "Remove" with branches. No item count in the button (it is in
   the message). While ignored files are still being listed, a small spinner sits left of
-  Cancel. If a listing failed, one red line above the buttons, as today: "The ignored files of
-  <name> could not be listed: untick it to remove the rest."
+  Cancel. If a listing failed, one red line above the buttons: "The ignored files of <names>
+  could not be listed: untick them to remove the rest."
 
 ### Running
 
 The same header, message "Moving to the Trash…" ("Removing…" with branches), the informative
 text replaced by a determinate progress bar and "Step k of n" (or "Waiting for the scan to
-finish"). The list stays, dimmed. Both buttons disabled.
+finish"). The list stays, dimmed and disabled (no expanding, skipped by VoiceOver). Both
+buttons disabled; Escape does nothing.
 
 ### Finished
 
-- **Every item removed** (each `RemovalResult.outcome == .removed`): the sheet calls
-  `onClose(results)` and closes. The page clears its ticks, as it does today on Done.
-- **Otherwise:** the header icon becomes the app icon with the caution badge, message
-  "N of M items removed", informative text "These were not removed:". The list shows only the
-  skipped and partly-done items, each with its reason as the secondary line (from
-  `RemovalResult.outcome`). Below the list a disclosure "Moved to the Trash (N)" lists the
-  original paths of everything that went to the Trash, selectable, monospaced, with the hint
-  "Use Finder's Put Back to restore them." One button: "OK" (`.defaultAction`; Return closes
-  the sheet here, which removes nothing).
+Counting: an item is removed when its `RemovalResult.outcome == .removed`, partly done when
+`.partial`, skipped when `.skipped`. Transcripts covered by a removed folder are part of it,
+as in the preview (`RemovalText.summary` already counts them so).
+
+- **Every item removed:** SUCCESS-PATH DECISION (see "Open decision" below).
+- **Otherwise:** the same header icon; message "N of M items removed" (M = the preview's item
+  count, N = removed); informative text naming what follows, e.g. "1 skipped, 1 partly done:".
+  The list shows only the skipped and partly-done items, not expandable, each with its reason
+  as the secondary line ("Skipped: has new changes", "Partly done: branch deleted; its
+  settings stay"). Below the list, when anything went to the Trash, a disclosure "Moved to the
+  Trash (N paths)" lists the original path of each trashed file or folder, selectable,
+  monospaced, with the hint "Use Finder's Put Back, or move them back to these paths."
+  One button: "OK" (`.defaultAction` and `.cancelAction`: Return and Escape close the sheet
+  here, which removes nothing).
+- The removal finishes in `start()`; it decides there whether the sheet closes or shows the
+  finished view, so a closing sheet never flashes the finished view first. A sheet created
+  with an injected `.done(...)` phase (snapshots, tests) always renders the finished view and
+  never calls `onClose` by itself.
+
+### Open decision
+
+The 12-08 spec ("Results") requires, for each trashed item, its original path "so it can be
+put back by hand if Finder's 'Put Back' is not offered". Closing silently on success would drop
+that record. To be settled by the owner before implementation.
 
 ## Code changes
 
-- `RemovalRequest` gains `bytes: Int64` (the selection total) and per-item `bytes`, filled
-  where it is built in `ProjectsView.bar` from the same `rem` dictionary.
-- `RemovalText` gains pure functions, unit-tested: `message(_ items:count:)`,
-  `informative(_ items:bytes:defaultName:)`, `kindLabel(_:)` (the "Worktree"/"Branch"… word; the existing private `kindName` stays), `shortLoss(_:defaultName:)`,
-  `ignoredLine(_:secretLike:)`. `entry` loses its backticks; `footer` is removed.
-- `RemovalSheet` gains a pure `static func closesItself(_ results: [RemovalResult]) -> Bool`
-  and is restructured into `header`, `itemList`, `buttons` and the three phases.
-- No change to `Remover`, `RemovalSelection` or the Projects page beyond filling the new
-  request fields.
+- `RemovalRequest` items gain what the sheet shows: `title`, `systemImage`, `tone`, `iconHelp`
+  (from the page row), `bytes: Int64?`, and for gone folders the session count and the number of
+  covered transcript rows; the request gains `bytes` (the selection total) and drops covered
+  transcript items from the rows it lists (they still go to the remover with their folder, as
+  today). Filled in `ProjectsView.bar` from the page rows and the `rem` dictionary. The other
+  places that build a request (`Sources/CCSessionMonitor/main.swift` `--sheet`, and
+  `RemovalSheetTests`) are updated; the `--sheet results` sample keeps one skipped item so it
+  shows the finished view.
+- `RemovalText` gains pure functions, unit-tested: `message(_:count:)`,
+  `informative(_:bytes:sizeUnknown:defaultName:)`, `kindLabel(_:)` (the existing private
+  `kindName` for leftover kinds stays), `shortLoss(_:defaultName:sessions:coveredTranscripts:)`,
+  `finishedMessage(_:count:)` and `reason(_:)` for a result. `entry` loses its backticks and
+  appends the original-path sentence to transcript and gone-folder losses; `footer` is removed.
+- `RemovalSheet` is restructured into `header`, `itemList`, `buttons` and the three phases;
+  the snapshot size is no longer fixed (width 520, height fits).
+- No change to `Remover`, `RemovalSelection` or the Projects page beyond building the richer
+  request.
 
 ## Testing
 
 - Unit tests for every new `RemovalText` function: message with and without branches;
-  informative clauses per kind, each once and in order; short losses per kind; the ignored
-  line with secret-like files first, with "+N more", while listing, failed, empty.
-- `closesItself`: true when all removed; false with any skipped or partial result.
+  informative text per kind, clauses once and in order, capitalisation, "at least" with an
+  unmeasured worktree, nil default name; kind labels and short losses per kind; finished
+  message and reasons for skipped and partial results; `entry` has no backticks.
+- Request building: covered transcripts get no row, row sizes add up to the header total,
+  icon/title/tone copied from the page row.
 - Existing behaviour kept, as tests: the destructive button is disabled until every
   worktree's ignored files are listed and stays disabled after a failure; it has no
-  default-action shortcut; Cancel calls `onClose(nil)`.
+  default-action shortcut; Cancel calls `onClose(nil)`; worktree rows show their ignored files
+  while collapsed.
+- The finish decision in `start()`: closes on all removed (per the open decision), shows the
+  finished view otherwise; an injected `.done` phase never calls `onClose`.
 - Snapshots (offscreen, as `RemovalSheetTests` does today) for: preview with one worktree,
-  preview with a mixed selection including a branch, running, finished with a skipped item.
-  Checked by eye after implementation with `CCSessionMonitor --snapshot … --sheet
-  preview|results`, and once live in the installed app.
+  preview with a mixed selection including a branch and a gone folder covering transcripts,
+  running, finished with a skipped and a partial item. Checked by eye after implementation
+  with `CCSessionMonitor --snapshot … --sheet preview|results`, and once live in the
+  installed app.
 
 ## Out of scope
 
