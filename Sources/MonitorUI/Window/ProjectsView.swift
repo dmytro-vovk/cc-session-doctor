@@ -135,9 +135,7 @@ struct ProjectsView: View {
         let buttons = HStack(spacing: 10) {
             Button("Select all safe") { ticked = RemovalSelection.allSafe(rem) }
             Button("Review and move to Trash…") {
-                let order = rows.flatMap { [$0.id] + $0.children.map(\.id) } // page order
-                request = RemovalRequest(items: order.filter(sel.contains).compactMap { id in rem[id].map { (row: id, item: $0.item) } },
-                                         defaultName: defaultName, count: RemovalSelection.count(sel, rem))
+                request = RemovalRequest.build(sel, rem, rows: rows, defaultName: defaultName)
             }
             .disabled(sel.isEmpty)
         }
