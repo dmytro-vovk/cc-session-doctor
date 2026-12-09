@@ -13,8 +13,8 @@ public struct RemovalProgress: Equatable, Sendable {
 /// full scan (14-day window + leftovers) every `fullInterval` or on demand.
 @MainActor
 public final class Store: ObservableObject {
-    @Published public private(set) var report: Report?
-    @Published public private(set) var inventory: ProjectInventory?
+    @Published public private(set) var report: Report? { didSet { projectsInputs &+= 1 } }
+    @Published public private(set) var inventory: ProjectInventory? { didSet { projectsInputs &+= 1 } }
     @Published public private(set) var fullScanning = false
     @Published public private(set) var lastFullScan: Date?
     @Published public private(set) var lastFastScan: Date?
@@ -46,10 +46,10 @@ public final class Store: ObservableObject {
     private var scanSeq = 0
     /// The last fast scan merged into `report`, its start sequence number and its resolved paths: a full scan that
     /// started before it would otherwise overwrite its newer live state when it completes.
-    private var lastFast: (report: Report, seq: Int, resolved: [String: String])?
+    private var lastFast: (report: Report, seq: Int, resolved: [String: String])? { didSet { projectsInputs &+= 1 } }
     /// The last full scan's resolved worktree paths: a fast scan that started before that full scan finished
     /// only knew the older worktree list.
-    private var fullResolved: [String: String] = [:]
+    private var fullResolved: [String: String] = [:] { didSet { projectsInputs &+= 1 } }
     private var timer: Timer?
     private var started = false
 
@@ -284,5 +284,73 @@ public final class Store: ObservableObject {
         await Task.detached(priority: .userInitiated) {
             Dictionary(worktrees.map { ($0, IgnoredSummary.of(worktree: $0)) }, uniquingKeysWith: { a, _ in a })
         }.value
+    }
+
+    // MARK: Projects page
+
+    /// What the Projects page shows for one project.
+    public struct ProjectPage: Equatable {
+        public var rows: [ProjectItemRow]
+        public var removables: [String: Removable]
+    }
+
+    /// How many times each Projects build ran (tests).
+    struct ProjectsBuilds: Equatable { var list = 0, header = 0, page = 0 }
+    private(set) var projectsBuilds = ProjectsBuilds()
+    /// Bumped when anything the Projects rows are built from changes (report, inventory, resolved paths).
+    private var projectsInputs = 0
+    // Each keeps the last build. A rebuild that comes out equal returns the old value, so SwiftUI's
+    // comparison of old and new view inputs stops at the shared array storage.
+    private var listMemo: (inputs: Int, list: [ProjectListRow])?
+    private var headerMemo: (inputs: Int, id: String, header: (title: String, path: String?, summary: String)?)?
+    private var pageMemo: (inputs: Int, id: String, now: Double, page: ProjectPage?)?
+
+    public func projectList() -> [ProjectListRow]? {
+        guard let inv = inventory else { return nil }
+        if let m = listMemo, m.inputs == projectsInputs { return m.list }
+        projectsBuilds.list += 1
+        let new = ProjectRows.list(inv, report: report, resolve: resolvedPath)
+        let list = listMemo.map(\.list) == new ? listMemo!.list : new
+        listMemo = (projectsInputs, list)
+        return list
+    }
+
+    public func projectHeader(_ id: String) -> (title: String, path: String?, summary: String)? {
+        guard let inv = inventory else { return nil }
+        if let m = headerMemo, m.inputs == projectsInputs, m.id == id { return m.header }
+        projectsBuilds.header += 1
+        let h = ProjectRows.header(id, inv, report: report, resolve: resolvedPath)
+        headerMemo = (projectsInputs, id, h)
+        return h
+    }
+
+    public func projectPage(_ id: String, now: Double) -> ProjectPage? {
+        if let m = pageMemo, m.inputs == projectsInputs, m.id == id, m.now == now { return m.page }
+        return buildPage(id, now: now)
+    }
+
+    private func buildPage(_ id: String, now: Double) -> ProjectPage? {
+        guard let inv = inventory, id == ProjectRows.goneId || inv.projects.contains(where: { $0.id == id }) else {
+            pageMemo = (projectsInputs, id, now, nil)
+            return nil
+        }
+        projectsBuilds.page += 1
+        var page = ProjectPage(rows: ProjectRows.page(id, inv, report: report, now: now, resolve: resolvedPath),
+                               removables: RemovalSelection.removables(id, inv, report: report, resolve: resolvedPath))
+        if let old = pageMemo?.page, pageMemo?.id == id {
+            if old.rows == page.rows { page.rows = old.rows }
+            if old.removables == page.removables { page.removables = old.removables }
+        }
+        pageMemo = (projectsInputs, id, now, page)
+        return page
+    }
+
+    /// A row of a project page, children included. Uses the page already built for the window when there
+    /// is one, whatever minute it was built for (the details pane keeps its own clock).
+    public func projectRow(_ rowId: String, now: Double) -> ProjectItemRow? {
+        guard var p = ProjectRows.project(ofRow: rowId) else { return nil }
+        if p.hasPrefix("gone:") { p = ProjectRows.goneId } // gone projects share one page
+        let page = pageMemo.flatMap { $0.inputs == projectsInputs && $0.id == p ? $0.page : nil } ?? projectPage(p, now: now)
+        return page?.rows.lazy.flatMap { [$0] + $0.children }.first { $0.id == rowId }
     }
 }

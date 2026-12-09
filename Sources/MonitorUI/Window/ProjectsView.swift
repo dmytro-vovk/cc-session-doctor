@@ -38,8 +38,7 @@ struct ProjectsView: View {
     @State private var request: RemovalRequest?
 
     var body: some View {
-        if let inv = store.inventory {
-            let list = ProjectRows.list(inv, report: store.report, resolve: store.resolvedPath)
+        if let inv = store.inventory, let list = store.projectList() {
             let current = ProjectRows.effectiveId(projectId, in: list)
             HStack(spacing: 0) {
                 List(selection: Binding(get: { current }, set: { projectId = $0; selection = nil })) {
@@ -71,9 +70,8 @@ struct ProjectsView: View {
     }
 
     @ViewBuilder func page(_ inv: ProjectInventory, id: String?) -> some View {
-        if let id, let h = ProjectRows.header(id, inv, report: store.report, resolve: store.resolvedPath) {
-            let rows = ProjectRows.page(id, inv, report: store.report, now: now, resolve: store.resolvedPath)
-            let rem = RemovalSelection.removables(id, inv, report: store.report, resolve: store.resolvedPath)
+        if let id, let h = store.projectHeader(id), let pg = store.projectPage(id, now: now) {
+            let rows = pg.rows, rem = pg.removables
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) { // lazy: only rows on screen are laid out (a long page froze the window)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {

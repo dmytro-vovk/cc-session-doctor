@@ -10,6 +10,7 @@ public struct MainWindow: View {
     @State private var selection: String?
     /// The details inspector on the right; hidden or shown from the toolbar, remembered.
     @AppStorage("window.details") private var showDetails = true
+    @State private var clockStart = Date()
     private let initial: Route?
     private let initialProject: String?
     private let initialTick: String?
@@ -34,8 +35,10 @@ public struct MainWindow: View {
         NavigationSplitView {
             sidebar
         } detail: {
-            TimelineView(.periodic(from: .now, by: 60)) { ctx in
-                content(now: ctx.date.timeIntervalSince1970)
+            // A fixed start: `.now` here restarted the clock on every window update, so the page was rebuilt each
+            // time. Ages refresh every minute and with every scan, as before.
+            TimelineView(.periodic(from: clockStart, by: 60)) { ctx in
+                content(now: max(ctx.date, store.lastFastScan ?? .distantPast).timeIntervalSince1970)
             }
             .id(section) // switching section restores each table's default order
             .frame(minWidth: 420)
@@ -94,10 +97,8 @@ public struct MainWindow: View {
         ToolbarItem(placement: .principal) {
             HStack(spacing: 6) {
                 Text(section == .projects
-                     ? (store.inventory.flatMap { inv in
-                        ProjectRows.effectiveId(storedProject, in: ProjectRows.list(inv, report: store.report, resolve: store.resolvedPath))
-                            .flatMap { ProjectRows.header($0, inv, report: store.report, resolve: store.resolvedPath)?.summary }
-                     } ?? "")
+                     ? (store.projectList().flatMap { ProjectRows.effectiveId(storedProject, in: $0) }
+                        .flatMap { store.projectHeader($0)?.summary } ?? "")
                      : (Summaries.text(section, store.report) ?? "")).foregroundStyle(.secondary)
                 if store.fullScanning, [.worktrees, .folders].contains(section), let at = store.lastFullScan {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
