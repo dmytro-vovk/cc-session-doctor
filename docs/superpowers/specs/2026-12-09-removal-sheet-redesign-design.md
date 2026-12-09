@@ -1,6 +1,6 @@
 # Removal sheet: an idiomatic macOS confirmation
 
-Date: 2026-12-09. Status: designed in conversation; revised after a Fable review (2026-12-09); one open decision; awaiting user review.
+Date: 2026-12-09. Status: designed in conversation; revised after a Fable review (2026-12-09); awaiting user review.
 
 ## Goal
 
@@ -17,10 +17,11 @@ selection rules and the removal itself do not change.
 
 1. **Summary up front, details one click away.** An alert-style header with one line on what is
    lost overall, then a compact list with one row per item; each row has a disclosure
-   triangle that shows its exact steps, losses and ignored files.
-2. **Close when everything went well.** If every item was removed, the sheet closes itself, as
-   Finder does after a delete. If anything was skipped or only partly done, it stays open and
-   shows only those items and why.
+   triangle that shows its exact steps and losses (a worktree's ignored files are always shown).
+2. **Short result when everything went well.** If every item was removed, one line and the
+   collapsed list of original paths, closed with Return. (Closing by itself was the first
+   choice; it was dropped because the 12-08 spec requires the original paths.) If anything was
+   skipped or only partly done, the sheet shows only those items and why.
 3. **Built as a SwiftUI sheet laid out like `NSAlert`** (not a real `NSAlert` with an accessory
    view, which handles phase changes poorly and is not covered by the offscreen snapshots;
    not `confirmationDialog`, which cannot show a list).
@@ -140,7 +141,12 @@ Counting: an item is removed when its `RemovalResult.outcome == .removed`, partl
 `.partial`, skipped when `.skipped`. Transcripts covered by a removed folder are part of it,
 as in the preview (`RemovalText.summary` already counts them so).
 
-- **Every item removed:** SUCCESS-PATH DECISION (see "Open decision" below).
+- **Every item removed:** a short success view, not an automatic close (owner decision
+  2026-12-09: the 12-08 spec requires the original paths of trashed items). Message "N items
+  moved to the Trash" ("N items removed" with branches), no list of items, then the collapsed
+  "Moved to the Trash (N paths)" disclosure described below (absent when nothing went to the
+  Trash, e.g. only branches), and one button "OK" (`.defaultAction` and `.cancelAction`), so
+  Return closes it.
 - **Otherwise:** the same header icon; message "N of M items removed" (M = the preview's item
   count, N = removed); informative text naming what follows, e.g. "1 skipped, 1 partly done:".
   The list shows only the skipped and partly-done items, not expandable, each with its reason
@@ -150,16 +156,8 @@ as in the preview (`RemovalText.summary` already counts them so).
   monospaced, with the hint "Use Finder's Put Back, or move them back to these paths."
   One button: "OK" (`.defaultAction` and `.cancelAction`: Return and Escape close the sheet
   here, which removes nothing).
-- The removal finishes in `start()`; it decides there whether the sheet closes or shows the
-  finished view, so a closing sheet never flashes the finished view first. A sheet created
-  with an injected `.done(...)` phase (snapshots, tests) always renders the finished view and
-  never calls `onClose` by itself.
-
-### Open decision
-
-The 12-08 spec ("Results") requires, for each trashed item, its original path "so it can be
-put back by hand if Finder's 'Put Back' is not offered". Closing silently on success would drop
-that record. To be settled by the owner before implementation.
+- The sheet never closes by itself; only OK closes it. Cancel stays the only way out of the
+  preview, as today.
 
 ## Code changes
 
@@ -193,8 +191,8 @@ that record. To be settled by the owner before implementation.
   worktree's ignored files are listed and stays disabled after a failure; it has no
   default-action shortcut; Cancel calls `onClose(nil)`; worktree rows show their ignored files
   while collapsed.
-- The finish decision in `start()`: closes on all removed (per the open decision), shows the
-  finished view otherwise; an injected `.done` phase never calls `onClose`.
+- Finished view: all removed gives the success view; anything skipped or partial gives the
+  "N of M" view; the trashed-paths disclosure appears only when something went to the Trash.
 - Snapshots (offscreen, as `RemovalSheetTests` does today) for: preview with one worktree,
   preview with a mixed selection including a branch and a gone folder covering transcripts,
   running, finished with a skipped and a partial item. Checked by eye after implementation
