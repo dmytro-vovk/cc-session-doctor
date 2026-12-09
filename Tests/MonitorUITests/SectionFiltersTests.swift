@@ -39,4 +39,25 @@ import Testing
         #expect(filters.chip[.health] == "all")
         _ = window
     }
+
+    /// A chip that vanished while its section was not shown is dropped when the section shows again,
+    /// not kept to come back on its own when the chip reappears.
+    @Test func chipThatVanishedMeanwhileIsDroppedOnShow() {
+        let store = Store()
+        store.show(SampleReports.attention(now: now))
+        let filters = SectionFilters()
+        let host = NSHostingView(rootView: MainWindow(store: store, actions: SystemActions(), section: .health,
+                                                      filters: filters).frame(width: 1100, height: 640))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 640), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.contentView = host
+        settle(host)
+        store.windowShown = false
+        settle(host)
+        filters.chip[.health] = "no-such-chip" // picked earlier; gone from the rows by now
+        store.windowShown = true // the section shows again
+        settle(host)
+        #expect(filters.chip[.health] == "all")
+        _ = window
+    }
 }

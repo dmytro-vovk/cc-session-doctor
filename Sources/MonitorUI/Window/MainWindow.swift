@@ -198,7 +198,8 @@ public struct MainWindow: View {
                     }
                 }
         }
-        .onChange(of: active) { filters.chip[section] = active }
+        // Also on show: a chip that vanished while the section was not shown is dropped, not kept to come back.
+        .onChange(of: active, initial: true) { if filters.chip[section] != active { filters.chip[section] = active } }
         .onChange(of: shownIds) { selection = Selection.kept(selection, shownIds: shownIds) }
     }
 }
