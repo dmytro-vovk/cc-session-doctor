@@ -71,10 +71,27 @@ func emptyState(total: Int, shown: Int, filter: String, section: SidebarSection,
     return nil
 }
 
+/// Each table's sort order. Kept by the window, not the tables: SwiftUI drops the tables' views when
+/// the window closes, and the window stays alive.
+@MainActor @Observable public final class TableOrders {
+    var sessions = SessionRow.defaultOrder
+    var tasks = TaskRow.defaultOrder
+    var health = HealthRow.defaultOrder
+    var worktrees = WorktreeRow.defaultOrder
+    var folders = FolderRow.defaultOrder
+    public init() {}
+
+    /// Switching section restores each table's default order.
+    func reset() {
+        sessions = SessionRow.defaultOrder; tasks = TaskRow.defaultOrder; health = HealthRow.defaultOrder
+        worktrees = WorktreeRow.defaultOrder; folders = FolderRow.defaultOrder
+    }
+}
+
 struct SessionsTable: View {
     let rows: [SessionRow]
     @Binding var selection: String?
-    @State private var order = SessionRow.defaultOrder
+    @Binding var order: [ColumnComparator<SessionRow>]
     var body: some View {
         Table(rows.sorted(using: order), selection: $selection, sortOrder: $order) {
             TableColumn("Session", sortUsing: ColumnComparator<SessionRow>(.session)) { r in
@@ -100,7 +117,7 @@ struct SessionsTable: View {
 struct TasksTable: View {
     let rows: [TaskRow]
     @Binding var selection: String?
-    @State private var order = TaskRow.defaultOrder
+    @Binding var order: [ColumnComparator<TaskRow>]
     var body: some View {
         Table(rows.sorted(using: order), selection: $selection, sortOrder: $order) {
             TableColumn("Command", sortUsing: ColumnComparator<TaskRow>(.command)) { r in
@@ -122,7 +139,7 @@ struct TasksTable: View {
 struct HealthTable: View {
     let rows: [HealthRow]
     @Binding var selection: String?
-    @State private var order = HealthRow.defaultOrder
+    @Binding var order: [ColumnComparator<HealthRow>]
     var body: some View {
         Table(rows.sorted(using: order), selection: $selection, sortOrder: $order) {
             TableColumn("Folder", sortUsing: ColumnComparator<HealthRow>(.folder)) { r in Text(r.folder).lineLimit(1) }
@@ -142,7 +159,7 @@ struct HealthTable: View {
 struct WorktreesTable: View {
     let rows: [WorktreeRow]
     @Binding var selection: String?
-    @State private var order = WorktreeRow.defaultOrder
+    @Binding var order: [ColumnComparator<WorktreeRow>]
     var body: some View {
         Table(rows.sorted(using: order), selection: $selection, sortOrder: $order) {
             TableColumn("Worktree", sortUsing: ColumnComparator<WorktreeRow>(.worktree)) { r in Text(r.title).lineLimit(1) }
@@ -162,7 +179,7 @@ struct WorktreesTable: View {
 struct FoldersTable: View {
     let rows: [FolderRow]
     @Binding var selection: String?
-    @State private var order = FolderRow.defaultOrder
+    @Binding var order: [ColumnComparator<FolderRow>]
     var body: some View {
         Table(rows.sorted(using: order), selection: $selection, sortOrder: $order) {
             TableColumn("Folder", sortUsing: ColumnComparator<FolderRow>(.folder)) { r in Text(r.title).lineLimit(1) }

@@ -14,6 +14,8 @@ public struct MainWindow: View {
     /// Ticks and expanded rows of the Projects page. Kept here, not in the page: SwiftUI drops the page's
     /// views when the window closes, and this view stays alive.
     @State private var pageState: ProjectsPageState
+    /// The tables' sort orders, kept here for the same reason.
+    @State private var orders: TableOrders
     private let initial: Route?
     private let initialProject: String?
     private let initialTick: String?
@@ -24,9 +26,10 @@ public struct MainWindow: View {
 
     /// `section`/`selectedId` are for snapshots; the app opens it without them.
     public init(store: Store, actions: Actions, section: SidebarSection? = nil, selectedId: String? = nil, projectId: String? = nil,
-                tick: String? = nil, pageState: ProjectsPageState = ProjectsPageState()) {
+                tick: String? = nil, pageState: ProjectsPageState = ProjectsPageState(), orders: TableOrders = TableOrders()) {
         self.store = store
         _pageState = State(initialValue: pageState)
+        _orders = State(initialValue: orders)
         self.actions = actions
         initial = section.map { Route($0, selectedId: selectedId) }
         initialProject = projectId
@@ -48,7 +51,7 @@ public struct MainWindow: View {
                     }
                 }
             }
-            .id(section) // switching section restores each table's default order
+            .id(section)
             .frame(minWidth: 420)
         }
         .inspector(isPresented: $showDetails) {
@@ -65,6 +68,7 @@ public struct MainWindow: View {
         }
         .onChange(of: store.routeID) { if let r = store.takeRoute() { apply(r) } }
         .onDisappear { store.windowShown = false }
+        .onChange(of: section) { orders.reset() } // switching section restores each table's default order
         // State restoration is off for this scene (it would reopen the window at launch), so the
         // frame is restored and autosaved by name. Not for snapshots: they use their own window.
         .background { if initial == nil { FrameAutosave(name: "CCSessionMonitor.main") } }
@@ -141,20 +145,20 @@ public struct MainWindow: View {
             switch section {
             case .projects: ProjectsView(store: store, selection: $selection, projectId: projectBinding, filter: filter, now: now,
                                          initialTick: initialTick, pageState: pageState)
-            case .sessions: table(Rows.sessions(r, now: now), chips: []) { SessionsTable(rows: $0, selection: $selection) }
-            case .tasks: table(Rows.tasks(r, now: now), chips: []) { TasksTable(rows: $0, selection: $selection) }
+            case .sessions: table(Rows.sessions(r, now: now), chips: []) { SessionsTable(rows: $0, selection: $selection, order: Bindable(orders).sessions) }
+            case .tasks: table(Rows.tasks(r, now: now), chips: []) { TasksTable(rows: $0, selection: $selection, order: Bindable(orders).tasks) }
             case .health:
                 let rows = Rows.health(r, now: now)
-                table(rows, chips: Chips.health(rows)) { HealthTable(rows: $0, selection: $selection) }
+                table(rows, chips: Chips.health(rows)) { HealthTable(rows: $0, selection: $selection, order: Bindable(orders).health) }
             case .worktrees:
                 if r.leftovers == nil { scanning } else {
                     let rows = Rows.worktrees(r)
-                    table(rows, chips: Chips.worktrees(rows)) { WorktreesTable(rows: $0, selection: $selection) }
+                    table(rows, chips: Chips.worktrees(rows)) { WorktreesTable(rows: $0, selection: $selection, order: Bindable(orders).worktrees) }
                 }
             case .folders:
                 if r.leftovers == nil { scanning } else {
                     let rows = Rows.folders(r)
-                    table(rows, chips: Chips.folders(rows)) { FoldersTable(rows: $0, selection: $selection) }
+                    table(rows, chips: Chips.folders(rows)) { FoldersTable(rows: $0, selection: $selection, order: Bindable(orders).folders) }
                 }
             }
         } else {
