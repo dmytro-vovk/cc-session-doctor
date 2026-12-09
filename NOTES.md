@@ -107,3 +107,4 @@
     - ProjectsView page at 820 pt width clips on the right (also on 86f2ac6, before the checkboxes) (Task 8 implementer).
     - Out of scope, unchanged files: `du -sk` without `--` (Leftovers.swift:513), `treeSize` follows no link check (Leftovers.swift:585), `Project.removableBytes` for sessions split over two folders (Projects.swift:108) (Gemini).
 - Sources/MonitorUI/Store.swift (projectPage) — after eee32f8 a refresh with changed data still rebuilds the open page once (~40 ms main thread per refresh on the author's machine, `ProjectRows.page`); nothing else rebuilds it (2026-12-09).
+- Tests/MonitorUITests/BatchCTests.swift:53 and :29 — `aFullScanWithNothingNewDoesNotRewriteTheCache` (10 s scan deadline) and `timerFiresWhileATrackingMenuIsOpen` flake under the parallel full suite: 1 of 6 runs on main 39143ea failed, 3 of 5 on the icon-tooltip branch; both pass alone (2026-12-09).

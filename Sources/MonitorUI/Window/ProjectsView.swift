@@ -59,7 +59,7 @@ struct ProjectsView: View {
                 List(selection: Binding(get: { current }, set: { projectId = $0; selection = nil })) {
                     ForEach(list.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }) { p in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Image(systemName: p.systemImage).foregroundStyle(p.tone.color)
+                            Image(systemName: p.systemImage).foregroundStyle(p.tone.color).help(p.iconHelp)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(p.name).lineLimit(1)
                                 Text(p.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -158,10 +158,12 @@ struct ProjectsView: View {
             Toggle("", isOn: Binding(get: { ticked.contains(r.id) },
                                      set: { _ in ticked = RemovalSelection.toggle(r.id, in: ticked, rem) }))
                 .toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Select \(r.title)")
+                .help("Select to move to the Trash")
         } else if !kids.isEmpty {
             Toggle("", isOn: Binding(get: { kids.allSatisfy(ticked.contains) },
                                      set: { _ in ticked = RemovalSelection.toggleGroup(kids, in: ticked, rem) }))
                 .toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Select all of \(r.title)")
+                .help("Select everything inside to move to the Trash")
         } else if !rem.isEmpty {
             Color.clear.frame(width: 14, height: 1)
         }
@@ -175,8 +177,9 @@ struct ProjectsView: View {
                     Image(systemName: expanded.contains(r.id) ? "chevron.down" : "chevron.right").font(.caption2)
                 }
                 .buttonStyle(.plain)
+                .help(expanded.contains(r.id) ? "Hide the \(r.children.count) rows inside" : "Show the \(r.children.count) rows inside")
             }
-            Image(systemName: r.systemImage).foregroundStyle(r.tone.color).frame(width: 16)
+            Image(systemName: r.systemImage).foregroundStyle(r.tone.color).frame(width: 16).help(r.iconHelp)
             // Space goes to the detail first (fixed), then the title, then whole tags.
             Text(r.title).lineLimit(1).layoutPriority(1)
             // Whole tags only: as many as fit, in order (all of them are listed in the details inspector).

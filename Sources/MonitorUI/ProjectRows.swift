@@ -31,12 +31,16 @@ public struct ProjectListRow: Identifiable, Equatable, Sendable {
     public var subtitle: String
     public var tone: Tone
     public var systemImage: String
+    /// What the icon and its colour mean (its tooltip).
+    public var iconHelp: String = ""
 }
 
 public struct ProjectItemRow: Identifiable, Equatable, Sendable {
     public var id: String
     public var group: ProjectGroup
     public var systemImage: String
+    /// What the icon and its colour mean (its tooltip).
+    public var iconHelp: String = ""
     public var tone: Tone
     public var title: String
     public var tags: [Tag] = []
@@ -98,8 +102,11 @@ public enum ProjectRows {
             if waiting > 0 { parts.append("\(waiting) waiting") }
             parts.append(removable > 0 ? "\(Fmt.bytes(removable)) removable" : "nothing to clean")
             let tone: Tone = e.needs ? .attention : removable > 0 ? .done : .idle
+            let what = p.kind == .noRepo ? "Sessions in folders outside any git repository" : "Git repository"
+            let state = e.needs ? "needs you" : removable > 0 ? "has something to clean" : "nothing to clean"
             return ProjectListRow(id: p.id, name: p.name, subtitle: parts.joined(separator: " · "), tone: tone,
-                                  systemImage: p.kind == .noRepo ? "questionmark.folder" : "book.closed")
+                                  systemImage: p.kind == .noRepo ? "questionmark.folder" : "book.closed",
+                                  iconHelp: "\(what): \(state)")
         }
         let gone = inv.projects.filter { $0.kind == .gone }
         if !gone.isEmpty {
@@ -107,7 +114,8 @@ public enum ProjectRows {
             let waiting = gone.reduce(0) { $0 + waitingCount($1, report, liveProject) }
             rows.append(ProjectListRow(id: goneId, name: "+ \(gone.count) gone folder\(gone.count == 1 ? "" : "s")",
                                        subtitle: (waiting > 0 ? "\(waiting) waiting · " : "") + Fmt.bytes(bytes),
-                                       tone: waiting > 0 ? .attention : .broken, systemImage: "book.closed"))
+                                       tone: waiting > 0 ? .attention : .broken, systemImage: "book.closed",
+                                       iconHelp: "Projects whose folder no longer exists" + (waiting > 0 ? ": a session is waiting" : "")))
         }
         return rows
     }
@@ -185,26 +193,30 @@ public enum ProjectRows {
         guard let r = report else { return [] }
         let sessions = r.live.filter { projectId(ofLive: $0, inv, resolve: resolve) == p.id }
         return sessions.map { s in
-            let (tone, image): (Tone, String) = switch s.status {
-            case "waiting": (.attention, "exclamationmark.bubble")
-            case "busy": (.open, "circle.dotted")
-            default: (.idle, "pause.circle")
+            let (tone, image, help): (Tone, String, String) = switch s.status {
+            case "waiting": (.attention, "exclamationmark.bubble", "Live session waiting for you")
+            case "busy": (.open, "circle.dotted", "Live session working")
+            default: (.idle, "pause.circle", "Live session idle")
             }
             var children: [ProjectItemRow] = []
             if let c = s.cwd, c.contains("/.claude/worktrees/") {
                 children.append(ProjectItemRow(id: "\(p.id)|livewt:\(s.pid)", group: .live, systemImage: "arrow.triangle.branch",
+                                               iconHelp: "The worktree this session works in",
                                                tone: .open, title: Fmt.path(c), indent: true))
             }
             for t in r.backgroundTasks where t.sessionId == s.sessionId {
                 let tt: Tone = t.state == .stuck ? .broken : t.state == .running ? .open : .idle
                 children.append(ProjectItemRow(id: "\(p.id)|task:\(s.sessionId)/\(t.id)", group: .live,
-                                               systemImage: t.state == .stuck ? "xmark.circle" : "terminal", tone: tt,
+                                               systemImage: t.state == .stuck ? "xmark.circle" : "terminal",
+                                               iconHelp: t.state == .stuck ? "Background task stuck: no output for a long time"
+                                                   : t.state == .running ? "Background task running" : "Background task",
+                                               tone: tt,
                                                title: t.label.isEmpty ? t.tool : t.label,
                                                tags: [Tag(text: "\(t.state.rawValue) \(Fmt.duration(t.ageSeconds))", tone: tt)],
                                                detail: t.outputIdleSeconds.map { "output idle \(Fmt.duration($0))" } ?? "", indent: true))
             }
             let status = s.status ?? "unknown"
-            return ProjectItemRow(id: "\(p.id)|live:\(s.pid)", group: .live, systemImage: image, tone: tone,
+            return ProjectItemRow(id: "\(p.id)|live:\(s.pid)", group: .live, systemImage: image, iconHelp: help, tone: tone,
                                   title: s.name ?? String(s.sessionId.prefix(8)),
                                   tags: [Tag(text: "\(status) \(Fmt.duration(s.statusAgeSeconds))", tone: tone)],
                                   detail: Fmt.path(s.cwd), children: children,
@@ -223,6 +235,12 @@ public enum ProjectRows {
             : b.contains("uncommitted_changes") ? "doc.badge.ellipsis"
             : b.contains("unpushed_commits") ? "arrow.up.circle"
             : broken ? "xmark.circle" : "exclamationmark.triangle"
+        let help: String = w.safeToRemove ? "Worktree safe to remove: merged, nothing uncommitted or unpushed"
+            : inUse ? "Worktree in use by a session"
+            : b.contains("uncommitted_changes") ? "Worktree kept: it has uncommitted changes"
+            : b.contains("unpushed_commits") ? "Worktree kept: it has unpushed commits"
+            : broken ? "Worktree kept: detached HEAD or a git error"
+            : "Worktree kept: see its tags for why"
         var tags: [Tag] = []
         if w.safeToRemove { tags.append(Tag(text: "safe", tone: .done)) }
         if w.dirtyCount > 0 { tags.append(Tag(text: "\(w.dirtyCount) uncommitted", tone: .attention)) }
@@ -238,7 +256,7 @@ public enum ProjectRows {
                              : x.key == "head_not_on_any_branch" || x.key == "git_error" ? .broken : .attention))
         }
         let name = (w.path as NSString).lastPathComponent
-        return ProjectItemRow(id: "\(project)|worktree:\(w.path)", group: .worktrees, systemImage: image, tone: tone,
+        return ProjectItemRow(id: "\(project)|worktree:\(w.path)", group: .worktrees, systemImage: image, iconHelp: help, tone: tone,
                               title: name, tags: tags,
                               detail: "\(w.sizeBytes.map(Fmt.bytes) ?? "?") · \(w.ageDays)d",
                               facts: facts([("Path", w.path), ("Branch", w.branch ?? "detached"),
@@ -248,21 +266,27 @@ public enum ProjectRows {
 
     static func branchRow(_ b: BranchInfo, project: String, defaultName: String? = nil, now: Double) -> ProjectItemRow {
         let (tone, image, tags): (Tone, String, [Tag])
+        let help: String
         if b.isDefaultLocal {
             (tone, image, tags) = (.idle, "arrow.triangle.branch", [Tag(text: "default", tone: .idle)])
+            help = "The default branch"
         } else if let at = b.checkedOutAt {
             (tone, image, tags) = (.open, "arrow.triangle.branch", [Tag(text: "checked out in \((at as NSString).lastPathComponent)", tone: .open)])
+            help = "Branch checked out in a worktree"
         } else if b.merged && b.noOwnCommits {
             (tone, image, tags) = (.idle, "arrow.triangle.branch", [Tag(text: "no own commits", tone: .idle)])
+            help = "Branch that never moved since it was made"
         } else if b.merged {
+            help = "Branch merged into the default branch"
             var t = [Tag(text: "merged", tone: .done)]
             if b.upstreamExists, let u = b.upstream { t.append(Tag(text: "tracks \(u.replacingOccurrences(of: "refs/remotes/", with: ""))", tone: .idle)) }
             (tone, image, tags) = (.done, "arrow.triangle.merge", t)
         } else {
             let n = b.notInDefault.map { "\($0) not " + (defaultName.map { "in \($0)" } ?? "merged") } ?? "not merged"
             (tone, image, tags) = (.attention, "arrow.triangle.pull", [Tag(text: n, tone: .attention)])
+            help = "Branch with commits that are not in the default branch"
         }
-        return ProjectItemRow(id: "\(project)|branch:\(b.name)", group: .branches, systemImage: image, tone: tone,
+        return ProjectItemRow(id: "\(project)|branch:\(b.name)", group: .branches, systemImage: image, iconHelp: help, tone: tone,
                               title: b.name, tags: tags,
                               detail: b.lastCommitAt.map { "\(Fmt.duration(now - $0)) ago" } ?? "",
                               facts: facts([("Branch", b.name), ("Tip", String(b.tip.prefix(10))), ("Upstream", b.upstream)]),
@@ -282,7 +306,10 @@ public enum ProjectRows {
             for f in s.flags { tags.append(Tag(text: f.kind.replacingOccurrences(of: "_", with: " "), tone: .attention)) }
             let ended = s.lastActivity.map { "\(Fmt.duration(now - $0)) ago" } ?? "?"
             return ProjectItemRow(id: "\(p.id)|session:\(s.id)", group: .transcripts,
-                                  systemImage: tone == .open ? "circle.dotted" : "checkmark.circle", tone: tone,
+                                  systemImage: tone == .open ? "circle.dotted" : "checkmark.circle",
+                                  iconHelp: tone == .open ? "Transcript of a live session"
+                                      : inUse ? "Transcript of an ended session still used by a live one (subagent)"
+                                      : "Transcript of an ended session", tone: tone,
                                   title: s.title ?? "\(s.id.prefix(8))", tags: tags, detail: "\(Fmt.bytes(s.bytes)) · \(ended)",
                                   facts: facts([("Session", s.id), ("Folder", s.cwd), ("Files", s.paths.joined(separator: "\n"))]),
                                   actions: s.paths.first.map { [.reveal("Reveal in Finder", path: $0), .copy("Copy path", text: $0)] } ?? [])
@@ -294,17 +321,17 @@ public enum ProjectRows {
         let shown = ended.prefix(transcriptLimit), rest = ended.dropFirst(transcriptLimit)
         let bytes = rest.reduce(Int64(0)) { $0 + $1.bytes }
         return (liveOnes + shown).map(row) + [ProjectItemRow(id: "\(p.id)|session-more", group: .transcripts, systemImage: "ellipsis.circle",
-                                                tone: .done, title: "+ \(rest.count) more ended", detail: Fmt.bytes(bytes),
+                                                iconHelp: "Older ended sessions, folded", tone: .done, title: "+ \(rest.count) more ended", detail: Fmt.bytes(bytes),
                                                 children: rest.map { var r = row($0); r.indent = true; return r })]
     }
 
     static func leftoverRows(_ p: Project, live: LiveState) -> [ProjectItemRow] {
         let kinds: [(SessionLeftover.Kind, String, String, String)] = [
-            (.fileHistory, "File history", "clock.arrow.circlepath", "of"),
-            (.taskOutput, "Task output", "terminal", "of"),
-            (.sessionEnv, "Session folders", "folder", "of"),
+            (.fileHistory, "File history", "clock.arrow.circlepath", "File history: copies Claude kept of the files it edited"),
+            (.taskOutput, "Task output", "terminal", "Output files of background tasks"),
+            (.sessionEnv, "Session folders", "folder", "Per-session folders Claude Code left behind"),
         ]
-        return kinds.compactMap { kind, title, image, _ in
+        return kinds.compactMap { kind, title, image, help in
             let items = p.leftovers.filter { $0.kind == kind && !live.inUse($0.sessionId) }
             guard !items.isEmpty else { return nil }
             let bytes = items.reduce(Int64(0)) { $0 + $1.bytes }
@@ -314,12 +341,13 @@ public enum ProjectRows {
             let children = items.map { l in
                 let orphan = !ids.contains(l.sessionId) // no transcript for this session anywhere
                 return ProjectItemRow(id: "\(p.id)|leftover:\(kind.rawValue):\(l.path)", group: .leftovers, systemImage: image,
+                               iconHelp: orphan ? help + ", of a session with no transcript" : help,
                                tone: orphan ? .idle : .done, title: String(l.sessionId.prefix(8)),
                                tags: orphan ? [Tag(text: "no session", tone: .idle)] : [], detail: Fmt.bytes(l.bytes), indent: true,
                                facts: facts([("Path", l.path)]),
                                actions: [.reveal("Reveal in Finder", path: l.path), .copy("Copy path", text: l.path)])
             }
-            return ProjectItemRow(id: "\(p.id)|leftovers:\(kind.rawValue)", group: .leftovers, systemImage: image, tone: .done,
+            return ProjectItemRow(id: "\(p.id)|leftovers:\(kind.rawValue)", group: .leftovers, systemImage: image, iconHelp: help, tone: .done,
                                   title: "\(title) of \(Fmt.plural(items.count, "session"))", tags: tags,
                                   detail: Fmt.bytes(bytes), children: children)
         }
@@ -338,6 +366,8 @@ public enum ProjectRows {
         let newest = f.sessions.max { ($0.lastModified ?? 0) < ($1.lastModified ?? 0) } // as ProjectBuilder picks the folder's project
         let age = f.sessions.compactMap(\.lastModified).max().map { "\(Fmt.duration(now - $0)) ago" } ?? "?"
         return ProjectItemRow(id: "\(project)|folder:\(f.path)", group: .goneFolders, systemImage: "folder.badge.minus",
+                              iconHelp: ok ? "Transcript folder of a project folder that is gone: safe to remove"
+                                  : "Transcript folder of a project folder that is gone: kept, see its tags",
                               tone: ok ? .done : .attention, title: newest?.cwd.map { ($0 as NSString).lastPathComponent } ?? f.name,
                               tags: tags, detail: "\(Fmt.bytes(f.sizeBytes)) · \(age)",
                               facts: facts([("Folder", f.path), ("Recorded folder", newest?.cwd)]),
