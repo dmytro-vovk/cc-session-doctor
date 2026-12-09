@@ -169,24 +169,31 @@ public enum RemovalText {
         }.count
     }
 
-    public static func allRemoved(_ results: [RemovalResult]) -> Bool { results.allSatisfy { $0.outcome == .removed } }
+    /// `folded`: transcripts that had no row because a ticked folder covered them. They belong to that folder,
+    /// except one removed on its own (its folder was skipped): that one is an item too.
+    static func ownItems(_ results: [RemovalResult], folded: Set<RemovalItem>) -> [RemovalResult] {
+        results.filter { !folded.contains($0.item) || ($0.outcome == .removed && !$0.trashed.isEmpty) }
+    }
+
+    public static func allRemoved(_ results: [RemovalResult], folded: Set<RemovalItem> = []) -> Bool {
+        ownItems(results, folded: folded).allSatisfy { $0.outcome == .removed }
+    }
 
     /// `count`: the preview's item count.
-    public static func finishedMessage(_ results: [RemovalResult], count: Int) -> String {
-        if allRemoved(results) {
+    public static func finishedMessage(_ results: [RemovalResult], count: Int, folded: Set<RemovalItem> = []) -> String {
+        if allRemoved(results, folded: folded) {
             return results.contains(where: { isBranch($0.item) }) ? "\(Fmt.plural(count, "item")) removed"
                                                                  : "\(Fmt.plural(count, "item")) moved to the Trash"
         }
-        // A transcript folded into a folder that was then skipped can be removed on its own: it is an item too.
-        let removed = removedCount(results)
-        let total = max(count, removed + results.filter { reason($0) != nil }.count)
-        return "\(removed) of \(Fmt.plural(total, "item")) removed"
+        let extra = results.filter { folded.contains($0.item) && $0.outcome == .removed && !$0.trashed.isEmpty }.count
+        return "\(removedCount(results)) of \(Fmt.plural(count + extra, "item")) removed"
     }
 
     /// "1 skipped, 1 partly done:" above the list of what was not done.
-    public static func finishedDetail(_ results: [RemovalResult]) -> String {
-        let skipped = results.filter { if case .skipped = $0.outcome { true } else { false } }.count
-        let partial = results.filter { if case .partial = $0.outcome { true } else { false } }.count
+    public static func finishedDetail(_ results: [RemovalResult], folded: Set<RemovalItem> = []) -> String {
+        let own = ownItems(results, folded: folded)
+        let skipped = own.filter { if case .skipped = $0.outcome { true } else { false } }.count
+        let partial = own.filter { if case .partial = $0.outcome { true } else { false } }.count
         var parts: [String] = []
         if skipped > 0 { parts.append("\(skipped) skipped") }
         if partial > 0 { parts.append("\(partial) partly done") }

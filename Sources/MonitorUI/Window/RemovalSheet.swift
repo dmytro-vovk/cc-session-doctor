@@ -52,16 +52,16 @@ public struct RemovalSheet: View {
     }
 
     /// The finished view's list: what was skipped or only partly done, each with why. A result with no row of
-    /// its own (a transcript that was to go with its folder) gets one by name.
+    /// its own (a transcript folded into its folder) belongs to that folder and is not listed.
     static func notDone(_ results: [RemovalResult], rows: [RemovalRow]) -> [(row: RemovalRow, reason: String)] {
         results.compactMap { res in
-            guard let why = RemovalText.reason(res) else { return nil }
-            let row = rows.first { $0.item == res.item }
-                ?? RemovalRow(id: RemovalText.name(res.item), item: res.item, title: RemovalText.name(res.item),
-                              systemImage: "doc", tone: .idle, iconHelp: "", bytes: nil)
+            guard let why = RemovalText.reason(res), let row = rows.first(where: { $0.item == res.item }) else { return nil }
             return (row, why)
         }
     }
+
+    /// Transcripts sent to the remover with their folder, without a row of their own.
+    var folded: Set<RemovalItem> { Set(request.items.map(\.item)).subtracting(request.rows.map(\.item)) }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -102,7 +102,7 @@ public struct RemovalSheet: View {
         switch phase {
         case .preview: RemovalText.message(request.items.map(\.item), count: request.count)
         case .running: hasBranch ? "Removing…" : "Moving to the Trash…"
-        case .done(let r): RemovalText.finishedMessage(r, count: request.count)
+        case .done(let r): RemovalText.finishedMessage(r, count: request.count, folded: folded)
         }
     }
 
@@ -119,8 +119,8 @@ public struct RemovalSheet: View {
             Text(store.fullScanning ? "Waiting for the scan to finish" : "Step \(min((p?.done ?? 0) + 1, total)) of \(total)")
                 .font(.callout).foregroundStyle(.secondary)
         case .done(let r):
-            if !RemovalText.allRemoved(r) {
-                Text(RemovalText.finishedDetail(r)).font(.callout).foregroundStyle(.secondary)
+            if !RemovalText.allRemoved(r, folded: folded) {
+                Text(RemovalText.finishedDetail(r, folded: folded)).font(.callout).foregroundStyle(.secondary)
             }
         }
     }

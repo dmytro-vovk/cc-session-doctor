@@ -70,9 +70,9 @@ import Testing
         let left = RemovalSheet.notDone(results, rows: r.rows)
         #expect(left.map { $0.row.item } == [results[1].item])
         #expect(left.map { $0.reason } == ["Skipped: has new changes"])
-        // A result with no row of its own (a transcript folded into its folder) still shows, by name.
+        // A result with no row of its own (a transcript folded into its folder) belongs to that folder: not listed.
         let orphan = RemovalResult(item: .transcript(sessionId: "abcdef0123", paths: ["/c/f/a.jsonl"]), outcome: .skipped("in use"))
-        #expect(RemovalSheet.notDone([orphan], rows: r.rows).map { $0.row.title } == ["session abcdef01"])
+        #expect(RemovalSheet.notDone([orphan], rows: r.rows).isEmpty)
     }
 
     @Test func windowRendersWithEverythingSafeTicked() {

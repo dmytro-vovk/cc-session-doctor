@@ -124,7 +124,13 @@ import Testing
         let rs = [RemovalResult(item: folder, outcome: .skipped("changed since the preview")),
                   RemovalResult(item: transcript, outcome: .removed, trashed: [TrashedPath(original: "/c/p/abcdef0123.jsonl", inTrash: nil)]),
                   RemovalResult(item: t2, outcome: .removed, trashed: [TrashedPath(original: "/c/projects/-x/fedcba9876.jsonl", inTrash: nil)])]
-        #expect(RemovalText.finishedMessage(rs, count: 1) == "2 of 3 items removed")
+        #expect(RemovalText.finishedMessage(rs, count: 1, folded: [transcript, t2]) == "2 of 3 items removed")
+        // Skipped along with their folder, they stay part of it: one item, one skipped.
+        let allSkipped = [RemovalResult(item: folder, outcome: .skipped("in use")),
+                          RemovalResult(item: transcript, outcome: .skipped("in use")),
+                          RemovalResult(item: t2, outcome: .skipped("in use"))]
+        #expect(RemovalText.finishedMessage(allSkipped, count: 1, folded: [transcript, t2]) == "0 of 1 item removed")
+        #expect(RemovalText.finishedDetail(allSkipped, folded: [transcript, t2]) == "1 skipped:")
     }
 
     @Test func finishedTextsCountAsThePreviewDid() {
