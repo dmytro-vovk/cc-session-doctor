@@ -177,7 +177,10 @@ public enum RemovalText {
             return results.contains(where: { isBranch($0.item) }) ? "\(Fmt.plural(count, "item")) removed"
                                                                  : "\(Fmt.plural(count, "item")) moved to the Trash"
         }
-        return "\(removedCount(results)) of \(Fmt.plural(count, "item")) removed"
+        // A transcript folded into a folder that was then skipped can be removed on its own: it is an item too.
+        let removed = removedCount(results)
+        let total = max(count, removed + results.filter { reason($0) != nil }.count)
+        return "\(removed) of \(Fmt.plural(total, "item")) removed"
     }
 
     /// "1 skipped, 1 partly done:" above the list of what was not done.

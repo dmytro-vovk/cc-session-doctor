@@ -117,6 +117,16 @@ import Testing
         #expect(RemovalText.listingFailed(["a", "b"]) == "The ignored files of a, b could not be listed: untick them to remove the rest.")
     }
 
+    /// A ticked folder skipped (it changed since the preview) while the transcripts folded into it were removed one
+    /// by one: those transcripts count as items, so the count never reads "2 of 1".
+    @Test func foldedTranscriptsRemovedOnTheirOwnRaiseTheCount() {
+        let t2 = RemovalItem.transcript(sessionId: "fedcba9876", paths: ["/c/projects/-x/fedcba9876.jsonl"])
+        let rs = [RemovalResult(item: folder, outcome: .skipped("changed since the preview")),
+                  RemovalResult(item: transcript, outcome: .removed, trashed: [TrashedPath(original: "/c/p/abcdef0123.jsonl", inTrash: nil)]),
+                  RemovalResult(item: t2, outcome: .removed, trashed: [TrashedPath(original: "/c/projects/-x/fedcba9876.jsonl", inTrash: nil)])]
+        #expect(RemovalText.finishedMessage(rs, count: 1) == "2 of 3 items removed")
+    }
+
     @Test func finishedTextsCountAsThePreviewDid() {
         let done = [RemovalResult(item: wt, outcome: .removed, trashed: [TrashedPath(original: "/r/.claude/worktrees/a", inTrash: nil)]),
                     RemovalResult(item: folder, outcome: .removed, trashed: [TrashedPath(original: "/c/projects/-x", inTrash: nil)]),
