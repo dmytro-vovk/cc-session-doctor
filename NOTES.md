@@ -106,4 +106,4 @@
     - RemovalSheet.swift:112 — the step label shows "Step 1 of N" while `Store.remove` still waits for a running scan (Fable, Gemini).
     - ProjectsView page at 820 pt width clips on the right (also on 86f2ac6, before the checkboxes) (Task 8 implementer).
     - Out of scope, unchanged files: `du -sk` without `--` (Leftovers.swift:513), `treeSize` follows no link check (Leftovers.swift:585), `Project.removableBytes` for sessions split over two folders (Projects.swift:108) (Gemini).
-- Sources/MonitorUI/Window/ProjectsView.swift:73 — while Projects is shown, each 10 s refresh still re-evaluates the page (~0.15 s main thread on the author's machine, mostly `page(_:id:)`); every other section measured cheap (2026-12-08).
+- Sources/MonitorUI/Store.swift (projectPage) — after eee32f8 a refresh with changed data still rebuilds the open page once (~40 ms main thread per refresh on the author's machine, `ProjectRows.page`); nothing else rebuilds it (2026-12-09).
