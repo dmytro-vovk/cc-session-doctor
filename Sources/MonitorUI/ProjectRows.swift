@@ -161,7 +161,15 @@ public enum ProjectRows {
         rows += transcriptRows(p, live: live, now: now)
         rows += leftoverRows(p, live: live)
         if p.kind == .repo { rows += p.folders.map { folderRow($0, project: p.id, report: report, now: now) } }
-        if p.kind == .noRepo { rows += p.folders.map { var r = folderRow($0, project: p.id, report: report, now: now); r.group = .unknownFolders; return r } }
+        if p.kind == .noRepo {
+            rows += p.folders.map {
+                var r = folderRow($0, project: p.id, report: report, now: now)
+                r.group = .unknownFolders
+                r.iconHelp = r.tone == .done ? "Transcript folder of sessions outside any git repository: safe to remove"
+                    : "Transcript folder of sessions outside any git repository: kept, see its tags"
+                return r
+            }
+        }
         return rows
     }
 
@@ -235,8 +243,9 @@ public enum ProjectRows {
             : b.contains("uncommitted_changes") ? "doc.badge.ellipsis"
             : b.contains("unpushed_commits") ? "arrow.up.circle"
             : broken ? "xmark.circle" : "exclamationmark.triangle"
-        let help: String = w.safeToRemove ? "Worktree safe to remove: merged, nothing uncommitted or unpushed"
-            : inUse ? "Worktree in use by a session"
+        let bySession = !b.intersection(["live_session", "in_use_by_session"]).isEmpty
+        let help: String = w.safeToRemove ? "Worktree safe to remove: clean, nothing unpushed, not in use"
+            : inUse ? (bySession ? "Worktree in use by a session" : "Worktree kept: recently active")
             : b.contains("uncommitted_changes") ? "Worktree kept: it has uncommitted changes"
             : b.contains("unpushed_commits") ? "Worktree kept: it has unpushed commits"
             : broken ? "Worktree kept: detached HEAD or a git error"
@@ -308,6 +317,7 @@ public enum ProjectRows {
             return ProjectItemRow(id: "\(p.id)|session:\(s.id)", group: .transcripts,
                                   systemImage: tone == .open ? "circle.dotted" : "checkmark.circle",
                                   iconHelp: tone == .open ? "Transcript of a live session"
+                                      : live.unknown ? "Transcript kept: live sessions could not be read, so it may still be in use"
                                       : inUse ? "Transcript of an ended session still used by a live one (subagent)"
                                       : "Transcript of an ended session", tone: tone,
                                   title: s.title ?? "\(s.id.prefix(8))", tags: tags, detail: "\(Fmt.bytes(s.bytes)) · \(ended)",

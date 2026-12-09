@@ -151,6 +151,12 @@ struct ProjectsView: View {
         .background(.bar)
     }
 
+    /// The tooltip of a removable row's checkbox.
+    static func tickHelp(_ item: RemovalItem) -> String {
+        if case .branch = item { return "Select to delete this branch" } // a ref, not a file: nothing goes to the Trash
+        return "Select to move to the Trash"
+    }
+
     /// A row's checkbox; a group row's ticks its tickable children. Other rows keep the space so icons line up.
     @ViewBuilder func checkbox(_ r: ProjectItemRow, _ rem: [String: Removable]) -> some View {
         let kids = r.children.map(\.id).filter { rem[$0] != nil }
@@ -158,12 +164,12 @@ struct ProjectsView: View {
             Toggle("", isOn: Binding(get: { ticked.contains(r.id) },
                                      set: { _ in ticked = RemovalSelection.toggle(r.id, in: ticked, rem) }))
                 .toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Select \(r.title)")
-                .help("Select to move to the Trash")
+                .help(rem[r.id].map { Self.tickHelp($0.item) } ?? "")
         } else if !kids.isEmpty {
             Toggle("", isOn: Binding(get: { kids.allSatisfy(ticked.contains) },
                                      set: { _ in ticked = RemovalSelection.toggleGroup(kids, in: ticked, rem) }))
                 .toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Select all of \(r.title)")
-                .help("Select everything inside to move to the Trash")
+                .help("Select everything inside")
         } else if !rem.isEmpty {
             Color.clear.frame(width: 14, height: 1)
         }
