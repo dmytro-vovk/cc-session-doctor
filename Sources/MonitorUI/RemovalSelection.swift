@@ -15,6 +15,8 @@ public struct Removable: Equatable, Sendable {
     /// A gone folder's transcripts: file path → bytes (the file and its `<id>/` folder), so a session with one
     /// file in the folder and one elsewhere is counted once.
     public var covered: [String: Int64] = [:]
+    /// false: a worktree whose size was never measured (`bytes` is then 0, not its size).
+    public var sizeKnown = true
 }
 
 /// Spec "Selection and preview". Row ids are `ProjectRows`' ids.
@@ -33,7 +35,7 @@ public enum RemovalSelection {
             let safeWts = p.worktrees.filter(\.safeToRemove)
             for w in safeWts {
                 out["\(p.id)|worktree:\(w.path)"] = Removable(item: .worktree(path: w.path, repo: w.repo), bytes: w.sizeBytes ?? 0,
-                                                              safe: true, paths: [w.path])
+                                                              safe: true, paths: [w.path], sizeKnown: w.sizeBytes != nil)
             }
             if p.kind == .repo, let repo = p.path {
                 for b in p.branches where b.merged && !b.noOwnCommits && !b.isDefaultLocal && !b.isSymref {

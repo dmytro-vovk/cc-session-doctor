@@ -1,18 +1,6 @@
 import SessionMonitorCore
 import SwiftUI
 
-/// What the user asked to remove, row by row in page order.
-public struct RemovalRequest: Identifiable {
-    public let id = UUID()
-    public var items: [(row: String, item: RemovalItem)]
-    public var defaultName: String?
-    /// Items as the user counts them (a folder's transcripts are part of it): `RemovalSelection.count`.
-    public var count: Int
-    public init(items: [(row: String, item: RemovalItem)], defaultName: String?, count: Int? = nil) {
-        self.items = items; self.defaultName = defaultName; self.count = count ?? items.count
-    }
-}
-
 /// The preview: every step per item, what is lost, where it goes. Its "Move to Trash" button is the only
 /// control in the app that removes anything.
 public struct RemovalSheet: View {

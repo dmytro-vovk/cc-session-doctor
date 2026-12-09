@@ -8,9 +8,10 @@ import Testing
     let shop = "repo:/Users/me/Projects/shop"
 
     func request() -> RemovalRequest {
-        let rem = RemovalSelection.removables(shop, SampleProjects.inventory(now: now), report: SampleReports.attention(now: now))
-        let ids = RemovalSelection.allSafe(rem).sorted()
-        return RemovalRequest(items: ids.map { (row: $0, item: rem[$0]!.item) }, defaultName: "main")
+        let inv = SampleProjects.inventory(now: now), report = SampleReports.attention(now: now)
+        let rem = RemovalSelection.removables(shop, inv, report: report)
+        return RemovalRequest.build(RemovalSelection.allSafe(rem), rem, rows: ProjectRows.page(shop, inv, report: report, now: now),
+                                    defaultName: "main")
     }
 
     @Test func sheetRendersPreviewAndResults() {

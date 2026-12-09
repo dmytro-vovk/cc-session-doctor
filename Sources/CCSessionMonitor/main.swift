@@ -69,7 +69,8 @@ func snapshotUsage() -> Int32 {
         let rem = RemovalSelection.removables(pid, inv, report: report)
         // Everything safe plus one transcript, so every kind of entry shows.
         let ids = RemovalSelection.allSafe(rem).union(rem.keys.filter { $0.contains("|session:") }.sorted().prefix(1)).sorted()
-        let request = RemovalRequest(items: ids.map { (row: $0, item: rem[$0]!.item) }, defaultName: "main")
+        let request = RemovalRequest.build(Set(ids), rem, rows: ProjectRows.page(pid, inv, report: report, now: now),
+                                           defaultName: "main")
         let sample = IgnoredSummary(top: [.init(path: ".build/", bytes: 412 << 20), .init(path: ".env", bytes: 4096)],
                                     restCount: 3, restBytes: 12 << 10, failed: false)
         var ignored: [String: IgnoredSummary] = [:]
