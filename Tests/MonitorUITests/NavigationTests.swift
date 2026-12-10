@@ -7,6 +7,7 @@ import Testing
     var existing: Set<String>
     var revealed: [String] = []
     var copied: [String] = []
+    var shells: [String] = []
     init(existing: Set<String> = []) { self.existing = existing }
     func reveal(_ path: String) -> Bool {
         guard existing.contains(path) else { return false }
@@ -14,6 +15,11 @@ import Testing
         return true
     }
     func copy(_ text: String) { copied.append(text) }
+    func openInTerminal(_ path: String) -> Bool {
+        guard existing.contains(path) else { return false }
+        shells.append(path)
+        return true
+    }
 }
 
 @Suite struct SummaryTests {

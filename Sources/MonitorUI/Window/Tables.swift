@@ -77,14 +77,14 @@ func emptyState(total: Int, shown: Int, filter: String, section: SidebarSection,
     var sessions = SessionRow.defaultOrder
     var tasks = TaskRow.defaultOrder
     var health = HealthRow.defaultOrder
-    var worktrees = WorktreeRow.defaultOrder
+    var worktrees = WorktreeNode.defaultOrder
     var folders = FolderRow.defaultOrder
     public init() {}
 
     /// Switching section restores each table's default order.
     func reset() {
         sessions = SessionRow.defaultOrder; tasks = TaskRow.defaultOrder; health = HealthRow.defaultOrder
-        worktrees = WorktreeRow.defaultOrder; folders = FolderRow.defaultOrder
+        worktrees = WorktreeNode.defaultOrder; folders = FolderRow.defaultOrder
     }
 }
 
@@ -156,22 +156,46 @@ struct HealthTable: View {
     }
 }
 
+/// Worktrees under their project. `groups` come sorted (`WorktreeTree.groups`); the table only reports clicks on
+/// its headers through `order`.
 struct WorktreesTable: View {
-    let rows: [WorktreeRow]
+    let groups: [WorktreeGroup]
     @Binding var selection: String?
-    @Binding var order: [ColumnComparator<WorktreeRow>]
+    @Binding var order: [ColumnComparator<WorktreeNode>]
+    let isExpanded: (WorktreeGroup) -> Binding<Bool>
     var body: some View {
-        Table(rows.sorted(using: order), selection: $selection, sortOrder: $order) {
-            TableColumn("Worktree", sortUsing: ColumnComparator<WorktreeRow>(.worktree)) { r in Text(r.title).lineLimit(1) }
-            TableColumn("Status", sortUsing: ColumnComparator<WorktreeRow>(.status)) { r in
-                Pill(r.status, tint: r.isSafe ? .green : .orange)
+        Table(of: WorktreeNode.self, selection: $selection, sortOrder: $order) {
+            TableColumn("Worktree", sortUsing: ColumnComparator<WorktreeNode>(.worktree)) { n in
+                switch n {
+                case let .project(g):
+                    (Text(g.name).fontWeight(.semibold) + Text(" (\(g.count))").foregroundStyle(.secondary)).lineLimit(1)
+                case let .worktree(w): Text(w.name).lineLimit(1)
+                }
+            }
+            TableColumn("Status", sortUsing: ColumnComparator<WorktreeNode>(.status)) { n in
+                switch n {
+                case let .project(g): Pill(g.statusText, tint: g.allSafe ? .green : .orange)
+                case let .worktree(w): Pill(w.status, tint: w.isSafe ? .green : .orange)
+                }
             }.width(140)
-            TableColumn("Size", sortUsing: ColumnComparator<WorktreeRow>(.size)) { r in
-                Text(r.sizeText).monospacedDigit()
+            TableColumn("Size", sortUsing: ColumnComparator<WorktreeNode>(.size)) { n in
+                switch n {
+                case let .project(g): Text(g.sizeText).monospacedDigit()
+                case let .worktree(w): Text(w.sizeText).monospacedDigit()
+                }
             }.width(80)
-            TableColumn("Modified", sortUsing: ColumnComparator<WorktreeRow>(.modified)) { r in
-                Text(r.modifiedText).monospacedDigit()
+            TableColumn("Modified", sortUsing: ColumnComparator<WorktreeNode>(.modified)) { n in
+                switch n {
+                case let .project(g): Text(g.modifiedText).monospacedDigit()
+                case let .worktree(w): Text(w.modifiedText).monospacedDigit()
+                }
             }.width(70)
+        } rows: {
+            ForEach(groups) { g in
+                DisclosureTableRow(WorktreeNode.project(g), isExpanded: isExpanded(g)) {
+                    ForEach(g.children) { w in TableRow(WorktreeNode.worktree(w)) }
+                }
+            }
         }
     }
 }

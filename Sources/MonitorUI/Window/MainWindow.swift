@@ -22,6 +22,8 @@ public struct MainWindow: View {
     /// The tables' sort orders, kept here for the same reason.
     @State private var orders: TableOrders
     @State private var filters: SectionFilters
+    /// Open projects of the Worktrees table, kept here for the same reason.
+    @State private var expansion: WorktreeExpansion
     /// The shown section's filter text and chip.
     private var filter: String { filters.text[section] ?? "" }
     private var chip: String { filters.chip[section] ?? "all" }
@@ -35,9 +37,11 @@ public struct MainWindow: View {
 
     /// `section`/`selectedId` are for snapshots; the app opens it without them.
     public init(store: Store, actions: Actions, section: SidebarSection? = nil, selectedId: String? = nil, projectId: String? = nil,
-                tick: String? = nil, pageState: ProjectsPageState = ProjectsPageState(), orders: TableOrders = TableOrders(), filters: SectionFilters = SectionFilters()) {
+                tick: String? = nil, pageState: ProjectsPageState = ProjectsPageState(), orders: TableOrders = TableOrders(), filters: SectionFilters = SectionFilters(),
+                expansion: WorktreeExpansion = WorktreeExpansion()) {
         self.store = store
         _filters = State(initialValue: filters)
+        _expansion = State(initialValue: expansion)
         _pageState = State(initialValue: pageState)
         _orders = State(initialValue: orders)
         self.actions = actions
@@ -80,6 +84,10 @@ public struct MainWindow: View {
         .onChange(of: store.routeID) { if let r = store.takeRoute() { apply(r) } }
         .onDisappear { store.windowShown = false }
         .onChange(of: section) { orders.reset() } // switching section restores each table's default order
+        // Toggles made while filtering last only as long as the filter.
+        .onChange(of: WorktreeExpansion.isFiltering(filters.text[.worktrees] ?? "")) { _, on in
+            if !on { expansion.filterCleared() }
+        }
         // State restoration is off for this scene (it would reopen the window at launch), so the
         // frame is restored and autosaved by name. Not for snapshots: they use their own window.
         .background { if initial == nil { FrameAutosave(name: "CCSessionMonitor.main") } }
@@ -95,6 +103,11 @@ public struct MainWindow: View {
         filters.text[r.section] = ""
         filters.chip[r.section] = r.chip ?? "all"
         selection = r.selectedId
+        // A routed worktree inside a collapsed project would be dropped as not shown.
+        if r.section == .worktrees, let id = r.selectedId,
+           let w = store.report.map(Rows.worktrees)?.first(where: { $0.id == id }) {
+            expansion.reveal(repo: w.repo)
+        }
     }
 
     var sidebar: some View {
@@ -164,7 +177,16 @@ public struct MainWindow: View {
             case .worktrees:
                 if r.leftovers == nil { scanning } else {
                     let rows = Rows.worktrees(r)
-                    table(rows, chips: Chips.worktrees(rows)) { WorktreesTable(rows: $0, selection: $selection, order: Bindable(orders).worktrees) }
+                    let filtering = WorktreeExpansion.isFiltering(filter)
+                    let open = { (g: WorktreeGroup) in expansion.isExpanded(g, filtering: filtering) }
+                    table(rows, chips: Chips.worktrees(rows), visibleIds: { shown in
+                        WorktreeTree.visibleIds(WorktreeTree.groups(shown, all: rows, order: orders.worktrees), expanded: open)
+                    }) { shown in
+                        WorktreesTable(groups: WorktreeTree.groups(shown, all: rows, order: orders.worktrees),
+                                       selection: $selection, order: Bindable(orders).worktrees,
+                                       isExpanded: { g in Binding(get: { open(g) },
+                                                                  set: { expansion.set(g, expanded: $0, filtering: filtering) }) })
+                    }
                 }
             case .folders:
                 if r.leftovers == nil { scanning } else {
@@ -181,12 +203,14 @@ public struct MainWindow: View {
 
     /// Chips, then the table of rows that pass filter and chip, or an empty state.
     @ViewBuilder func table<Row: FilterableRow & Identifiable, T: View>(_ rows: [Row], chips: [Chip],
+                                                                        visibleIds: (([Row]) -> [String])? = nil,
                                                                         @ViewBuilder _ make: ([Row]) -> T) -> some View
     where Row.ID == String {
         // A dynamic chip that vanished after a refresh falls back to "all".
         let active = Chip.active(chip, in: chips)
         let shown = rows.filter { $0.matches(filter) && ((($0 as? any ChipRow)?.shown(in: active)) ?? true) }
-        let shownIds = shown.map(\.id)
+        // Rows on screen: a collapsed project's worktrees are not, so their selection is dropped.
+        let shownIds = visibleIds?(shown) ?? shown.map(\.id)
         VStack(spacing: 0) {
             ChipBar(chips: chips, selected: Binding(get: { active }, set: { filters.chip[section] = $0 }))
             // The table stays mounted so its sort order survives an empty filter result.

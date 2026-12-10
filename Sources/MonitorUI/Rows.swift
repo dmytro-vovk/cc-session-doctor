@@ -8,14 +8,16 @@ public struct Fact: Equatable, Identifiable, Sendable {
     public init(label: String, value: String) { self.label = label; self.value = value }
 }
 
-/// What the detail pane offers. Read-only: reveal in Finder or copy to the clipboard.
+/// What the detail pane offers. Read-only: reveal in Finder, open a terminal, or copy to the clipboard.
 public enum RowAction: Equatable, Identifiable, Sendable {
     case reveal(String, path: String)
     case copy(String, text: String)
+    /// Opens a terminal at the folder; the details pane draws it with a menu of the other terminals.
+    case shell(String, path: String)
 
     public var title: String {
         switch self {
-        case let .reveal(t, _), let .copy(t, _): t
+        case let .reveal(t, _), let .copy(t, _), let .shell(t, _): t
         }
     }
     public var id: String { title }
@@ -284,7 +286,7 @@ public struct WorktreeRow: Identifiable, Equatable, SortableRow, FilterableRow, 
         }
     }
 
-    public var searchText: [String] { [title, status, sizeText, modifiedText] }
+    public var searchText: [String] { [title, projectName, status, sizeText, modifiedText] }
 
     public func inChip(_ id: String) -> Bool {
         switch id {
@@ -310,7 +312,9 @@ public struct WorktreeRow: Identifiable, Equatable, SortableRow, FilterableRow, 
         ])
     }
 
-    public var actions: [RowAction] { [.reveal("Reveal in Finder", path: id), .copy("Copy path", text: id)] }
+    public var actions: [RowAction] {
+        [.reveal("Reveal in Finder", path: id), .shell("Open in Terminal", path: id), .copy("Copy path", text: id)]
+    }
 }
 
 public struct FolderRow: Identifiable, Equatable, SortableRow, FilterableRow, ChipRow {
