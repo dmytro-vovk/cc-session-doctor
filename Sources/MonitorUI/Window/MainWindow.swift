@@ -74,6 +74,7 @@ public struct MainWindow: View {
                 .inspectorColumnWidth(min: 240, ideal: Self.detailsWidth, max: 440)
         }
         .navigationTitle(section.title)
+        .background { subtitle }
         .toolbar { toolbar }
         .searchable(text: Binding(get: { filter }, set: { filters.text[section] = $0 }), placement: .toolbar, prompt: "Filter")
         .onAppear {
@@ -131,27 +132,28 @@ public struct MainWindow: View {
         .navigationSplitViewColumnWidth(min: 180, ideal: 200)
     }
 
+    /// The section summary for the subtitle (in Projects, the shown project's).
+    var summary: String? {
+        guard store.windowShown else { return nil }
+        if section == .projects {
+            return store.projectList().flatMap { ProjectRows.effectiveId(storedProject, in: $0) }
+                .flatMap { store.projectHeader($0)?.summary }
+        }
+        return Summaries.text(section, store.report)
+    }
+
+    /// Sets the window subtitle; ticks every second for the ages without rebuilding the page.
+    var subtitle: some View {
+        TimelineView(.periodic(from: clockStart, by: 1)) { ctx in
+            let scanAge = store.fullScanning && [.worktrees, .folders].contains(section)
+                ? store.lastFullScan.map { Fmt.duration(ctx.date.timeIntervalSince($0)) } : nil
+            Color.clear.navigationSubtitle(WindowSubtitle.text(
+                summary: summary, scanAge: scanAge,
+                updatedAgo: store.lastFastScan.map { Fmt.duration(ctx.date.timeIntervalSince($0)) }))
+        }
+    }
+
     @ToolbarContentBuilder var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            HStack(spacing: 6) {
-                Text(!store.windowShown ? ""
-                     : section == .projects
-                     ? (store.projectList().flatMap { ProjectRows.effectiveId(storedProject, in: $0) }
-                        .flatMap { store.projectHeader($0)?.summary } ?? "")
-                     : (Summaries.text(section, store.report) ?? "")).foregroundStyle(.secondary)
-                if store.fullScanning, [.worktrees, .folders].contains(section), let at = store.lastFullScan {
-                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        Text("· as of \(Fmt.duration(ctx.date.timeIntervalSince(at))) ago").foregroundStyle(.tertiary)
-                    }
-                }
-            }
-        }
-        ToolbarItem {
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                Text(store.lastFastScan.map { "updated \(Fmt.duration(ctx.date.timeIntervalSince($0))) ago" } ?? "")
-                    .font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
-            }
-        }
         ToolbarItem {
             Button { store.refreshFull() } label: {
                 if store.fullScanning { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
