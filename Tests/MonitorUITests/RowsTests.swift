@@ -133,7 +133,7 @@ func folderEntry(_ name: String, _ state: CwdState, size: Int64, cwd: String? = 
         broken.blockers = ["git_error"]
         let rows = Rows.worktrees(report(leftovers: leftovers([worktree("w1", safe: true, size: 10),
                                                               worktree("w2", safe: false, size: 900), broken])))
-            .sorted(using: WorktreeRow.defaultOrder)
+            .sorted(using: [ColumnComparator<WorktreeRow>(.size, order: .reverse)])
         #expect(rows.map(\.id) == ["/p/w2", "/p/w3", "/p/w1"])
         #expect(rows.map(\.status) == ["unpushed commits", "git error", "safe"])
         #expect(Chips.worktrees(rows) == [Chip(id: "all", title: "All", count: 3), Chip(id: "safe", title: "Safe", count: 1),

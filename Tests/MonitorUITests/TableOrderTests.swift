@@ -56,7 +56,7 @@ import Testing
         store.open(Route(.tasks))
         settle(host)
         #expect(orders.sessions == SessionRow.defaultOrder)
-        #expect(orders.worktrees == WorktreeRow.defaultOrder)
+        #expect(orders.worktrees == WorktreeNode.defaultOrder)
         _ = window
     }
 }

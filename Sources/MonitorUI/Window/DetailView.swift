@@ -1,3 +1,4 @@
+import AppKit
 import SessionMonitorCore
 import SwiftUI
 
@@ -36,7 +37,11 @@ struct DetailView: View {
             return Rows.health(r, now: now).first { $0.id == id }
                 .map { Selected(title: $0.folder, subtitle: $0.live ? "live" : nil, facts: $0.facts, actions: $0.actions) }
         case .worktrees:
-            return Rows.worktrees(r).first { $0.id == id }
+            let rows = Rows.worktrees(r)
+            if let g = WorktreeTree.group(id, in: rows) {
+                return Selected(title: g.name, subtitle: Fmt.plural(g.count, "worktree"), facts: g.facts, actions: [])
+            }
+            return rows.first { $0.id == id }
                 .map { Selected(title: $0.title, subtitle: $0.status, facts: $0.facts, actions: $0.actions) }
         case .folders:
             return Rows.folders(r).first { $0.id == id }
@@ -56,7 +61,7 @@ struct DetailView: View {
                         FactList(facts: s.facts)
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(s.actions) { a in
-                                Button(a.title) { run(a) }
+                                if case .shell = a { TerminalButton { run(a) } } else { Button(a.title) { run(a) } }
                                 if let n = note, n.matches(section: section, rowId: selectedId, actionId: a.id) {
                                     Text(n.text).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -92,6 +97,29 @@ struct DetailView: View {
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
             if note?.token == n.token { note = nil } // a newer note keeps its own full 3 s
+        }
+    }
+}
+
+/// "Open in <terminal>", with the other installed terminals in its menu; a pick from the menu is remembered.
+struct TerminalButton: View {
+    let open: () -> Void
+    @AppStorage(Terminals.defaultsKey) private var stored = ""
+
+    var body: some View {
+        let installed = Terminals.installed { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+        let current = Terminals.preferred(stored: stored, installed: installed)
+        let others = installed.filter { $0 != current }
+        let title = "Open in \(current?.name ?? "Terminal")"
+        if others.isEmpty {
+            Button(title, action: open)
+        } else {
+            Menu {
+                ForEach(others) { t in
+                    Button("Open in \(t.name)") { stored = t.bundleId; open() }
+                }
+            } label: { Text(title) } primaryAction: { open() }
+            .fixedSize()
         }
     }
 }
