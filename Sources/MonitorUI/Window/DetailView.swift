@@ -67,7 +67,7 @@ struct DetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else if section == .projects, let projectId, case .loaded(let doc)? = store.readme(for: projectId) {
-                ReadmeView(doc: doc)
+                ReadmeView(doc: doc).id(projectId) // another project's README starts at the top
             } else {
                 Text(Summaries.text(section, store.report) ?? "")
                     .foregroundStyle(.secondary)
