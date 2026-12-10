@@ -60,8 +60,9 @@ worktrees can be shown as rows or as one hint line from the gear menu. "Open win
 (⌘O) or any row opens the window: a sidebar (Projects, Sessions, Background tasks, Health,
 Worktrees, Transcript folders; Projects comes first), sortable tables with a filter that take any extra width
 when the window grows, and a details inspector on the right (about 300 pt; hide or show it
-from the toolbar) whose only actions are Reveal in Finder and Copy. In Projects, with no row selected, the inspector shows the project's README (README.md, README or README.markdown at the repo root, first 256 KB, rendered without fetching images). While the window is
+from the toolbar) whose actions are Reveal in Finder, Copy and, for a worktree, Open in Terminal. In Projects, with no row selected, the inspector shows the project's README (README.md, README or README.markdown at the repo root, first 256 KB, rendered without fetching images). While the window is
 open the app also has a Dock icon and a ⌘-Tab entry. Requires macOS 15.
+In Worktrees, worktrees sit under their project (count, total size, safe count); projects with a blocked worktree start expanded, and a worktree's details offer Open in Terminal (the last terminal picked from its menu, else Terminal).
 
 The Projects section has one entry per git repo (by the realpath of its root) found under
 the projects folder or reached from a session's cwd. Worktrees and their sessions sit under
