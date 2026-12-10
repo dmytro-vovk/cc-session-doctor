@@ -1,6 +1,8 @@
 # Notes
 
 ## Observed, not fixed
+- Sources/MonitorUI/Markdown.swift:106 — README inline code with double backticks (``Array<Element>``) still loses `<Element>`: the HTML-tag strip splits on single backticks (Codex re-review P2, 2026-12-10).
+- Sources/MonitorUI/Markdown.swift:43 — a multi-line `<!-- … -->` comment in a README shows its inner lines as text; only one-line comments are dropped.
 - Sources/SessionMonitorCore/SampleReports.swift:16,21 — sample Atlas session says 3 compactions but its compaction_churn flag says "23 compactions" (visible in the window snapshot on the site).
 - Tests/SessionMonitorCoreTests/FixRound5Tests.swift:218 comment gives the wrong reason for setting bits before enabling sparse (git clears skip-worktree on present files under sparse).
 
