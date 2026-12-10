@@ -22,6 +22,7 @@ public enum MarkdownBlocks {
         var item: (marker: String, depth: Int, lines: [String])?
         var code: [String]?
         var fence: Character = "`"
+        var fenceLength = 3
 
         func flush() {
             if !para.isEmpty { out.append(.paragraph(inline(para.joined(separator: " ")))); para = [] }
@@ -38,10 +39,12 @@ public enum MarkdownBlocks {
         for raw in src.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
             let t = raw.trimmingCharacters(in: .whitespaces)
             if var c = code {
-                if t.count >= 3, t.allSatisfy({ $0 == fence }) { endCode(c); code = nil } else { c.append(raw); code = c }
+                if t.count >= fenceLength, t.allSatisfy({ $0 == fence }) { endCode(c); code = nil } else { c.append(raw); code = c }
                 continue
             }
-            if t.hasPrefix("```") || t.hasPrefix("~~~") { flush(); fence = t.first!; code = []; continue }
+            if t.hasPrefix("```") || t.hasPrefix("~~~") {
+                flush(); fence = t.first!; fenceLength = t.prefix { $0 == fence }.count; code = []; continue
+            }
             if t.isEmpty { flush(); continue }
             if !quote.isEmpty, !t.hasPrefix(">") { flush() }
             if !table.isEmpty, !t.hasPrefix("|") { flush() }
@@ -99,9 +102,14 @@ public enum MarkdownBlocks {
     /// Inline Markdown of one block. Images become their alt text, HTML tags go, and only http, https and
     /// mailto links stay clickable (a relative link has nothing to open).
     public static func inline(_ s: String) -> AttributedString {
-        var text = s.replacing(/!\[([^\]]*)\]\([^)]*\)/) { String($0.output.1) }
-        text = text.replacing(/!\[([^\]]*)\]\[[^\]]*\]/) { String($0.output.1) }
-        text = text.replacing(/<\/?[A-Za-z][A-Za-z0-9]*(\s[^>]*)?\/?>/) { _ in "" }
+        // Only outside `code spans`: `Vec<T>` must keep its brackets. Odd pieces between backticks are code.
+        let text = s.split(separator: "`", omittingEmptySubsequences: false).enumerated().map { i, part in
+            guard i.isMultiple(of: 2) else { return String(part) }
+            return String(part)
+                .replacing(/!\[([^\]]*)\]\([^)]*\)/) { String($0.output.1) }
+                .replacing(/!\[([^\]]*)\]\[[^\]]*\]/) { String($0.output.1) }
+                .replacing(/<\/?[A-Za-z][A-Za-z0-9]*(\s[^>]*)?\/?>/) { _ in "" }
+        }.joined(separator: "`")
         let opts = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         var a = (try? AttributedString(markdown: text, options: opts)) ?? AttributedString(text)
         let dead = a.runs.compactMap { run -> Range<AttributedString.Index>? in

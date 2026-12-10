@@ -76,3 +76,20 @@ import Testing
         #expect(flat(MarkdownBlocks.parse("a [b](")) == ["p:a [b]("])
     }
 }
+
+@Suite struct MarkdownReviewFixTests {
+    func code(_ b: [MarkdownBlock]) -> [String] { b.compactMap { if case .code(let s) = $0 { s } else { nil } } }
+
+    @Test func aLongerFenceIsClosedOnlyByALongEnoughOne() {
+        let b = MarkdownBlocks.parse("````md\n```\ninner\n```\n````\nafter")
+        #expect(code(b) == ["```\ninner\n```"])
+        #expect(b.count == 2)
+    }
+
+    @Test func angleBracketsInsideInlineCodeAreKept() throws {
+        guard case .paragraph(let t) = try #require(MarkdownBlocks.parse("use `Vec<T>` and <b>bold</b>").first) else {
+            Issue.record("not a paragraph"); return
+        }
+        #expect(String(t.characters) == "use Vec<T> and bold")
+    }
+}
