@@ -2,6 +2,19 @@ import AppKit
 import Foundation
 import SessionMonitorCore
 
+/// A README parsed for the details pane.
+public struct ReadmeDoc: Equatable, Sendable {
+    public var fileName: String
+    public var truncated: Bool
+    public var blocks: [MarkdownBlock]
+    public init(_ r: Readme) { fileName = r.fileName; truncated = r.truncated; blocks = MarkdownBlocks.parse(r.text) }
+}
+
+public enum ReadmeState: Equatable {
+    case loading, missing
+    case loaded(ReadmeDoc)
+}
+
 public struct RemovalProgress: Equatable, Sendable {
     public var done: Int
     public var total: Int
@@ -14,7 +27,7 @@ public struct RemovalProgress: Equatable, Sendable {
 @MainActor
 public final class Store: ObservableObject {
     @Published public private(set) var report: Report? { didSet { projectsInputs &+= 1 } }
-    @Published public private(set) var inventory: ProjectInventory? { didSet { projectsInputs &+= 1 } }
+    @Published public private(set) var inventory: ProjectInventory? { didSet { projectsInputs &+= 1; readmeGen &+= 1 } }
     @Published public private(set) var fullScanning = false
     @Published public private(set) var lastFullScan: Date?
     @Published public private(set) var lastFastScan: Date?
@@ -356,5 +369,40 @@ public final class Store: ObservableObject {
         if p.hasPrefix("gone:") { p = ProjectRows.goneId } // gone projects share one page
         let page = pageMemo.flatMap { $0.inputs == projectsInputs && $0.id == p ? $0.page : nil } ?? projectPage(p, now: now)
         return page?.rows.lazy.flatMap { [$0] + $0.children }.first { $0.id == rowId }
+    }
+
+    // MARK: README of the selected project
+
+    /// Bumped with each new inventory (a full scan): cached READMEs are read again, once, when next asked for.
+    private var readmeGen = 0
+    /// Per project path. Not @Published: `objectWillChange` is sent only when a read changes what is shown.
+    private var readmeCache: [String: (gen: Int, state: ReadmeState)] = [:]
+    private var readmeTasks: [String: Task<Void, Never>] = [:]
+    /// Reads and parses one project's README; runs off the main actor. Replaced in tests.
+    var readmeLoader: @Sendable (String) -> ReadmeDoc? = { Readme.load(inProject: $0).map(ReadmeDoc.init) }
+
+    /// The README of a repo project for the details pane; nil for "No repo", gone and unknown projects.
+    /// Starts a read the first time a project is asked for, and once after each full scan; until it
+    /// finishes, the last value read (or `.loading`) is returned.
+    public func readme(for projectId: String) -> ReadmeState? {
+        guard let p = inventory?.projects.first(where: { $0.id == projectId }), p.kind == .repo, let dir = p.path else { return nil }
+        let entry = readmeCache[dir]
+        if entry?.gen != readmeGen, readmeTasks[dir] == nil { startReadme(dir) }
+        return entry?.state ?? .loading
+    }
+
+    /// The running read for a project folder (tests).
+    func readmeTask(forPath dir: String) -> Task<Void, Never>? { readmeTasks[dir] }
+
+    private func startReadme(_ dir: String) {
+        let gen = readmeGen, load = readmeLoader
+        readmeTasks[dir] = Task { [weak self] in
+            let doc = await Task.detached(priority: .utility) { load(dir) }.value
+            guard let self else { return }
+            self.readmeTasks[dir] = nil
+            let state: ReadmeState = doc.map { .loaded($0) } ?? .missing
+            if self.readmeCache[dir]?.state != state { self.objectWillChange.send() }
+            self.readmeCache[dir] = (gen, state)
+        }
     }
 }
