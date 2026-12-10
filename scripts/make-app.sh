@@ -4,8 +4,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release --product CCSessionMonitor
+# AppKit picks old or current behaviour by the SDK the binary records. SwiftPM records the deployment target (15.0)
+# there instead of the SDK, which runs the app in a compatibility mode where the details pane's scroll view takes the
+# toolbar inset twice and its buttons ignore clicks. Record the real SDK.
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+swift build -c release --product CCSessionMonitor \
+  -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$SDK_VERSION"
 BIN="$(swift build -c release --show-bin-path)/CCSessionMonitor"
+STAMPED="$(vtool -show-build "$BIN" | awk '$1 == "sdk" { print $2 }')"
+if [ "$STAMPED" != "$SDK_VERSION" ]; then
+  echo "error: $BIN records SDK $STAMPED, built with SDK $SDK_VERSION" >&2
+  exit 1
+fi
 VERSION="0.1.0"
 BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 APP="dist/CCSessionMonitor.app"
