@@ -1,13 +1,15 @@
 import SessionMonitorCore
 import SwiftUI
 
-/// Facts and read-only actions for the selected row; the section summary when nothing is
+/// Facts and read-only actions for the selected row; the section summary (in Projects, the project's README) when nothing is
 /// selected or the selected row is gone after a refresh.
 struct DetailView: View {
     @ObservedObject var store: Store
     let actions: Actions
     let section: SidebarSection
     let selectedId: String?
+    /// The project the Projects page shows; its README fills the pane when no row is selected.
+    let projectId: String?
     @State private var note: ActionNote?
     @State private var noteTimer: Task<Void, Never>?
 
@@ -64,6 +66,8 @@ struct DetailView: View {
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+            } else if section == .projects, let projectId, case .loaded(let doc)? = store.readme(for: projectId) {
+                ReadmeView(doc: doc).id(projectId) // another project's README starts at the top
             } else {
                 Text(Summaries.text(section, store.report) ?? "")
                     .foregroundStyle(.secondary)

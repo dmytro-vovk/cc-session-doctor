@@ -60,7 +60,7 @@ worktrees can be shown as rows or as one hint line from the gear menu. "Open win
 (⌘O) or any row opens the window: a sidebar (Projects, Sessions, Background tasks, Health,
 Worktrees, Transcript folders; Projects comes first), sortable tables with a filter that take any extra width
 when the window grows, and a details inspector on the right (about 300 pt; hide or show it
-from the toolbar) whose only actions are Reveal in Finder and Copy. While the window is
+from the toolbar) whose only actions are Reveal in Finder and Copy. In Projects, with no row selected, the inspector shows the project's README (README.md, README or README.markdown at the repo root, first 256 KB, rendered without fetching images). While the window is
 open the app also has a Dock icon and a ⌘-Tab entry. Requires macOS 15.
 
 The Projects section has one entry per git repo (by the realpath of its root) found under
@@ -89,6 +89,7 @@ and `CCSessionMonitor --snapshot out.png --sheet preview|results [--project <id>
 | `~/.claude/sessions/<pid>.json` + `kill(pid, 0)` | Live sessions. `status` is `idle` / `busy` / `waiting` (with `waitingFor`, e.g. `input needed`) in 2.1.334. Files whose PID is gone, or whose PID now belongs to a process started after the session (after its `startedAt`, or after the file's last write when that is missing), are reported as `staleSessionFiles`. A file that exists but cannot be read sets `stats.sessionsDirError`. |
 | `~/.claude/projects/*/<session>.jsonl` | Timestamps, cwd, token usage, compactions, background tasks. Subagents from `<session>/subagents/*.jsonl`. |
 | `git` in each `<repo>/.claude/worktrees/*` (one nested level too) | Leftover worktrees. Runs with `GIT_OPTIONAL_LOCKS=0`. Writes only when you confirm a removal in the Projects view: `git worktree remove` (after the folder is in the Trash), `git update-ref -d` and `git config --remove-section`, all with the repo's hooks off. |
+| `README.md` / `README` / `README.markdown` at a repo root | The selected project's README for the details pane; read only when shown, first 256 KB, kept in memory only. |
 
 It never kills anything and never stores transcript content. Apart from its own cache files, it changes files only when you confirm a removal in the Projects view's preview, and then it moves them to the Trash; nothing is deleted outright. It writes only its own cache file (app always, CLI with `--cache`). Output goes to stdout only; background-task labels are the first line of the command.
 

@@ -65,7 +65,8 @@ public struct MainWindow: View {
             .frame(minWidth: 420)
         }
         .inspector(isPresented: $showDetails) {
-            Group { if store.windowShown { DetailView(store: store, actions: actions, section: section, selectedId: selection) } }
+            Group { if store.windowShown { DetailView(store: store, actions: actions, section: section, selectedId: selection,
+                                                      projectId: section == .projects ? store.projectList().flatMap { ProjectRows.effectiveId(storedProject, in: $0) } : nil) } }
                 .inspectorColumnWidth(min: 240, ideal: Self.detailsWidth, max: 440)
         }
         .navigationTitle(section.title)
