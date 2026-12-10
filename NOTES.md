@@ -1,6 +1,9 @@
 # Notes
 
 ## Observed, not fixed
+
+- Sources/MonitorUI/Window/DetailView.swift:41 — a project row's details count all its worktrees, while the row itself counts only those shown under the chip/filter (Codex P2, 2026-12-10).
+- Sources/MonitorUI/Actions.swift openInTerminal — Alacritty (and possibly kitty/WezTerm) may ignore a folder passed as a document and open in ~; only Terminal and iTerm checked (Codex P2, 2026-12-10).
 - Sources/MonitorUI/Markdown.swift:106 — README inline code with double backticks (``Array<Element>``) still loses `<Element>`: the HTML-tag strip splits on single backticks (Codex re-review P2, 2026-12-10).
 - Sources/MonitorUI/Markdown.swift:43 — a multi-line `<!-- … -->` comment in a README shows its inner lines as text; only one-line comments are dropped.
 - Sources/SessionMonitorCore/SampleReports.swift:16,21 — sample Atlas session says 3 compactions but its compaction_churn flag says "23 compactions" (visible in the window snapshot on the site).
