@@ -142,7 +142,8 @@ func folderEntry(_ name: String, _ state: CwdState, size: Int64, cwd: String? = 
         let gitError = rows[1]
         #expect(!gitError.facts.contains { $0.label == "Uncommitted" || $0.label == "Branch" })
         #expect(gitError.facts.contains(Fact(label: "Git", value: "git error")))
-        #expect(rows[0].actions == [.reveal("Reveal in Finder", path: "/p/w2"), .copy("Copy path", text: "/p/w2")])
+        #expect(rows[0].actions == [.reveal("Reveal in Finder", path: "/p/w2"), .shell("Open in Terminal", path: "/p/w2"),
+                                         .copy("Copy path", text: "/p/w2")])
         #expect(rows[0].matches("unpushed"))
         #expect(Rows.worktrees(report()).isEmpty)
     }
