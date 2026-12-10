@@ -284,7 +284,7 @@ public struct WorktreeRow: Identifiable, Equatable, SortableRow, FilterableRow, 
         }
     }
 
-    public var searchText: [String] { [title, status, sizeText, modifiedText] }
+    public var searchText: [String] { [title, projectName, status, sizeText, modifiedText] }
 
     public func inChip(_ id: String) -> Bool {
         switch id {
