@@ -39,7 +39,7 @@ import Testing
         let saved = NSApp.appearance
         NSApp.appearance = NSAppearance(named: .darkAqua)
         defer { NSApp.appearance = saved }
-        let store = Store()
+        let store = isolatedStore()
         store.show(SampleReports.attention(now: now), inventory: SampleProjects.inventory(now: now))
         return Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: .sessions,
                                        selectedId: "101", projectId: nil)

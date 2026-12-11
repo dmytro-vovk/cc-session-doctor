@@ -20,7 +20,7 @@ import Testing
     }
 
     @Test func aRouteToAWorktreeOpensItsProject() {
-        let store = Store()
+        let store = isolatedStore()
         let report = SampleReports.attention(now: now)
         store.show(report)
         // "admin" has only safe worktrees, so it starts collapsed.
@@ -34,7 +34,7 @@ import Testing
     }
 
     @Test func expansionSurvivesCloseAndReopen() {
-        let store = Store()
+        let store = isolatedStore()
         let report = SampleReports.attention(now: now)
         store.show(report)
         let rows = Rows.worktrees(report)

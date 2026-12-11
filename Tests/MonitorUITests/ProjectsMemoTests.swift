@@ -13,7 +13,7 @@ import Testing
     let now = 1_796_400_000.0
 
     func loaded() -> (Store, String) {
-        let store = Store()
+        let store = isolatedStore()
         let inv = SampleProjects.inventory(now: now)
         store.show(SampleReports.attention(now: now), inventory: inv)
         return (store, inv.projects.first { $0.name == "shop" }!.id)

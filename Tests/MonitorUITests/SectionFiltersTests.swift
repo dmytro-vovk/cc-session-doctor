@@ -16,7 +16,7 @@ import Testing
     }
 
     @Test func switchingSectionKeepsEachSectionsFilterAndChip() {
-        let store = Store()
+        let store = isolatedStore()
         store.show(SampleReports.attention(now: now))
         let filters = SectionFilters()
         let host = NSHostingView(rootView: MainWindow(store: store, actions: SystemActions(), section: .sessions,
@@ -43,7 +43,7 @@ import Testing
     /// A chip that vanished while its section was not shown is dropped when the section shows again,
     /// not kept to come back on its own when the chip reappears.
     @Test func chipThatVanishedMeanwhileIsDroppedOnShow() {
-        let store = Store()
+        let store = isolatedStore()
         store.show(SampleReports.attention(now: now))
         let filters = SectionFilters()
         let host = NSHostingView(rootView: MainWindow(store: store, actions: SystemActions(), section: .health,
