@@ -43,5 +43,5 @@ for f in glob.glob('./*/*.jsonl'):
     subtok+=sum(u.get('input_tokens',0)+u.get('cache_read_input_tokens',0)+u.get('cache_creation_input_tokens',0)+u.get('output_tokens',0) for u in seen.values())
   inp=sum(u.get('input_tokens',0) for u in msgs.values());cr=sum(u.get('cache_read_input_tokens',0) for u in msgs.values());cc=sum(u.get('cache_creation_input_tokens',0) for u in msgs.values());o=sum(u.get('output_tokens',0) for u in msgs.values())
   if not msgs: continue
-  out.append(dict(proj=f.split('/')[1].replace('-Users-me-Projects-','')[:45],sid=sid[:8],hours=round(((t1 or 0)-(t0 or 0))/3600,1),turns=len(msgs),prompts=prompts,tok=inp+cr+cc+o,cache_write=cc,cache_read=cr,out=o,comp=comp,maxctx=maxctx,big=big,rereads=sum(v-1 for v in reads.values() if v>2),subagents=len(sub),subtok=subtok,top=tools.most_common(3),model=models.most_common(1)[0][0]))
+  out.append(dict(proj=re.sub(r'^-Users-.*?-Projects-','',f.split('/')[1])[:45],sid=sid[:8],hours=round(((t1 or 0)-(t0 or 0))/3600,1),turns=len(msgs),prompts=prompts,tok=inp+cr+cc+o,cache_write=cc,cache_read=cr,out=o,comp=comp,maxctx=maxctx,big=big,rereads=sum(v-1 for v in reads.values() if v>2),subagents=len(sub),subtok=subtok,top=tools.most_common(3),model=models.most_common(1)[0][0]))
 json.dump(out,open(os.path.expanduser('~/sess.json'),'w'))

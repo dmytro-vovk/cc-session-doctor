@@ -132,3 +132,4 @@
 - Sources/MonitorUI/Window/RemovalSheet.swift:68,133 — Escape does nothing in the done phase.
 - Sources/MonitorUI/Window/RemovalSheet.swift:104 — the failed-listing message names only the first failed worktree.
 - Sources/MonitorUI/Window/RemovalSheet.swift (previewRow) — the disclosure chevron is centred on a tall worktree row (with its ignored lines) rather than aligned with the title; rows are ~50 pt, so 6 items already scroll (seen in the build 235 snapshot).
+- Sources/CCSessionDoctor/main.swift:56 — `--snapshot … --window` draws the selected sidebar row as a solid black box and sidebar/detail text dark on dark, in either appearance; site/img/window-sessions.png needs re-taking once fixed.
