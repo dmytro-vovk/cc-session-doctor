@@ -120,6 +120,13 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         #expect(AgentViews.risk(["live_session"]) == "in_use")
         #expect(AgentViews.risk(["live_session", "unmerged_commits"]) == "work_at_risk")
         #expect(AgentViews.risk(["git_error"]) == "work_at_risk")
+        // Checks that could not run are not found work: their own class, below in_use.
+        #expect(AgentViews.risk(["submodules_not_checked"]) == "unverified")
+        // Unknown merge state may hide local-only commits (no upstream, no default ref): still work at risk.
+        #expect(AgentViews.risk(["merge_state_unknown"]) == "work_at_risk")
+        #expect(AgentViews.risk(["merge_state_unknown", "submodules_not_checked"]) == "work_at_risk")
+        #expect(AgentViews.risk(["submodules_not_checked", "uncommitted_changes"]) == "work_at_risk")
+        #expect(AgentViews.risk(["submodules_not_checked", "live_session"]) == "in_use")
     }
 
     @Test func unmergedJoin() {
@@ -135,6 +142,14 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         #expect(unknown.blockers == ["merge_state_unknown"] && unknown.unmerged == nil)
         #expect(join([fixBranch("other")]).blockers == ["merge_state_unknown"])
         #expect(join([fixBranch("b")], known: false).blockers == ["merge_state_unknown"])
+        // Commits already in the default branch cannot be lost, even if the upstream is gone or behind.
+        let pushedAway = join([fixBranch("b")], w: fixWT("w", branch: "b", blockers: ["unpushed_commits", "uncommitted_changes"]))
+        #expect(pushedAway.blockers == ["uncommitted_changes"] && pushedAway.unmerged == 0)
+        // The default branch is trivially "merged" into itself (no origin/HEAD): its unpushed commits still count.
+        let onMain = join([fixBranch("main", defaultLocal: true)], w: fixWT("w", branch: "main", blockers: ["unpushed_commits"]))
+        #expect(onMain.blockers == ["unpushed_commits"])
+        let stillAhead = join([fixBranch("b", merged: false, notIn: 2)], w: fixWT("w", branch: "b", blockers: ["unpushed_commits"]))
+        #expect(stillAhead.blockers == ["unpushed_commits", "unmerged_commits"])
         let detached = join([], w: fixWT("w", branch: nil))
         #expect(detached.blockers.isEmpty && detached.unmerged == nil)
     }
@@ -187,6 +202,14 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         let s = listed(try abandoned(ctx(projects: [p])))[0]
         #expect(reasons(s) == ["ended_worktree_left"])
         #expect(s["worktreeRisk"]?.stringValue == "safe")
+    }
+
+    @Test func endedWorktreeLeftWhenOnlyUnverified() throws {
+        let p = fixProject(sessions: [fixSession("E1", wt: "w", last: fixNow - 86400)],
+                           worktrees: [fixWT("w", blockers: ["submodules_not_checked"])])
+        let s = listed(try abandoned(ctx(projects: [p])))[0]
+        #expect(reasons(s) == ["ended_worktree_left"])
+        #expect(s["worktreeRisk"]?.stringValue == "unverified")
     }
 
     @Test func onlyNewestSessionInWorktree() throws {
@@ -311,25 +334,27 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         let p = fixProject(
             sessions: [fixSession("S1", wt: "risk", last: fixNow - 3600), fixSession("S0", wt: "risk", last: fixNow - 7200)],
             worktrees: [fixWT("safe"), fixWT("use", blockers: ["live_session"], live: true),
-                        fixWT("risk", branch: "feat", blockers: ["uncommitted_changes"], dirty: 2)],
+                        fixWT("risk", branch: "feat", blockers: ["uncommitted_changes"], dirty: 2),
+                        fixWT("sub", blockers: ["submodules_not_checked"])],
             branches: [fixBranch("merged1"), fixBranch("feat", merged: false, notIn: 4)])
         let c = ctx(projects: [p])
         let j = try AgentViews.worktreesAtRisk(c, project: nil, includeSafe: false)
         let w = j["worktrees"]?.arrayValue ?? []
-        #expect(w.compactMap { $0["risk"]?.stringValue } == ["work_at_risk", "in_use"])
+        #expect(w.compactMap { $0["risk"]?.stringValue } == ["work_at_risk", "in_use", "unverified"])
         #expect(w[0]["unmergedCommits"]?.doubleValue == 4)
         #expect(w[0]["lastSessionId"]?.stringValue == "S1")
         #expect(w[0]["sessionCount"]?.doubleValue == 2)
         #expect(w[0]["blockers"]?.arrayValue?.compactMap(\.stringValue) == ["uncommitted_changes", "unmerged_commits"])
         #expect(w[1]["lastSessionId"] == .null)
         let all = try AgentViews.worktreesAtRisk(c, project: nil, includeSafe: true)
-        #expect(all["worktrees"]?.arrayValue?.compactMap { $0["risk"]?.stringValue } == ["work_at_risk", "in_use", "safe"])
+        #expect(all["worktrees"]?.arrayValue?.compactMap { $0["risk"]?.stringValue } == ["work_at_risk", "in_use", "unverified", "safe"])
     }
 
     @Test func projectSummaryCounts() throws {
         let p = fixProject(
             sessions: [fixSession("L1", last: fixNow), fixSession("E1", wt: "risk", last: fixNow - 86400)],
-            worktrees: [fixWT("safe"), fixWT("use", blockers: ["live_session"]), fixWT("risk", blockers: ["uncommitted_changes"])],
+            worktrees: [fixWT("safe"), fixWT("use", blockers: ["live_session"]), fixWT("risk", blockers: ["uncommitted_changes"]),
+                        fixWT("sub", blockers: ["submodules_not_checked"])],
             branches: [fixBranch("merged1"), fixBranch("main", defaultLocal: true), fixBranch("feat", merged: false, notIn: 1)])
         let empty = fixProject("empty", branches: [])
         let j = try AgentViews.projectSummary(ctx(live: [fixLive("L1", age: 5)], projects: [empty, p]), project: nil)
@@ -339,7 +364,8 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         #expect(s["name"]?.stringValue == "app" && s["kind"]?.stringValue == "repo")
         #expect(s["liveSessions"]?.doubleValue == 1)
         #expect(s["abandonedSessions"]?.doubleValue == 1) // E1 only: L1 is busy-ish (5 s)
-        #expect(s["worktrees"]?["total"]?.doubleValue == 3)
+        #expect(s["worktrees"]?["total"]?.doubleValue == 4)
+        #expect(s["worktrees"]?["unverified"]?.doubleValue == 1)
         #expect(s["worktrees"]?["workAtRisk"]?.doubleValue == 1)
         #expect(s["worktrees"]?["inUse"]?.doubleValue == 1)
         #expect(s["worktrees"]?["safe"]?.doubleValue == 1)

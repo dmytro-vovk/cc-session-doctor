@@ -57,11 +57,17 @@ matched to an existing `WorktreeReport` by resolved path.
 
 **Risk** of a worktree, from its blockers (existing codes plus the two above):
 - `work_at_risk` if any of `uncommitted_changes`, `head_not_on_any_branch`, `unpushed_commits`,
-  `unmerged_commits`, `merge_state_unknown`, `submodules_not_checked`, `secret_like_ignored_files`,
+  `unmerged_commits`, `merge_state_unknown` (it may hide local-only commits), `secret_like_ignored_files`,
   `git_error`, `not_a_worktree`;
-- else `in_use` if any blocker remains (`live_session`, `live_sessions_unknown`,
-  `in_use_by_session`, `recently_active`, `locked`);
+- else `in_use` if any blocker other than `submodules_not_checked` remains (`live_session`,
+  `live_sessions_unknown`, `in_use_by_session`, `recently_active`, `locked`);
+- else `unverified` if `submodules_not_checked` (a check that could not run: nothing found, nothing
+  confirmed);
 - else `safe`.
+
+A branch whose tip is in the default branch drops `unpushed_commits` (added 2026-12-11): its commits
+cannot be lost, even when the upstream is gone or behind. Not the default branch itself
+(`isDefaultLocal`), which is trivially "merged" when the default ref falls back to local `main`.
 
 **Abandoned session reasons** (a session is listed when it has at least one):
 - `live_idle`: live, status `idle` or `waiting`, status age > `idle_hours` (default 24).
@@ -91,15 +97,15 @@ omitted. `idleSeconds`: live → status age; ended → now − lastActivity. Ord
 `ended_work_left` first, then by `idleSeconds` descending.
 
 ### `worktrees_at_risk`
-Args: `project?`, `include_safe?` (bool, default false: only `work_at_risk` and `in_use`).
+Args: `project?`, `include_safe?` (bool, default false: only `work_at_risk`, `in_use` and `unverified`).
 Result `worktrees[]`, each: `path, repo, project, branch, risk, blockers[], dirtyCount, upstream,
 ahead, unmergedCommits, secretLikeIgnored[], liveSession, lastSessionId, lastSessionActivity,
-sessionCount, ageDays, sizeBytes`. Order: `work_at_risk`, `in_use`, `safe`; within a group
+sessionCount, ageDays, sizeBytes`. Order: `work_at_risk`, `in_use`, `unverified`, `safe`; within a group
 oldest `lastSessionActivity` first (none first).
 
 ### `project_summary`
 Args: `project?`. Result `projects[]`: `name, path, kind (repo|gone|no_repo), liveSessions,
-abandonedSessions, worktrees {total, workAtRisk, inUse, safe}, unmergedBranches, removableBytes`.
+abandonedSessions, worktrees {total, workAtRisk, inUse, unverified, safe}, unmergedBranches, removableBytes`.
 `unmergedBranches`: branches not merged and not the default's local branch.
 `removableBytes`: `Project.removableBytes(LiveState)`. Projects with no sessions, worktrees and
 branches are left out. Ordered by `worktrees.workAtRisk + abandonedSessions` descending, then name.
