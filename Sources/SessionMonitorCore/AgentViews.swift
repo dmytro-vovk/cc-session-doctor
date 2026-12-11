@@ -181,8 +181,12 @@ public enum AgentViews {
         var r = records(c, ix, projects: projects, liveOnly: liveOnly, idleHours: idleHours).filter { !$0.reasons.isEmpty }
         if let days {
             let cutoff = c.now - days * 86400
-            // Unknown activity drops an ended session but keeps a live one (live sessions without a transcript row).
-            r = r.filter { $0.lastActivity.map { $0 >= cutoff } ?? $0.live }
+            // A live session without a transcript row has no last activity: its status age stands in for it,
+            // and with neither it is kept (unknown is not old). An ended one with unknown activity is dropped.
+            r = r.filter { rec in
+                let last = rec.lastActivity ?? (rec.live ? rec.idle.map { c.now - $0 } : nil)
+                return last.map { $0 >= cutoff } ?? rec.live
+            }
         }
         return r
     }

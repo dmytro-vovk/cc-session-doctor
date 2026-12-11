@@ -264,9 +264,28 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         #expect(ids(try abandoned(c, days: 1)).isEmpty)
     }
 
-    @Test func daysKeepsALiveSessionWhoseActivityIsUnknown() throws {
-        let c = ctx(live: [fixLive("L9")], projects: [fixProject()])
-        #expect(ids(try abandoned(c, days: 1)) == ["L9"])
+    @Test func daysUsesStatusAgeWhenALiveSessionsActivityIsUnknown() throws {
+        let c = ctx(live: [fixLive("L9")], projects: [fixProject()]) // idle 30 h, no transcript row
+        #expect(ids(try abandoned(c, days: 1)).isEmpty)
+        #expect(ids(try abandoned(c, days: 2)) == ["L9"])
+        var noAge = fixLive("L8"); noAge.statusAgeSeconds = nil
+        var stuck = TaskReport(id: "t", sessionId: "L8", sessionName: nil, cwd: nil, tool: "Bash", label: "x",
+                               startedAt: nil, ageSeconds: 9999, state: .stuck, outputPath: nil, outputBytes: nil,
+                               outputIdleSeconds: 9999, subagent: nil)
+        stuck.cwd = nil
+        #expect(ids(try abandoned(ctx(live: [noAge], tasks: [stuck], projects: [fixProject()]), days: 1)) == ["L8"])
+    }
+
+    @Test func emptyLiveCwdDoesNotOccupyTheServersOwnDirectory() throws {
+        let cwd = FileManager.default.currentDirectoryPath
+        let wt = WorktreeReport(path: cwd, repo: cwd, branch: nil, headOnBranch: true, dirtyCount: 1, upstream: nil,
+                                ahead: nil, ignoredCount: 0, secretLikeIgnored: [], sizeBytes: nil, ageDays: 0,
+                                liveSession: false, blockers: ["uncommitted_changes"])
+        let s = ProjectSession(id: "E5", title: nil, cwd: cwd, paths: [], bytes: 1, subagentCount: nil,
+                               lastActivity: fixNow - 3600, inWindow: true, worktree: cwd, flags: [])
+        let p = Project(id: "repo:\(cwd)", kind: .repo, name: "here", path: cwd, sessions: [s], worktrees: [wt])
+        let c = ctx(live: [fixLive("L7", cwd: "")], projects: [p])
+        #expect(ids(try abandoned(c, project: "here")) == ["E5"])
     }
 
     @Test func projectFilterAndUnknownProject() throws {
