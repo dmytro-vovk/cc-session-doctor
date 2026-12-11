@@ -126,7 +126,7 @@ raw token totals into limit percentages.
 2. Thresholds are a starting point; tune once the tool runs.
 3. Same-checkout concurrency numbers were rough (10-minute buckets, `-p`/SDK runs not excluded).
 4. Transcripts can contain secrets (keys, tokens) pasted or printed during a session: the tool
-   indexes metadata only and never copies transcript text.
+   caches metadata only; the CLI prints background-task labels (the command's first line).
 5. Cleanup actions in a public app vs personal only: not decided.
 
 ## Files here

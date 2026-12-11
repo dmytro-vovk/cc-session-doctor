@@ -54,5 +54,10 @@ if [ "${1:-}" = "--open" ]; then
     pgrep -f '[C]CSessionDoctor.app/Contents/MacOS/CCSessionDoctor' >/dev/null || break
     sleep 0.25
   done
+  # Opening while the old copy still runs would only bring that copy forward.
+  if pgrep -f '[C]CSessionDoctor.app/Contents/MacOS/CCSessionDoctor' >/dev/null; then
+    echo "the running CCSessionDoctor did not quit; quit it and open $APP" >&2
+    exit 1
+  fi
   open "$APP"
 fi
