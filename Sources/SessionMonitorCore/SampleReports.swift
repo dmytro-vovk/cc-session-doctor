@@ -13,7 +13,7 @@ public enum SampleReports {
             LiveSessionReport(pid: pid, sessionId: id, name: name, cwd: cwd, entrypoint: "cli", status: status,
                               waitingFor: waitingFor, statusAgeSeconds: age, startedAt: now - 100_000, version: "2.1.334",
                               transcriptFound: true, lastActivity: now - age, activeSeconds: 9_000,
-                              maxContextTokens: context, compactions: flags.isEmpty ? 0 : 3,
+                              maxContextTokens: context, compactions: flags.contains { $0.kind == "compaction_churn" } ? 23 : 0,
                               openBackgroundTasks: tasks, flags: flags,
                               transcriptPath: "/Users/me/.claude/projects/\(id).jsonl")
         }
@@ -134,7 +134,11 @@ public enum SampleProjects {
             worktrees: wts.filter { $0.path.hasPrefix(shop + "/") },
             branches: [branch("main", merged: true, def: true, out: shop), branch("old-export", merged: true),
                        branch("develop", merged: true, upstream: true), branch("fresh", merged: true, noOwn: true),
-                       branch("vat-rates", merged: false, notIn: 4)],
+                       branch("vat-rates", merged: false, notIn: 4),
+                       // The worktrees' own branches, so their rows show real merge state.
+                       branch("claude/search-filters", merged: false, out: shop + "/.claude/worktrees/search-filters", notIn: 3),
+                       branch("claude/numbers", merged: false, out: shop + "/.claude/worktrees/numbers", notIn: 1),
+                       branch("claude/price-rounding", merged: true, out: shop + "/.claude/worktrees/price-rounding")],
             folders: [FolderInventory(name: "-Users-me-Projects-shop--claude-worktrees-tax-fix", path: "/Users/me/.claude/projects/-Users-me-Projects-shop--claude-worktrees-tax-fix",
                                       sessions: [FolderSession(id: "s-tax", path: "/Users/me/.claude/projects/t/s-tax.jsonl", cwd: shop + "/.claude/worktrees/tax-fix",
                                                                cwdState: .gone, bytes: 96 << 20, lastModified: now - 86_400 * 20)],

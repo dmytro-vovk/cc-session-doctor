@@ -45,7 +45,7 @@
   <nav aria-label="Primary">
     <a href="#cleanup">Cleanup</a>
     <a href="#stuck">Stuck tasks</a>
-    <a href="#cost">Health</a>
+    <a href="#cost">Long sessions</a>
     <a href="#agents">CLI &amp; MCP</a>
     <a href="#setup">Get it</a>
   </nav>
@@ -55,7 +55,51 @@
 
 <section class="hero">
   <h1>What did my Claude Code sessions leave behind?</h1>
-  <p class="lede">Parallel sessions leave worktrees, branches and gigabytes of transcripts behind, and it's hard to tell which still hold work. Meanwhile a background task that stopped printing an hour ago keeps running. CC Session Doctor finds what is stuck, which sessions ran long or bloated, and which leftovers you can remove without losing work, then cleans them up after a preview.</p>
+  <p class="lede">Every parallel session leaves a worktree, a branch and a transcript. Weeks later you have gigabytes of them and no idea which still hold uncommitted or unmerged work. CC Session Doctor checks each one, tags it safe or not, and clears out the safe ones once you've seen the list.</p>
+
+  <figure class="window hero-shot">
+    <img class="shot" src="img/window-projects.png" width="2200" height="1384" alt="The Projects view for a repository named shop: live sessions, one worktree tagged safe and two with commits not in main, branches tagged merged, no own commits or 4 not in main, each removable row with a checkbox.">
+    <figcaption>One page per repository: what is live, what holds work, and what is safe to remove.</figcaption>
+  </figure>
+
+  <ul class="points">
+    <li>Leftover worktrees, merged branches and transcripts of ended sessions, each tagged with what it holds. You see what every item loses before anything is removed.</li>
+    <li>It also flags background tasks that stopped producing output, and sessions that grew too long or kept compacting.</li>
+    <li>The same report from the <code>ccsd</code> command, and a read‑only MCP server so an agent can check which worktrees hold work before it starts.</li>
+  </ul>
+
+  <div class="cta">
+    <a class="button primary" href="#setup">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Build it from source</span>
+    </a>
+    <a class="button" href="#cleanup">See the cleanup</a>
+  </div>
+  <p class="fine">macOS 15+ · menu bar app plus the <code>ccsd</code> command · reads local files only, no network · files go to the Trash and merged branches are deleted only after you confirm a preview · never kills a process</p>
+</section>
+
+<section id="cleanup" class="section">
+  <h2>Clean up without losing work</h2>
+  <p>The Projects view puts each repository on one page: its live sessions, worktrees, branches, transcripts and README, with sizes, and tags for what holds work and what is safe to remove.</p>
+
+  <div class="pair">
+    <figure>
+      <img class="shot sheet" src="img/sheet-preview.png" width="1040" height="966" alt="The confirmation sheet: remove 7 items, 467 MB, with one row per item saying what it loses; the worktree row lists its ignored files, .build and coverage, and its merged branch follows it.">
+      <figcaption>Rows you can remove get a checkbox. “Select all safe” ticks safe worktrees, merged branches that track no remote branch, and the file history and task output of ended sessions; never transcripts or folders. The preview then says what each item loses, including a worktree's ignored files.</figcaption>
+    </figure>
+  </div>
+
+  <h3>What counts as safe</h3>
+  <p>A worktree is offered for removal only if removing it loses nothing: no uncommitted changes, every commit on a branch that stays, nothing waiting to be pushed, and no session using it. Anything else is blocked and says why. A branch merged into the default branch says “merged” (or “no own commits” if it never had any); one with work outside it says how many commits are not in main.</p>
+  <p class="fine">In full, a worktree under <code>.claude/worktrees</code> is blocked by uncommitted changes, a HEAD no branch contains, commits its upstream lacks, a live session in it, <code>.env</code>‑like ignored files, submodules, git activity in the last 30 minutes, or a lock.</p>
+
+  <h3>Preview, then the Trash</h3>
+  <p>Tick worktrees, merged branches, transcripts of ended sessions, the file history and task output of ended sessions, and folders of projects that no longer exist. The preview lists what each one loses. Only when you confirm does it move them to the Trash, run <code>git worktree remove</code> to drop git's record of a worktree once its folder is in the Trash, and delete a merged branch at the tip the preview showed, with its <code>branch.&lt;name&gt;</code> settings. Each item is checked again right before its step and skipped if anything changed; afterwards a list shows what moved and what was skipped.</p>
+</section>
+
+<section id="stuck" class="section">
+  <h2>Catch the background task that hung</h2>
+  <p>A test run or a build that stops printing doesn't fail; it just sits there while the session waits on it. The menu bar icon counts stuck tasks and the sessions waiting on you; the popover lists the waiting sessions, then the stuck tasks, and says “All clear” when there is nothing. Click a row, or press ⌘O, for the full window.</p>
 
   <figure class="demo" aria-labelledby="demo-caption">
     <div class="menubar" aria-hidden="true">
@@ -69,49 +113,6 @@
     <figcaption id="demo-caption">Two bubbles while nothing needs you. When a session waits for your input or a background task stalls, the icon changes and shows how many.</figcaption>
   </figure>
 
-  <ul class="points">
-    <li><strong>Clean up without losing work.</strong> Leftover worktrees, merged branches and the transcripts of ended sessions, each tagged with what it holds and previewed before anything moves; files go to the Trash.</li>
-    <li><strong>Catch the task that hung.</strong> Background tasks, subagents' included, with no new output for half an hour, counted in your menu bar.</li>
-    <li><strong>See what costs you.</strong> Sessions from the last two weeks that ran for hours, sent huge contexts or kept compacting.</li>
-    <li><strong>Ask from a script or an agent.</strong> The same report from the <code>ccsd</code> command, as text or JSON, and a read-only MCP server that tells an agent which worktrees hold work.</li>
-  </ul>
-
-  <div class="cta">
-    <a class="button primary" href="#setup">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Build it from source</span>
-    </a>
-    <a class="button" href="#cleanup">See the cleanup</a>
-  </div>
-  <p class="fine">macOS 15+ · menu bar app plus the <code>ccsd</code> command · reads local files only, no network · moves things to the Trash only when you confirm a preview, never kills anything</p>
-</section>
-
-<section id="cleanup" class="section">
-  <h2>Clean up without losing work</h2>
-  <p>The Projects view puts each repository on one page: its live sessions, worktrees, branches, transcripts and README, with sizes, and tags for what holds work and what is safe to remove.</p>
-
-  <div class="pair">
-    <figure>
-      <img class="shot" src="img/window-projects.png" width="2200" height="1384" alt="The Projects view for a repository named shop: live sessions, one worktree tagged safe and two tagged merge unknown, branches tagged merged, no own commits or 4 not in main, and transcripts with their sizes, each removable one with a checkbox.">
-      <figcaption>One page per repository. Rows you can remove get a checkbox; “Select all safe” ticks only the ones that lose no work.</figcaption>
-    </figure>
-    <figure>
-      <img class="shot sheet" src="img/sheet-preview.png" width="1040" height="966" alt="The confirmation sheet: remove 6 items, 467 MB, with one row per item saying what it loses; the worktree row lists its ignored files, .build and coverage.">
-      <figcaption>The preview says what each item loses, including a worktree's ignored files.</figcaption>
-    </figure>
-  </div>
-
-  <h3>What counts as safe</h3>
-  <p>A worktree under <code>.claude/worktrees</code> is safe to remove only when nothing blocks it: no uncommitted changes, a HEAD that some branch contains, no commits its upstream lacks, no live session in it, no <code>.env</code>‑like ignored files, no submodules to check, no git activity in the last 30 minutes and no lock. A branch merged into the default branch says “merged” (or “no own commits” if it never had any); one with work outside it says how many commits are not in main.</p>
-
-  <h3>Preview, then the Trash</h3>
-  <p>Tick worktrees, merged branches, transcripts of ended sessions, the file history and task output of ended sessions, and folders of projects that no longer exist. The preview lists what each one loses. Only when you confirm does it move them to the Trash, run <code>git worktree remove</code> for a worktree whose folder is already there, and delete a merged branch at the tip the preview showed, with its <code>branch.&lt;name&gt;</code> settings. Each item is checked again right before its step and skipped if anything changed; afterwards a list shows what moved and what was skipped.</p>
-</section>
-
-<section id="stuck" class="section">
-  <h2>Catch the background task that hung</h2>
-  <p>A test run or a build that stops printing doesn't fail; it just sits there while the session waits on it. The menu bar icon counts stuck tasks and the sessions waiting on you, and the popover lists them, longest wait first; when there is nothing, it says “All clear”. Click a row, or press ⌘O, for the full window.</p>
-
   <div class="split">
     <img class="shot popover" src="img/popover-attention.png" width="640" height="394" alt="The popover: one session waiting on a permission prompt for 4 minutes, and one stuck background task, make e2e, whose output has been idle for 42 minutes.">
     <ul class="features">
@@ -121,7 +122,7 @@
       </li>
       <li>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M12 8.5v3M12 14.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-        <div><strong>A session needs you.</strong> Waiting on a permission or a question: which session, which folder or worktree it runs in, and for how long. (<a href="https://ccusagestats.app/">cc-usage-stats</a> shows these too, next to your usage limits.)</div>
+        <div><strong>A session needs you.</strong> Waiting on a permission or a question: which session, which folder or worktree it runs in, and for how long. If that is all you need, <a href="https://ccusagestats.app/">cc-usage-stats</a> already shows it next to your usage limits; here it sits beside the stuck tasks, so one list covers everything that is blocked.</div>
       </li>
       <li>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
@@ -132,8 +133,8 @@
 </section>
 
 <section id="cost" class="section">
-  <h2>Know which sessions cost you</h2>
-  <p>Long, bloated sessions eat your usage limit and get worse as they go. Health flags mark sessions from the last two weeks that ran over 8 active hours, sent more than 800K tokens of context in one request, compacted twice or more, re-cached over 200K tokens at once, leaned on subagents more than the main thread, or left a task stuck. For an ended one, copy its resume command from the detail pane.</p>
+  <h2>Spot sessions that grew too big</h2>
+  <p>Long, bloated sessions eat your usage limit and get worse as they go. Health flags mark sessions from the last two weeks that ran over 8 active hours, sent more than 800K tokens of context in one request, compacted twice or more, rebuilt over 200K tokens of prompt cache in one request, leaned on subagents more than the main thread, or left a task stuck. Each turn of a bloated session sends its whole context again, so a fresh session is usually cheaper; for an ended one, copy its resume command from the detail pane.</p>
 
   <figure class="window">
     <img class="shot" src="img/window-sessions.png" width="2200" height="1384" alt="The window: a sidebar with Projects, Sessions, Background tasks, Health, Worktrees and Transcript folders; a sortable table of live sessions with status, context size and flags; and a detail pane for the selected session.">
@@ -162,7 +163,7 @@ Health flags (last 14 days)
 Leftover worktrees: 7 (2.23 GB), safe to remove: 3 (940 MB)
   …</code></pre>
   <ul class="flags">
-    <li><code>ccsd --json</code> the full report, <code>schemaVersion 1</code></li>
+    <li><code>ccsd --json</code> the full report as versioned JSON</li>
     <li><code>ccsd --no-leftovers</code> skip the worktree and folder inventory</li>
     <li><code>ccsd --days 3</code> a shorter health window (default 14)</li>
     <li><code>ccsd --cache</code> reuse and update the app's transcript cache</li>
@@ -175,7 +176,7 @@ Leftover worktrees: 7 (2.23 GB), safe to remove: 3 (940 MB)
 
 <section id="safety" class="section">
   <h2>What it touches</h2>
-  <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in leftover worktrees with optional locks off. It never kills anything and makes no network requests. When it cannot tell which sessions are live, it says so and skips removing worktrees, transcripts and folders.</p>
+  <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in leftover worktrees without taking git's locks. It never kills anything and makes no network requests. When it cannot tell which sessions are live, it says so and skips removing worktrees, transcripts and folders.</p>
   <p>Besides the app's own preferences (popover options, the window's section and size), the only file it writes on its own is its transcript cache in <code>~/Library/Caches/cc-session-doctor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
 </section>
 
@@ -185,7 +186,7 @@ Leftover worktrees: 7 (2.23 GB), safe to remove: 3 (940 MB)
   <ol class="steps">
     <li><span>1</span><div>On macOS 15 or later with Swift 6, build the CLI: <code>swift build -c release</code>, then run <code>.build/release/ccsd</code>.</div></li>
     <li><span>2</span><div>Build and start the menu bar app: <code>scripts/make-app.sh --open</code>. It writes <code>dist/CCSessionDoctor.app</code>, ad‑hoc signed; copy it to Applications to keep it.</div></li>
-    <li><span>3</span><div>The first full scan reads every transcript from the last two weeks: about five seconds for 5.5 GB. After that the cache keeps a scan to about 50–130 ms, and it is loaded at launch in about 0.3 s, so a restart doesn't start over.</div></li>
+    <li><span>3</span><div>The first full scan reads every transcript from the last two weeks: about five seconds for 5.5 GB. After that the cache keeps a scan to about 50–130 ms, and it is loaded at launch in about 0.3 s, so a restart doesn't start over (measured on one machine).</div></li>
   </ol>
 </section>
 
