@@ -1,6 +1,8 @@
 # Notes
 
 ## Observed, not fixed
+- Sources/MonitorUI/Window/MainWindow.swift:14 — `@AppStorage` and FrameAutosave write to UserDefaults.standard when UI tests host MainWindow without `.defaultAppStorage` (Gemini, 2026-12-11).
+- Tests/MonitorUITests/IsolatedStore.swift:21 — the guard does not catch `MonitorUI.Store()` or `.init()` spellings; temp roots are not removed (Fable, 2026-12-11).
 - Sources/MonitorUI/Store.swift:74 — the app's projects folder is fixed to ~/Projects; no setting (Fable whole-project review, 2026-12-11).
 - Sources/MonitorUI/RemovalSheet.swift:87 / Sources/SessionMonitorCore/Remover.swift:201 — the ignored-files list is not re-checked right before the move; files ignored after the preview are not shown (Fable, 2026-12-11).
 - Sources/SessionMonitorCore/Remover.swift:213 — a worktree's git admin dir may be removed outright rather than via the Trash (plausible, not reproduced; Fable, 2026-12-11).
