@@ -237,3 +237,17 @@ p { margin: 0 0 1em; }
 .term .red { color: var(--red); font-weight: 600; }
 .flags { margin: 0; padding-left: 1.2em; color: var(--muted); }
 .flags li { margin: 4px 0; }
+
+/* Hero: four outcomes under the demo */
+.points { list-style: none; margin: 0 0 28px; padding: 0; display: grid; gap: 10px; max-width: 40em; }
+.points li { color: var(--muted); padding-left: 1.4em; position: relative; }
+.points li::before { content: "→"; position: absolute; left: 0; color: var(--text); }
+.points strong { color: var(--text); font-weight: 650; }
+
+/* Cleanup: the Projects page and the preview side by side */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; margin: 28px 0 0; }
+.pair figure { margin: 0; }
+.pair .shot { width: 100%; border: 1px solid var(--rule); }
+.pair .shot.sheet { max-width: 520px; }
+.pair figcaption { margin-top: 10px; color: var(--muted); font-size: 0.95rem; }
+.section h3 { font-size: 1.15rem; margin: 32px 0 8px; }
