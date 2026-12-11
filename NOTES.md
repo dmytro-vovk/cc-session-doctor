@@ -2,6 +2,7 @@
 
 ## Observed, not fixed
 
+- Sources/SessionMonitorCore/MCPServer.swift:103 days description — an idle/waiting live session with neither activity nor status age is kept, which the text doesn't spell out; the code comment at AgentViews.swift:184 says "without a transcript row" where the code keys on unknown lastActivity (Fable P2 wording, 2026-12-11).
 - Sources/SessionMonitorCore/Scanner.swift:255 — liveCwds keeps an empty live cwd, which resolves to the process's cwd; under `ccsm --mcp-server` started inside a worktree that worktree would read as live_session (Gemini, out of scope, 2026-12-11).
 - Sources/SessionMonitorCore/JSONValue.swift:78 — JSON-RPC numeric ids above 2^53 lose precision (stored as Double); real clients use small ids (Codex P2, 2026-12-11).
 - Sources/SessionMonitorCore/MCPServer.swift handle — `jsonrpc` other than "2.0" is accepted, not rejected with -32600 (Codex P2, 2026-12-11).

@@ -80,7 +80,7 @@ Optional `project` argument on every tool except `get_item`: matches a project's
 ### `abandoned_sessions`
 Args: `project?`, `idle_hours?` (number > 0, default 24), `days?` (number > 0: only sessions,
 live ones included, whose last activity is within that many days; a live session with no
-transcript row uses its status age when its status is `idle` or `waiting`, and is otherwise kept
+known last activity uses its status age when its status is `idle` or `waiting`, and is otherwise kept
 (unknown is not old); so such a session never meets both `live_idle` and `days` when
 `days * 24 <= idle_hours`; default: no limit).
 Result `sessions[]`, each:
