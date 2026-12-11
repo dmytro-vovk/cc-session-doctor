@@ -2,6 +2,13 @@
 
 ## Observed, not fixed
 
+- Sources/SessionMonitorCore/MCPServer.swift:103 days description — an idle/waiting live session with neither activity nor status age is kept, which the text doesn't spell out; the code comment at AgentViews.swift:184 says "without a transcript row" where the code keys on unknown lastActivity (Fable P2 wording, 2026-12-11).
+- Sources/SessionMonitorCore/Scanner.swift:255 — liveCwds keeps an empty live cwd, which resolves to the process's cwd; under `ccsm --mcp-server` started inside a worktree that worktree would read as live_session (Gemini, out of scope, 2026-12-11).
+- Sources/SessionMonitorCore/JSONValue.swift:78 — JSON-RPC numeric ids above 2^53 lose precision (stored as Double); real clients use small ids (Codex P2, 2026-12-11).
+- Sources/SessionMonitorCore/MCPServer.swift handle — `jsonrpc` other than "2.0" is accepted, not rejected with -32600 (Codex P2, 2026-12-11).
+- Sources/SessionMonitorCore/Leftovers.swift Run.out — git/du children inherit stdin; under `ccsm --mcp-server` that is the JSON-RPC pipe. No current git call reads stdin; set standardInput = nullDevice (Fable P2, 2026-12-11).
+- Sources/SessionMonitorCore/AgentViews.swift projectSummary — `removableBytes` uses `safeToRemove`, which ignores merge state, so a worktree at risk only through unmerged_commits/merge_state_unknown still counts as removable (Fable P2, spec-level, 2026-12-11).
+- Tests/MonitorUITests/BatchCTests.swift:53 CacheSaveTests.aFullScanWithNothingNewDoesNotRewriteTheCache — flaky under full-suite load (10 s deadline on the Store's full scan); passes alone (seen 2026-12-11).
 - Sources/MonitorUI/WorktreeTree.swift WorktreeGroup.facts — a project with no safe worktree shows "Safe 0 · Zero KB"; "0" alone would read better (seen on screen 2026-12-10).
 - Sources/MonitorUI/Window/DetailView.swift:41 — a project row's details count all its worktrees, while the row itself counts only those shown under the chip/filter (Codex P2, 2026-12-10).
 - Sources/MonitorUI/Actions.swift openInTerminal — Alacritty (and possibly kitty/WezTerm) may ignore a folder passed as a document and open in ~; only Terminal and iTerm checked (Codex P2, 2026-12-10).

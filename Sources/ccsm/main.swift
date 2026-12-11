@@ -2,7 +2,7 @@ import Foundation
 import SessionMonitorCore
 
 let usage = """
-usage: ccsm [--scan] [--json] [--days N] [--claude-dir DIR] [--projects-dir DIR] [--no-leftovers]
+usage: ccsm [--scan] [--json] [--days N] [--claude-dir DIR] [--projects-dir DIR] [--no-leftovers] [--mcp-server]
 
 Read-only scan of Claude Code sessions: live sessions, sessions waiting on you,
 open background tasks, session health flags, leftover worktrees and transcripts.
@@ -14,6 +14,7 @@ open background tasks, session health flags, leftover worktrees and transcripts.
   --no-leftovers     skip the worktree and transcript-folder inventory (faster)
   --cache            reuse and update the transcript cache the menu bar app keeps
                      (~/Library/Caches/cc-session-monitor; offsets and counters, no text)
+  --mcp-server       run a read-only MCP server on stdin/stdout (see README)
   --bench            cold scan, warm scan, save, reload and scan again; print timings
 """
 
@@ -29,6 +30,7 @@ var claudeDir = home.appendingPathComponent(".claude")
 var projectsDir = home.appendingPathComponent("Projects")
 var leftovers = true
 var bench = false
+var mcpServer = false
 var useCache = false
 var args = CommandLine.arguments.dropFirst()
 @MainActor func value(_ flag: String) -> String {
@@ -46,12 +48,27 @@ while let a = args.popFirst() {
     case "--projects-dir": projectsDir = URL(fileURLWithPath: (value(a) as NSString).expandingTildeInPath)
     case "--no-leftovers": leftovers = false
     case "--bench": bench = true
+    case "--mcp-server": mcpServer = true
     case "--cache": useCache = true
     case "-h", "--help": print(usage); exit(0)
     default: fail("unknown argument \(a)")
     }
 }
 guard FileManager.default.fileExists(atPath: claudeDir.path) else { fail("no such directory: \(claudeDir.path)") }
+
+if mcpServer {
+    let cache = TranscriptCache()
+    cache.load(from: TranscriptCache.defaultURL) // read only: never saved or pruned here
+    let server = MCPServer(scan: {
+        var o = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: days,
+                            now: Date().timeIntervalSince1970, includeLeftovers: true)
+        o.includeProjects = true
+        o.cache = cache
+        return Scanner.scan(o)
+    })
+    server.serve(input: .standardInput, output: .standardOutput)
+    exit(0)
+}
 
 /// Physical footprint in MB (what Activity Monitor shows as Memory).
 func footprintMB() -> Int {
