@@ -113,9 +113,11 @@ Abandoned reasons: `live_idle` (live, idle or waiting longer than `idle_hours`),
 activity and the worktree is `work_at_risk`), `ended_worktree_left` (same, worktree not at risk).
 
 Worktree risk: `work_at_risk` (any of `uncommitted_changes`, `head_not_on_any_branch`,
-`unpushed_commits`, `unmerged_commits`, `merge_state_unknown`, `submodules_not_checked`,
-`secret_like_ignored_files`, `git_error`, `not_a_worktree`), else `in_use` (`live_session`,
-`live_sessions_unknown`, `in_use_by_session`, `recently_active`, `locked`), else `safe`.
+`unpushed_commits`, `unmerged_commits`, `secret_like_ignored_files`, `git_error`, `not_a_worktree`),
+else `in_use` (`live_session`, `live_sessions_unknown`, `in_use_by_session`, `recently_active`,
+`locked`), else `unverified` (only checks that could not run: `submodules_not_checked`,
+`merge_state_unknown`), else `safe`. A branch already in the default branch has no
+`unpushed_commits`: its commits are kept even when its upstream is gone.
 
 Privacy: metadata only. No transcript text or transcript paths; the one exception is a stuck
 task's `label`, which is the first line of its command.

@@ -102,7 +102,7 @@ public final class MCPServer: @unchecked Sendable {
               "idle_hours": ("number", "Hours a live session must be idle to count (default 24)"),
               "days": ("number", "Only sessions with activity in the last N days, live ones included; an idle or waiting live session with no known activity uses its status age, any other live session with none is kept; default: no limit")]),
         tool("worktrees_at_risk",
-             "Git worktrees under .claude/worktrees with risk class work_at_risk, in_use or safe, and the blockers behind it.",
+             "Git worktrees under .claude/worktrees with risk class work_at_risk, in_use, unverified (a check could not run: submodules, merge state) or safe, and the blockers behind it.",
              ["project": projectArg,
               "include_safe": ("boolean", "Also list safe worktrees (default false)")]),
         tool("project_summary",

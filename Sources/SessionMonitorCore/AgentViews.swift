@@ -21,22 +21,27 @@ public enum AgentViews {
     // MARK: Rules
 
     static let workBlockers: Set<String> = ["uncommitted_changes", "head_not_on_any_branch", "unpushed_commits",
-        "unmerged_commits", "merge_state_unknown", "submodules_not_checked", "secret_like_ignored_files",
-        "git_error", "not_a_worktree"]
+        "unmerged_commits", "secret_like_ignored_files", "git_error", "not_a_worktree"]
 
+    /// Checks that could not run: nothing was found, but nothing was confirmed either.
+    static let unverifiedBlockers: Set<String> = ["submodules_not_checked", "merge_state_unknown"]
+
+    /// work_at_risk (work found) > in_use > unverified (a check could not run) > safe.
     static func risk(_ b: [String]) -> String {
         if b.contains(where: workBlockers.contains) { return "work_at_risk" }
-        return b.isEmpty ? "safe" : "in_use"
+        if b.contains(where: { !unverifiedBlockers.contains($0) }) { return "in_use" }
+        return b.isEmpty ? "safe" : "unverified"
     }
 
-    /// Existing blockers plus unmerged_commits / merge_state_unknown (spec "Unmerged").
+    /// Existing blockers plus unmerged_commits / merge_state_unknown (spec "Unmerged"). A branch already in the
+    /// default branch drops unpushed_commits: its commits cannot be lost, even when its upstream is gone or behind.
     static func worktreeBlockers(_ w: WorktreeReport, branches: [BranchInfo], branchesKnown: Bool) -> (blockers: [String], unmerged: Int?) {
         var b = w.blockers
         guard let name = w.branch else { return (b, nil) } // detached: head_not_on_any_branch covers it
         guard branchesKnown, let info = branches.first(where: { $0.name == name }) else {
             b.append("merge_state_unknown"); return (b, nil)
         }
-        if info.merged { return (b, 0) }
+        if info.merged { return (b.filter { $0 != "unpushed_commits" }, 0) }
         guard let n = info.notInDefault else { b.append("merge_state_unknown"); return (b, nil) }
         if n > 0 { b.append("unmerged_commits") }
         return (b, n)
@@ -209,7 +214,7 @@ public enum AgentViews {
 
     // MARK: Worktrees
 
-    private static func rank(_ r: String) -> Int { r == "work_at_risk" ? 0 : r == "in_use" ? 1 : 2 }
+    private static func rank(_ r: String) -> Int { ["work_at_risk": 0, "in_use": 1, "unverified": 2][r] ?? 3 }
 
     private static func worktreeRecord(_ w: WorktreeReport, in p: Project, _ ix: Index) -> (json: [String: JSON], risk: String, last: Double?) {
         let (blockers, unmerged) = worktreeBlockers(w, branches: p.branches, branchesKnown: known(p))
@@ -259,6 +264,7 @@ public enum AgentViews {
                 "abandonedSessions": JSON(abandoned),
                 "worktrees": .object(["total": JSON(risks.count), "workAtRisk": JSON(atRisk),
                                       "inUse": JSON(risks.filter { $0 == "in_use" }.count),
+                                      "unverified": JSON(risks.filter { $0 == "unverified" }.count),
                                       "safe": JSON(risks.filter { $0 == "safe" }.count)]),
                 "unmergedBranches": JSON(p.branches.filter { !$0.merged && !$0.isDefaultLocal }.count),
                 "removableBytes": JSON(p.removableBytes(state)),
