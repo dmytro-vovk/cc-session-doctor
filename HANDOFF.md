@@ -19,7 +19,6 @@ leftover worktrees and transcripts. Claude Code sessions only (CLI and desktop C
 - **Read-only first.** Cleanup actions come after, each with a preview and a confirm.
 - Stack and UI: **not decided yet** (options considered: Swift menubar app like
   cc-usage-stats; Go scanner + localhost web UI; headless `--scan --json` CLI first).
-- Work machine: hooks are probably not blocked there (cc-usage-stats hooks already run).
 
 ## v1 scope (ranked)
 
@@ -36,7 +35,7 @@ leftover worktrees and transcripts. Claude Code sessions only (CLI and desktop C
 6. Optional: a `get_sessions` MCP tool so a Claude session can check for overlapping
    work itself.
 
-Later: guarded cleanup, kill stuck task by PID, retention settings helper, secret scan of
+Later: guarded cleanup, retention settings helper, secret scan of
 transcripts, same-checkout overlap warning, "blocked on access", parked-until markers,
 per-session network ledger.
 
@@ -79,7 +78,7 @@ another 65 days with 1.1 active hours.
 
 **Leftovers**: see `reference/worktrees.py` and its docstring for the "safe to remove" rule.
 
-## Thresholds (from DV's 14-day distribution)
+## Thresholds (from a 14-day sample)
 
 | Flag | Threshold | Basis |
 |---|---|---|
@@ -100,7 +99,7 @@ So the limit-relevant cost is mostly **cache writes and output**. **Cache rebuil
 > 1 h idle, a model switch, or compaction are the biggest controllable cost. Do not turn
 raw token totals into limit percentages.
 
-## Measured scale (DV's machine, 3 Dec)
+## Measured scale (one machine, 3 Dec)
 
 - `~/.claude` 5.6 GB, of which transcripts 5.5 GB (383 project folders, 4,317 sessions;
   ~2.5 GB subagent transcripts).
@@ -126,8 +125,8 @@ raw token totals into limit percentages.
 1. Stack and UI for the prototype.
 2. Thresholds are a starting point; tune once the tool runs.
 3. Same-checkout concurrency numbers were rough (10-minute buckets, `-p`/SDK runs not excluded).
-4. Secret-pattern matches in transcripts (likely AWS keys in 2, private-key headers in 9,
-   GitHub tokens in 2, an API key in 1) are unchecked; some may be fixtures.
+4. Transcripts can contain secrets (keys, tokens) pasted or printed during a session: the tool
+   indexes metadata only and never copies transcript text.
 5. Cleanup actions in a public app vs personal only: not decided.
 
 ## Files here

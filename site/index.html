@@ -74,7 +74,7 @@
     </a>
     <a class="button" href="#cli">See the CLI</a>
   </div>
-  <p class="fine">macOS 15+ · Swift 6 · menu bar app plus the <code>ccsd</code> command · reads local files only, never deletes or kills anything</p>
+  <p class="fine">macOS 15+ · Swift 6 · menu bar app plus the <code>ccsd</code> command · reads local files only; moves things to the Trash only when you confirm a preview, never kills anything</p>
 </section>
 
 <section id="see" class="section">
@@ -104,8 +104,8 @@
   </div>
 
   <figure class="window">
-    <img class="shot" src="img/window-sessions.png" width="2200" height="1384" alt="The window: a sidebar with Sessions, Background tasks, Health, Worktrees and Transcript folders; a sortable table of live sessions with status, context size and flags; and a detail pane for the selected session.">
-    <figcaption>The window: a sidebar of five sections, sortable tables with a filter, and a detail pane whose only actions are Reveal in Finder and Copy.</figcaption>
+    <img class="shot" src="img/window-sessions.png" width="2200" height="1384" alt="The window: a sidebar with Projects, Sessions, Background tasks, Health, Worktrees and Transcript folders; a sortable table of live sessions with status, context size and flags; and a detail pane for the selected session.">
+    <figcaption>The window: a sidebar of six sections, sortable tables with a filter, and a detail pane that can reveal a path in Finder, copy it or open it in Terminal.</figcaption>
   </figure>
 </section>
 
@@ -146,9 +146,10 @@ Leftover worktrees: 5 (1.7 GB), safe to remove: 2 (760 MB)
 </section>
 
 <section id="readonly" class="section">
-  <h2>Read‑only by design</h2>
-  <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in leftover worktrees with optional locks off, so it never writes to a repository. It never deletes, moves or kills anything — the window can only reveal a path in Finder or copy it — and it makes no network requests.</p>
-  <p>Besides the app's own preferences (popover options, the window's section and size), the only file it writes is its transcript cache in <code>~/Library/Caches/cc-session-doctor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
+  <h2>Read‑only until you confirm</h2>
+  <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in leftover worktrees with optional locks off. It never kills anything and makes no network requests.</p>
+  <p>It changes nothing on its own. In the Projects view you can tick leftover worktrees, merged branches, old transcripts and folders and review a preview of what each one loses; only then does it move them to the Trash (nothing is deleted outright), run <code>git worktree remove</code> for a worktree whose folder is already in the Trash, and delete a merged branch at the tip the preview showed. Every item is checked again right before its step and skipped if anything changed; worktrees, transcripts and folders are also skipped when it cannot tell which sessions are live.</p>
+  <p>Besides the app's own preferences (popover options, the window's section and size), the only file it writes on its own is its transcript cache in <code>~/Library/Caches/cc-session-doctor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
 </section>
 
 </main>
