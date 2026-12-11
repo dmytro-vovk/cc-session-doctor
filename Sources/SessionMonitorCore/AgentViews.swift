@@ -1,7 +1,7 @@
 import Foundation
 
 /// Pure views over a scan for the MCP server: abandoned sessions, worktrees at risk, summaries.
-/// Output is metadata only: never transcript text or transcript paths (a stuck task's label aside).
+/// Output is metadata only: never transcript text, transcript paths or command lines.
 public enum AgentViews {
     public struct Context: Sendable {
         public var report: Report

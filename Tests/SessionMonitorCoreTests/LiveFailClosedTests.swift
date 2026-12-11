@@ -24,6 +24,18 @@ import Testing
         #expect(LiveSession.list(sessionsDir: d.path("claude/sessions")).error != nil)
     }
 
+    /// A leftover file last written before its pid's current process started belongs to an earlier
+    /// process: the pid was reused, so it is stale, not a hidden live session.
+    @Test func undecodableFileOlderThanItsPidsProcessIsIgnored() throws {
+        let d = try TempDir()
+        defer { withExtendedLifetime(d) {} }
+        try d.write("claude/sessions/\(getpid()).json", #"{"pid":"#)
+        let url = URL(fileURLWithPath: d.path("claude/sessions/\(getpid()).json").path)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)],
+                                              ofItemAtPath: url.path)
+        #expect(LiveSession.list(sessionsDir: d.path("claude/sessions")).error == nil)
+    }
+
     /// A leftover file of a process that no longer exists is stale, not a sign of a live session.
     @Test func undecodableFileOfAGonePidIsIgnored() throws {
         let d = try TempDir()

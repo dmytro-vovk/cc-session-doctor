@@ -80,8 +80,15 @@ public struct LiveSession: Codable, Sendable, Equatable {
             }
             guard var s = decode(d) else {
                 // A running process's file that does not decode (caught mid-write, or the format changed)
-                // hides a live session: report it. A gone process's leftover is just stale.
-                if ProcessProbe.isAlive(pid: pid) { unreadable = unreadable ?? "cannot read \(name): unrecognised contents" }
+                // hides a live session: report it. A gone process's leftover is just stale, and so is one
+                // last written before the pid's current process started (the pid was reused).
+                let written = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                    .contentModificationDate?.timeIntervalSince1970
+                if ProcessProbe.isAlive(pid: pid),
+                   ProcessProbe.matches(processStart: ProcessProbe.startTime(pid: pid), sessionStartedAt: written,
+                                        slack: ProcessProbe.fileTimeSlack) {
+                    unreadable = unreadable ?? "cannot read \(name): unrecognised contents"
+                }
                 return nil
             }
             guard s.pid == pid else { return nil }
