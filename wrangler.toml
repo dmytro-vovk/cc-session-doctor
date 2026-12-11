@@ -1,4 +1,4 @@
-# Cloudflare Worker serving the static site in site/ (Workers static assets,
+# Cloudflare Worker serving the static site in site/ at https://ccsessiondoctor.app (Workers static assets,
 # _headers honoured, no code), set up like cc-usage-stats. Publish with
 # scripts/deploy-site.sh; needs `npx wrangler login` once.
 name = "cc-session-doctor"
@@ -10,8 +10,7 @@ preview_urls = false
 [assets]
 directory = "./site"
 
-# No domain chosen yet. Uncomment with the real one before the first deploy;
-# wrangler creates the DNS record and certificate for a zone in the account.
-# [[routes]]
-# pattern = "example.app"
-# custom_domain = true
+# Wrangler creates the DNS record and certificate for the custom domain.
+[[routes]]
+pattern = "ccsessiondoctor.app"
+custom_domain = true
