@@ -122,7 +122,9 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         #expect(AgentViews.risk(["git_error"]) == "work_at_risk")
         // Checks that could not run are not found work: their own class, below in_use.
         #expect(AgentViews.risk(["submodules_not_checked"]) == "unverified")
-        #expect(AgentViews.risk(["merge_state_unknown", "submodules_not_checked"]) == "unverified")
+        // Unknown merge state may hide local-only commits (no upstream, no default ref): still work at risk.
+        #expect(AgentViews.risk(["merge_state_unknown"]) == "work_at_risk")
+        #expect(AgentViews.risk(["merge_state_unknown", "submodules_not_checked"]) == "work_at_risk")
         #expect(AgentViews.risk(["submodules_not_checked", "uncommitted_changes"]) == "work_at_risk")
         #expect(AgentViews.risk(["submodules_not_checked", "live_session"]) == "in_use")
     }
@@ -143,6 +145,9 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         // Commits already in the default branch cannot be lost, even if the upstream is gone or behind.
         let pushedAway = join([fixBranch("b")], w: fixWT("w", branch: "b", blockers: ["unpushed_commits", "uncommitted_changes"]))
         #expect(pushedAway.blockers == ["uncommitted_changes"] && pushedAway.unmerged == 0)
+        // The default branch is trivially "merged" into itself (no origin/HEAD): its unpushed commits still count.
+        let onMain = join([fixBranch("main", defaultLocal: true)], w: fixWT("w", branch: "main", blockers: ["unpushed_commits"]))
+        #expect(onMain.blockers == ["unpushed_commits"])
         let stillAhead = join([fixBranch("b", merged: false, notIn: 2)], w: fixWT("w", branch: "b", blockers: ["unpushed_commits"]))
         #expect(stillAhead.blockers == ["unpushed_commits", "unmerged_commits"])
         let detached = join([], w: fixWT("w", branch: nil))

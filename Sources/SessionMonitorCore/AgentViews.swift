@@ -20,11 +20,12 @@ public enum AgentViews {
 
     // MARK: Rules
 
+    /// merge_state_unknown stays here: without it nothing else may show local-only commits (no upstream).
     static let workBlockers: Set<String> = ["uncommitted_changes", "head_not_on_any_branch", "unpushed_commits",
-        "unmerged_commits", "secret_like_ignored_files", "git_error", "not_a_worktree"]
+        "unmerged_commits", "merge_state_unknown", "secret_like_ignored_files", "git_error", "not_a_worktree"]
 
-    /// Checks that could not run: nothing was found, but nothing was confirmed either.
-    static let unverifiedBlockers: Set<String> = ["submodules_not_checked", "merge_state_unknown"]
+    /// A check that could not run: nothing was found, but nothing was confirmed either.
+    static let unverifiedBlockers: Set<String> = ["submodules_not_checked"]
 
     /// work_at_risk (work found) > in_use > unverified (a check could not run) > safe.
     static func risk(_ b: [String]) -> String {
@@ -35,13 +36,14 @@ public enum AgentViews {
 
     /// Existing blockers plus unmerged_commits / merge_state_unknown (spec "Unmerged"). A branch already in the
     /// default branch drops unpushed_commits: its commits cannot be lost, even when its upstream is gone or behind.
+    /// Not the default branch itself, which is trivially "merged" when the default ref is the local fallback.
     static func worktreeBlockers(_ w: WorktreeReport, branches: [BranchInfo], branchesKnown: Bool) -> (blockers: [String], unmerged: Int?) {
         var b = w.blockers
         guard let name = w.branch else { return (b, nil) } // detached: head_not_on_any_branch covers it
         guard branchesKnown, let info = branches.first(where: { $0.name == name }) else {
             b.append("merge_state_unknown"); return (b, nil)
         }
-        if info.merged { return (b.filter { $0 != "unpushed_commits" }, 0) }
+        if info.merged { return (info.isDefaultLocal ? b : b.filter { $0 != "unpushed_commits" }, 0) }
         guard let n = info.notInDefault else { b.append("merge_state_unknown"); return (b, nil) }
         if n > 0 { b.append("unmerged_commits") }
         return (b, n)

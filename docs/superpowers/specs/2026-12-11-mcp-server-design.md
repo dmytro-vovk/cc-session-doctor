@@ -57,15 +57,17 @@ matched to an existing `WorktreeReport` by resolved path.
 
 **Risk** of a worktree, from its blockers (existing codes plus the two above):
 - `work_at_risk` if any of `uncommitted_changes`, `head_not_on_any_branch`, `unpushed_commits`,
-  `unmerged_commits`, `secret_like_ignored_files`, `git_error`, `not_a_worktree`;
-- else `in_use` if any other blocker remains besides the two below (`live_session`,
+  `unmerged_commits`, `merge_state_unknown` (it may hide local-only commits), `secret_like_ignored_files`,
+  `git_error`, `not_a_worktree`;
+- else `in_use` if any blocker other than `submodules_not_checked` remains (`live_session`,
   `live_sessions_unknown`, `in_use_by_session`, `recently_active`, `locked`);
-- else `unverified` if any of `submodules_not_checked`, `merge_state_unknown` (a check could not run:
-  nothing found, nothing confirmed);
+- else `unverified` if `submodules_not_checked` (a check that could not run: nothing found, nothing
+  confirmed);
 - else `safe`.
 
 A branch whose tip is in the default branch drops `unpushed_commits` (added 2026-12-11): its commits
-cannot be lost, even when the upstream is gone or behind.
+cannot be lost, even when the upstream is gone or behind. Not the default branch itself
+(`isDefaultLocal`), which is trivially "merged" when the default ref falls back to local `main`.
 
 **Abandoned session reasons** (a session is listed when it has at least one):
 - `live_idle`: live, status `idle` or `waiting`, status age > `idle_hours` (default 24).
