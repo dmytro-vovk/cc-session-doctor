@@ -5,14 +5,17 @@ import SwiftUI
 public struct PopoverView: View {
     @ObservedObject var store: Store
     let prefsOverride: AttentionPrefs?
+    /// `nil` in snapshots, tests and anything that is not the running app: no update row or menu items.
+    let updates: UpdateChecker?
     @AppStorage("popover.flagged") private var flagged: AttentionMode = .hidden
     @AppStorage("popover.safe") private var safe: AttentionMode = .hidden
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
 
-    public init(store: Store, prefsOverride: AttentionPrefs? = nil) {
+    public init(store: Store, prefsOverride: AttentionPrefs? = nil, updates: UpdateChecker? = nil) {
         self.store = store
         self.prefsOverride = prefsOverride
+        self.updates = updates
     }
 
     var prefs: AttentionPrefs { prefsOverride ?? AttentionPrefs(flagged: flagged, safe: safe) }
@@ -28,6 +31,7 @@ public struct PopoverView: View {
                     Divider()
                     rows(list)
                 }
+                if let updates { UpdateRow(updates: updates) }
                 Divider()
                 footer
             }
@@ -125,6 +129,10 @@ public struct PopoverView: View {
                     ForEach(AttentionMode.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Divider()
+                if let updates {
+                    UpdateMenuItems(updates: updates)
+                    Divider()
+                }
                 Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
             } label: { Image(systemName: "gearshape") }
             .menuStyle(.borderlessButton).fixedSize()
