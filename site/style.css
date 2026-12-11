@@ -238,7 +238,7 @@ p { margin: 0 0 1em; }
 .flags { margin: 0; padding-left: 1.2em; color: var(--muted); }
 .flags li { margin: 4px 0; }
 
-/* Hero: four outcomes under the demo */
+/* Hero: three points under the screenshot */
 .points { list-style: none; margin: 0 0 28px; padding: 0; display: grid; gap: 10px; max-width: 40em; }
 .points li { color: var(--muted); padding-left: 1.4em; position: relative; }
 .points li::before { content: "→"; position: absolute; left: 0; color: var(--text); }
@@ -251,3 +251,4 @@ p { margin: 0 0 1em; }
 .pair .shot.sheet { max-width: 520px; }
 .pair figcaption { margin-top: 10px; color: var(--muted); font-size: 0.95rem; }
 .section h3 { font-size: 1.15rem; margin: 32px 0 8px; }
+.hero-shot { margin: 32px 0 28px; }
