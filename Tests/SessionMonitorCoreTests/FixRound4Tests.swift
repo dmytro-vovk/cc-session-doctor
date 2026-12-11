@@ -144,20 +144,6 @@ private func appendConfig(_ wt: URL, _ text: String) throws {
     }
 }
 
-/// Read-only comparison over the user's real worktrees; prints, asserts nothing. `CCSD_REAL_WORKTREES=1`.
-@Suite struct R4RealWorktreeComparison {
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CCSD_REAL_WORKTREES"] == "1"))
-    func compare() {
-        let projects = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Projects")
-        for wt in WorktreeInspector.discover(projectsDir: projects) {
-            let status = Run.out("/usr/bin/git", Run.gitSafety + ["-C", wt.path, "status", "--porcelain", "-unormal"],
-                                 env: Run.gitEnv)?.split(separator: "\n").count
-            let r = WorktreeInspector.inspect(wt, liveCwds: [], now: Date().timeIntervalSince1970)
-            print("R4CMP \(wt.path) status=\(status.map(String.init) ?? "nil") dirtyCount=\(r.dirtyCount) blockers=\(r.blockers)")
-        }
-    }
-}
-
 @Suite struct R4UpstreamTests {
     @Test func tagSharingBranchNameStillFindsUpstream() throws {
         let (root, wt) = tmpWorktree()

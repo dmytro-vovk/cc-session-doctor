@@ -36,19 +36,23 @@ public struct LiveSession: Codable, Sendable, Equatable {
     }
 
     /// Reads every `<pid>.json` in the sessions directory whose payload names that pid (canonical
-    /// positive numbers only). Unparseable or inconsistent files are skipped; one that cannot be read is
-    /// skipped and reported as the error, since the live list is then incomplete.
+    /// positive numbers only). Inconsistent files and unparseable ones of gone processes are skipped; one
+    /// that cannot be read, or a running process's one that does not parse, is skipped and reported as the
+    /// error, since the live list is then incomplete.
     public static func load(sessionsDir: URL) -> [LiveSession] { list(sessionsDir: sessionsDir).sessions }
 
     /// Like `load`, plus why the directory could not be listed or a session file in it could not be read
-    /// (the sessions that were read are still returned). A directory that does not exist yet
-    /// (no session has run) is not an error.
+    /// (the sessions that were read are still returned). A directory that does not exist yet is not an
+    /// error unless Claude Code has left transcripts beside it.
     public static func list(sessionsDir: URL) -> (sessions: [LiveSession], error: String?) {
         let names: [String]
         do {
             names = try FileManager.default.contentsOfDirectory(atPath: sessionsDir.path)
         } catch let e as CocoaError where e.code == .fileReadNoSuchFile {
-            return ([], nil)
+            // No session has run yet, unless Claude Code left transcripts: then the folder moved or
+            // was removed, and who is live cannot be told.
+            let projects = sessionsDir.deletingLastPathComponent().appendingPathComponent("projects").path
+            return ([], FileManager.default.fileExists(atPath: projects) ? "no sessions folder at \(sessionsDir.path)" : nil)
         } catch let e as CocoaError {
             let posix = (e.userInfo[NSUnderlyingErrorKey] as? NSError).flatMap { $0.domain == NSPOSIXErrorDomain ? $0.code : nil }
             return ([], posix.map { String(cString: strerror(Int32($0))) } ?? "cannot list \(sessionsDir.path)")
@@ -74,7 +78,20 @@ public struct LiveSession: Codable, Sendable, Equatable {
                 unreadable = unreadable ?? "cannot read \(name): " + (posix.map { String(cString: strerror(Int32($0))) } ?? "read failed")
                 return nil
             }
-            guard var s = decode(d), s.pid == pid else { return nil }
+            guard var s = decode(d) else {
+                // A running process's file that does not decode (caught mid-write, or the format changed)
+                // hides a live session: report it. A gone process's leftover is just stale, and so is one
+                // last written before the pid's current process started (the pid was reused).
+                let written = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                    .contentModificationDate?.timeIntervalSince1970
+                if ProcessProbe.isAlive(pid: pid),
+                   ProcessProbe.matches(processStart: ProcessProbe.startTime(pid: pid), sessionStartedAt: written,
+                                        slack: ProcessProbe.fileTimeSlack) {
+                    unreadable = unreadable ?? "cannot read \(name): unrecognised contents"
+                }
+                return nil
+            }
+            guard s.pid == pid else { return nil }
             s.fileModifiedAt = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
                 .contentModificationDate?.timeIntervalSince1970
             return s

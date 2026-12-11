@@ -29,7 +29,7 @@ import Testing
     }
 
     @Test func sheetFitsItsContent() {
-        let store = Store()
+        let store = isolatedStore()
         let full = request()
         let ok = IgnoredSummary(top: [.init(path: ".build/", bytes: 400 << 20)], restCount: 2, restBytes: 8 << 10, failed: false)
         var one = full
@@ -43,7 +43,7 @@ import Testing
     }
 
     @Test func sheetRendersEveryPhase() {
-        let store = Store()
+        let store = isolatedStore()
         let r = request()
         let removed = r.items.map { RemovalResult(item: $0.item, outcome: .removed, trashed: [TrashedPath(original: "/x/\($0.row)", inTrash: nil)]) }
         var mixed = removed
@@ -79,7 +79,7 @@ import Testing
     }
 
     @Test func windowRendersWithEverythingSafeTicked() {
-        let store = Store()
+        let store = isolatedStore()
         store.show(SampleReports.attention(now: now), inventory: SampleProjects.inventory(now: now))
         let suite = "dev.dv.ccsessiondoctor.test.\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }

@@ -33,7 +33,7 @@ import Testing
     }
 
     @Test func sortSurvivesCloseAndReopen() {
-        let store = Store()
+        let store = isolatedStore()
         store.show(SampleReports.attention(now: now))
         let orders = TableOrders()
         let (window, host) = hosted(store, orders)
@@ -48,7 +48,7 @@ import Testing
     }
 
     @Test func switchingSectionRestoresDefaultOrders() {
-        let store = Store()
+        let store = isolatedStore()
         store.show(SampleReports.attention(now: now))
         let orders = TableOrders()
         let (window, host) = hosted(store, orders)

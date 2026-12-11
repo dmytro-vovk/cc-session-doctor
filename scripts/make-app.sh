@@ -16,7 +16,9 @@ if [ "$STAMPED" != "$SDK_VERSION" ]; then
   echo "error: $BIN records SDK $STAMPED, built with SDK $SDK_VERSION" >&2
   exit 1
 fi
-VERSION="0.1.0"
+# The one version string lives in the code (ccsd and the MCP server report it too).
+VERSION="$(sed -n 's/.*static let value = "\(.*\)".*/\1/p' Sources/SessionMonitorCore/Version.swift)"
+[ -n "$VERSION" ] || { echo "error: no version in Sources/SessionMonitorCore/Version.swift" >&2; exit 1; }
 BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 APP="dist/CCSessionDoctor.app"
 
@@ -46,6 +48,16 @@ codesign --force --sign - "$APP" >/dev/null
 echo "built $APP (${VERSION} build ${BUILD})"
 
 if [ "${1:-}" = "--open" ]; then
-  pkill -x CCSessionDoctor 2>/dev/null || true
+  # Quit a running copy by bundle id and wait for it: never kill by process name.
+  osascript -e 'tell application id "dev.dv.ccsessiondoctor.CCSessionDoctor" to quit' 2>/dev/null || true
+  for _ in $(seq 1 20); do
+    pgrep -u "$(id -u)" -f '[C]CSessionDoctor.app/Contents/MacOS/CCSessionDoctor' >/dev/null || break
+    sleep 0.25
+  done
+  # Opening while the old copy still runs would only bring that copy forward.
+  if pgrep -u "$(id -u)" -f '[C]CSessionDoctor.app/Contents/MacOS/CCSessionDoctor' >/dev/null; then
+    echo "the running CCSessionDoctor did not quit; quit it and open $APP" >&2
+    exit 1
+  fi
   open "$APP"
 fi

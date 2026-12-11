@@ -71,9 +71,18 @@ final class ScanCounter: @unchecked Sendable {
         #expect(e["structuredContent"]?["error"]?.stringValue?.isEmpty == false)
     }
 
-    @Test func unknownToolIsToolError() throws {
-        let r = try tool(server(), "nope")
-        #expect(r["isError"]?.boolValue == true)
+    /// MCP: an unknown tool is a protocol error (invalid params), not a tool result.
+    @Test func unknownToolIsInvalidParams() throws {
+        let r = try call(server(), #"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"nope"}}"#)
+        #expect(r["error"]?["code"]?.doubleValue == -32602)
+        #expect(r["id"]?.doubleValue == 7)
+        #expect(r["result"] == nil)
+    }
+
+    /// A response the client sends back (it has an id but no method) gets no reply.
+    @Test func clientResponsesGetNoReply() {
+        #expect(server().handle(#"{"jsonrpc":"2.0","id":3,"result":{}}"#) == nil)
+        #expect(server().handle(#"{"jsonrpc":"2.0","id":4,"error":{"code":-1,"message":"x"}}"#) == nil)
     }
 
     @Test func unknownMethodIsRpcError() throws {

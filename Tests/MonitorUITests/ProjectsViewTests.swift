@@ -20,12 +20,12 @@ import Testing
         try FileManager.default.createDirectory(at: d.appendingPathComponent("real"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: d) }
         try FileManager.default.createSymbolicLink(at: d.appendingPathComponent("alias"), withDestinationURL: d.appendingPathComponent("real"))
-        let store = Store()
+        let store = isolatedStore()
         #expect(store.resolvedPath(d.appendingPathComponent("alias").path) == d.appendingPathComponent("alias").path) // not cached: unchanged
     }
 
     @Test func snapshotRendersTheSection() {
-        let store = Store()
+        let store = isolatedStore()
         store.show(SampleReports.attention(now: now), inventory: SampleProjects.inventory(now: now))
         let png = Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: .projects, selectedId: nil,
                                           projectId: "repo:/Users/me/Projects/shop"), width: 1100, height: 640, chrome: true)

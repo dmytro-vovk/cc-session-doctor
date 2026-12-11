@@ -9,9 +9,6 @@ waits on you, which background tasks are stuck, which sessions are too long or t
 and which worktrees and transcript folders are left behind. Research and design notes:
 [HANDOFF.md](HANDOFF.md). It changes nothing on its own: the Projects view can move items you tick to the Trash, after a preview.
 
-Prototype stage: a headless CLI. A UI (menubar or web) can read its JSON later, and the
-`SessionMonitorCore` library is self-contained so it can move into cc-usage-stats.
-
 ## Build and run
 
 ```bash
@@ -22,9 +19,10 @@ swift build -c release
 ```
 
 `--cache` reuses and updates the app's transcript cache (see below), so the CLI reads only
-new bytes too. Like the app's full scan it drops cache entries for transcripts of the scanned
-claude dir that are outside the scan window, so `--cache --days 1` leaves the app to reread
-older transcripts once; entries from other claude dirs are kept. `--bench` runs a cold scan, a warm scan, a save, a reload and a scan after it,
+new bytes too. With `--days` 14 or more (the app's window), it also drops cache entries for
+transcripts of the scanned claude dir that are outside the scan window, like the app's full scan;
+a shorter `--days` keeps them, so the app does not have to reread them. Entries from other claude
+dirs are kept. `--bench` runs a cold scan, a warm scan, a save, a reload and a scan after it,
 and prints timings and memory footprint.
 
 ### Transcript cache
@@ -124,14 +122,14 @@ Worktree risk: `work_at_risk` (any of `uncommitted_changes`, `head_not_on_any_br
 default branch (other than the default branch itself) has no `unpushed_commits`: its commits are
 kept even when its upstream is gone.
 
-Privacy: metadata only. No transcript text or transcript paths; the one exception is a stuck
-task's `label`, which is the first line of its command.
+Privacy: metadata only. No transcript text, transcript paths or commands: a stuck task is
+reported by its id and tool, not its command line, which can hold secrets.
 
 ## What it reads
 
 | Source | Used for |
 |---|---|
-| `~/.claude/sessions/<pid>.json` + `kill(pid, 0)` | Live sessions. `status` is `idle` / `busy` / `waiting` (with `waitingFor`, e.g. `input needed`) in 2.1.334. Files whose PID is gone, or whose PID now belongs to a process started after the session (after its `startedAt`, or after the file's last write when that is missing), are reported as `staleSessionFiles`. A file that exists but cannot be read sets `stats.sessionsDirError`. |
+| `~/.claude/sessions/<pid>.json` + `kill(pid, 0)` | Live sessions. `status` is `idle` / `busy` / `waiting` (with `waitingFor`, e.g. `input needed`) in 2.1.334. Files whose PID is gone, or whose PID now belongs to a process started after the session (after its `startedAt`, or after the file's last write when that is missing), are reported as `staleSessionFiles`. A file that exists but cannot be read, or a running process's file that does not parse (unless it was last written before that process started: a reused PID), sets `stats.sessionsDirError`, and so does a missing `sessions` folder once `~/.claude/projects` exists; liveness is then unknown and worktree, transcript and folder removals are blocked (merged-branch deletion is not). |
 | `~/.claude/projects/*/<session>.jsonl` | Timestamps, cwd, token usage, compactions, background tasks. Subagents from `<session>/subagents/*.jsonl`. |
 | `git` in each `<repo>/.claude/worktrees/*` (one nested level too) | Leftover worktrees. Runs with `GIT_OPTIONAL_LOCKS=0`. Writes only when you confirm a removal in the Projects view: `git worktree remove` (after the folder is in the Trash), `git update-ref -d` and `git config --remove-section`, all with the repo's hooks off. |
 | `README.md` / `README` / `README.markdown` at a repo root | The selected project's README for the details pane; read only when shown, first 256 KB, kept in memory only. |

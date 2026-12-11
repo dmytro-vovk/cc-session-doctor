@@ -61,11 +61,13 @@ import Testing
         #expect(l.error?.contains("12.json") == true)
     }
 
-    /// Unparseable or mismatched files stay skipped quietly (a write in progress, a stale copy).
+    /// Unparseable files of gone processes and mismatched files stay skipped quietly (a stale copy).
+    /// The pid must be one that is not running: a running pid's unparseable file is an error.
     @Test func malformedSessionFileIsNotAnError() throws {
         let d = try TempDir()
         defer { withExtendedLifetime(d) {} }
-        try d.write("claude/sessions/11.json", #"{"pid":11,"sess"#)
+        #expect(!ProcessProbe.isAlive(pid: 999_998))
+        try d.write("claude/sessions/999998.json", #"{"pid":999998,"sess"#)
         try d.write("claude/sessions/12.json", #"{"pid":13,"sessionId":"B"}"#)
         #expect(LiveSession.list(sessionsDir: d.path("claude/sessions")).error == nil)
     }

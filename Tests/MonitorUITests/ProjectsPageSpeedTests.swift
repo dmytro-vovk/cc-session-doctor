@@ -19,7 +19,7 @@ import Testing
                        merged: true, noOwnCommits: false, notInDefault: nil, checkedOutAt: nil, isDefaultLocal: false,
                        lastCommitAt: now - Double(k) * 3600)
         }
-        let store = Store()
+        let store = isolatedStore()
         store.show(SampleReports.attention(now: now), inventory: inv)
         let view = ProjectsView(store: store, selection: .constant(nil), projectId: .constant(inv.projects[i].id), filter: "", now: now)
         let host = NSHostingView(rootView: view.frame(width: 1100, height: 640))

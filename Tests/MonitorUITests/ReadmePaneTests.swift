@@ -18,7 +18,7 @@ final class ReadCounter: @unchecked Sendable {
     func setUp() throws -> (Store, URL, ReadCounter) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("readme-pane-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let store = Store()
+        let store = isolatedStore()
         let counter = ReadCounter()
         store.readmeLoader = { path in counter.bump(); return Readme.load(inProject: path).map(ReadmeDoc.init) }
         store.show(SampleReports.attention(now: now), inventory: inventory(dir.path))

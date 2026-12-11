@@ -51,6 +51,8 @@ public final class MCPServer: @unchecked Sendable {
         guard case .object = msg else { return Self.rpcError(id: .null, code: -32600, message: "invalid request") }
         guard let id = msg["id"] else { return nil } // notification
         guard let method = msg["method"]?.stringValue else {
+            // A response to a request of ours (we send none): no reply, as for a notification.
+            if msg["method"] == nil, msg["result"] != nil || msg["error"] != nil { return nil }
             return Self.rpcError(id: id, code: -32600, message: "invalid request")
         }
         let params = msg["params"] ?? .object([:])
@@ -66,7 +68,12 @@ public final class MCPServer: @unchecked Sendable {
             ]))
         case "ping": return Self.rpcResult(id: id, .object([:]))
         case "tools/list": return Self.rpcResult(id: id, .object(["tools": .array(Self.tools)]))
-        case "tools/call": return Self.rpcResult(id: id, callTool(params))
+        case "tools/call":
+            // An unknown tool is a protocol error (invalid params), not a failed tool call.
+            guard let name = params["name"]?.stringValue, Self.toolNames.contains(name) else {
+                return Self.rpcError(id: id, code: -32602, message: "unknown tool \(params["name"]?.stringValue.map { "\"\($0)\"" } ?? "(none)")")
+            }
+            return Self.rpcResult(id: id, callTool(params))
         default: return Self.rpcError(id: id, code: -32601, message: "method not found")
         }
     }
@@ -121,6 +128,8 @@ public final class MCPServer: @unchecked Sendable {
                  "structuredContent": json, "isError": .bool(isError)])
     }
 
+    static let toolNames: Set<String> = ["abandoned_sessions", "worktrees_at_risk", "project_summary", "get_item"]
+
     private static func toolError(_ message: String) -> JSON {
         toolResult(.object(["error": .string(message)]), isError: true)
     }
@@ -130,10 +139,7 @@ public final class MCPServer: @unchecked Sendable {
         let args = params["arguments"].flatMap { $0 == .null ? nil : $0 } ?? .object([:])
         guard case .object(let argMap) = args else { return Self.toolError("arguments must be an object") }
         do {
-            switch name {
-            case "abandoned_sessions", "worktrees_at_risk", "project_summary", "get_item": break
-            default: return Self.toolError("unknown tool \"\(name)\"")
-            }
+            guard Self.toolNames.contains(name) else { return Self.toolError("unknown tool \"\(name)\"") }
             let allowed: Set<String> = switch name {
             case "abandoned_sessions": ["project", "idle_hours", "days"]
             case "worktrees_at_risk": ["project", "include_safe"]
