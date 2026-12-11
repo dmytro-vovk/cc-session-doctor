@@ -52,7 +52,7 @@ public enum SampleReports {
         func past(_ id: String, _ cwd: String, ago: Double, _ flags: [HealthFlag]) -> SessionHealth {
             // Counts match the flags' details, so a snapshot's detail pane agrees with its flag column.
             let long = flags.contains { $0.kind == "long_session" }, heavy = flags.contains { $0.kind == "subagent_heavy" }
-            return SessionHealth(sessionId: id, cwd: cwd, live: false, lastActivity: now - ago, activeSeconds: long ? 72_000 : 40_000,
+            return SessionHealth(sessionId: id, cwd: cwd, live: false, lastActivity: now - ago, activeSeconds: long ? 72_000 : 20_000,
                           tokens: TokenTotals(input: 1_000, cacheRead: 90_000_000, cacheCreation: 4_000_000, output: 300_000),
                           maxContextTokens: 646_000, compactions: flags.contains { $0.kind == "compaction_churn" } ? 23 : 0,
                           subagentCount: heavy ? 118 : 18, flags: flags,

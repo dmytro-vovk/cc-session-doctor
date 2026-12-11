@@ -88,7 +88,7 @@
   </div>
 
   <h3>What counts as safe</h3>
-  <p>A worktree is offered for removal only if removing it loses nothing: no uncommitted changes, every commit on a branch that stays, nothing waiting to be pushed, and no session using it. Anything else is blocked and says why. A branch already in main is tagged “merged” and can be deleted. One that never had commits says “no own commits” and is left alone. One with work says how many commits are not in main.</p>
+  <p>A worktree is offered for removal only if removing it loses nothing: no uncommitted changes, every commit on a branch that stays, nothing waiting to be pushed, and no session using it. Anything else is blocked and says why. A branch already in the default branch (usually main) is tagged “merged” and can be deleted. One that never had commits says “no own commits” and is left alone. One with work says how many commits are not in main.</p>
   <p class="fine">A worktree under <code>.claude/worktrees</code> is blocked by: uncommitted changes, a HEAD no branch contains, commits its upstream lacks, a session using it, <code>.env</code>‑like ignored files, submodules, git activity in the last 30 minutes, a lock, a folder git doesn't list as a worktree, a git error, or live sessions that can't be read.</p>
 
   <h3>Preview, then the Trash</h3>
@@ -133,7 +133,7 @@
 <section id="cost" class="section">
   <h2>Spot sessions that grew too big</h2>
   <p>A long session sends its whole context again every turn, so past a point a fresh one is cheaper. Health flags mark the sessions from the last two weeks that got there. For an ended one, copy its resume command from the detail pane.</p>
-  <p class="fine">Flags: over 8 active hours · over 800K tokens of context in one request · 2 or more compactions · over 200K tokens of prompt cache rebuilt in one request · more subagent tokens than main‑thread tokens · a stuck task.</p>
+  <p class="fine">Flags: over 8 active hours · over 800K tokens of context in one request · 2 or more compactions · over 200K tokens of prompt cache rebuilt in one request · more subagent tokens than main‑thread tokens, or over 100 subagents · a stuck task.</p>
 
   <figure class="window">
     <img class="shot" src="img/window-health.png" width="2200" height="1384" alt="The Health view: five flagged sessions with filters by flag; the selected ended session, shop › perf, shows 20.0 h active and 23 compactions, with Reveal transcript, Copy session id and Copy resume command.">

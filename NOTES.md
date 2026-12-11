@@ -1,6 +1,7 @@
 # Notes
 
 ## Observed, not fixed
+- Tests/MonitorUITests/BatchCTests.swift:53 — `aFullScanWithNothingNewDoesNotRewriteTheCache` times out on its 10 s full-scan wait under full-suite load (failed twice at 44c73df, passed alone and in two more full runs).
 - Sources/SessionMonitorCore/SampleReports.swift:70 — s-demo's subagent_heavy flag says 118 subagents while the sample reports 18 (Codex, 2026-12-11).
 - No repository link on the site: both CTAs say build from source; waits on the publish decision (Fable, 2026-12-11).
 - site/index.html ccsd sample — the subagent task line has no counterpart in the sample data (Fable, 2026-12-11).
