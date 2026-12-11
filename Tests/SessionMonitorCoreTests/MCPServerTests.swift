@@ -140,6 +140,15 @@ final class ScanCounter: @unchecked Sendable {
         #expect(replies.first?["error"]?["code"]?.doubleValue == -32700)
     }
 
+    @Test func serveRepliesParseErrorToInvalidUTF8InsideAString() throws {
+        var line = Data(#"{"jsonrpc":"2.0","id":1,"method":"ping","x":""#.utf8)
+        line.append(0xFF)
+        line.append(contentsOf: Data(#""}"#.utf8) + [0x0A])
+        let replies = try serveOutput(line)
+        #expect(replies.count == 1)
+        #expect(replies.first?["error"]?["code"]?.doubleValue == -32700)
+    }
+
     @Test func emptyStringPathsAreRejected() throws {
         let s = server()
         #expect(try tool(s, "project_summary", #"{"project":""}"#)["isError"] == .bool(true))

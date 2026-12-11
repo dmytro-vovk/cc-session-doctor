@@ -264,6 +264,11 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         #expect(ids(try abandoned(c, days: 1)).isEmpty)
     }
 
+    @Test func daysKeepsALiveSessionWhoseActivityIsUnknown() throws {
+        let c = ctx(live: [fixLive("L9")], projects: [fixProject()])
+        #expect(ids(try abandoned(c, days: 1)) == ["L9"])
+    }
+
     @Test func projectFilterAndUnknownProject() throws {
         let other = fixProject("other", sessions: [fixSession("X1", wt: nil, last: fixNow)])
         let c = ctx(projects: [endedWT, other])

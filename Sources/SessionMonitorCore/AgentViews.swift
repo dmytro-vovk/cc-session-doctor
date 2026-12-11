@@ -85,17 +85,31 @@ public enum AgentViews {
         var worktrees: [String: (w: WorktreeReport, p: Project)] = [:]
         var sessions: [String: [ProjectSession]] = [:]
         var sessionWT: [String: String] = [:] // session id → resolved worktree path
+        /// Resolved cwds of live sessions.
+        var liveCwds: [String] = []
+        /// Raw path → resolved, so each distinct path is resolved once.
+        private var resolvedPaths: [String: String] = [:]
 
-        init(_ inv: ProjectInventory) {
+        /// Resolved `p`, from the memo when this index saw it.
+        func key(_ p: String) -> String { resolvedPaths[p] ?? res(p) }
+
+        private mutating func memo(_ p: String) -> String {
+            if let r = resolvedPaths[p] { return r }
+            let r = res(p); resolvedPaths[p] = r; return r
+        }
+
+        init(_ inv: ProjectInventory, live: [LiveSessionReport]) {
             for p in inv.projects {
-                for w in p.worktrees { worktrees[res(w.path)] = (w, p) }
+                for w in p.worktrees { worktrees[memo(w.path)] = (w, p) }
                 for s in p.sessions {
-                    guard let wt = s.worktree.map(res) else { continue }
+                    guard let raw = s.worktree else { continue }
+                    let wt = memo(raw)
                     sessions[wt, default: []].append(s)
                     sessionWT[s.id] = wt
                 }
             }
             for (k, v) in sessions { sessions[k] = newestFirst(v) }
+            liveCwds = live.compactMap(\.cwd).filter { !$0.isEmpty }.map { memo($0) } // "" would resolve to our own cwd
         }
     }
 
@@ -130,10 +144,7 @@ public enum AgentViews {
             }
             if !stuck.isEmpty { reasons.append("stuck_background_task") }
         } else if liveKnown(c), let wt, w != nil, let s, let wRisk, ix.sessions[wt]?.first?.id == s.id {
-            let occupied = c.report.live.contains {
-                guard let cwd = $0.cwd.map(res) else { return false }
-                return cwd == wt || cwd.hasPrefix(wt + "/")
-            }
+            let occupied = ix.liveCwds.contains { $0 == wt || $0.hasPrefix(wt + "/") }
             if !occupied { reasons.append(wRisk == "work_at_risk" ? "ended_work_left" : "ended_worktree_left") }
         }
 
@@ -170,14 +181,15 @@ public enum AgentViews {
         var r = records(c, ix, projects: projects, liveOnly: liveOnly, idleHours: idleHours).filter { !$0.reasons.isEmpty }
         if let days {
             let cutoff = c.now - days * 86400
-            r = r.filter { $0.lastActivity.map { $0 >= cutoff } ?? false }
+            // Unknown activity drops an ended session but keeps a live one (live sessions without a transcript row).
+            r = r.filter { $0.lastActivity.map { $0 >= cutoff } ?? $0.live }
         }
         return r
     }
 
     public static func abandonedSessions(_ c: Context, project: String?, idleHours: Double, days: Double?) throws -> JSON {
         let ps = try select(c, project)
-        let r = abandonedRecords(c, Index(c.inventory), projects: ps, liveOnly: project == nil, idleHours: idleHours, days: days)
+        let r = abandonedRecords(c, Index(c.inventory, live: c.report.live), projects: ps, liveOnly: project == nil, idleHours: idleHours, days: days)
         let sorted = r.enumerated().sorted { a, b in
             let (x, y) = (a.element, b.element)
             let (wx, wy) = (x.reasons.contains("ended_work_left"), y.reasons.contains("ended_work_left"))
@@ -195,7 +207,7 @@ public enum AgentViews {
 
     private static func worktreeRecord(_ w: WorktreeReport, in p: Project, _ ix: Index) -> (json: [String: JSON], risk: String, last: Double?) {
         let (blockers, unmerged) = worktreeBlockers(w, branches: p.branches, branchesKnown: known(p))
-        let ss = ix.sessions[res(w.path)] ?? []
+        let ss = ix.sessions[ix.key(w.path)] ?? []
         let r = risk(blockers)
         let last = ss.first?.lastActivity
         let j: [String: JSON] = [
@@ -210,7 +222,7 @@ public enum AgentViews {
     }
 
     public static func worktreesAtRisk(_ c: Context, project: String?, includeSafe: Bool) throws -> JSON {
-        let ix = Index(c.inventory)
+        let ix = Index(c.inventory, live: c.report.live)
         let recs = try select(c, project).flatMap { p in p.worktrees.map { worktreeRecord($0, in: p, ix) } }
             .filter { includeSafe || $0.risk != "safe" }
             .sorted { a, b in
@@ -228,7 +240,7 @@ public enum AgentViews {
         let ids = liveIds(c)
         let state = LiveState(sessionIds: ids, unknown: !liveKnown(c))
         var rows: [(score: Int, name: String, json: JSON)] = []
-        let ix = Index(c.inventory)
+        let ix = Index(c.inventory, live: c.report.live)
         for p in try select(c, project) {
             guard !p.sessions.isEmpty || !p.worktrees.isEmpty || !p.branches.isEmpty else { continue }
             let risks = p.worktrees.map { risk(worktreeBlockers($0, branches: p.branches, branchesKnown: known(p)).blockers) }
@@ -272,7 +284,7 @@ public enum AgentViews {
         guard let id else { throw ViewError("no session \"\(query)\"") }
         let row = rows.first { $0.1.id == id }
         let lr = c.report.live.first { $0.sessionId == id }
-        var item = sessionRecord(c, Index(c.inventory), project: row?.0, session: row?.1, live: lr, idleHours: 24).json
+        var item = sessionRecord(c, Index(c.inventory, live: c.report.live), project: row?.0, session: row?.1, live: lr, idleHours: 24).json
         let flags = row?.1.flags ?? lr?.flags ?? []
         item["flags"] = .array(flags.map { .object(["kind": .string($0.kind), "detail": .string($0.detail)]) })
         item["subagentCount"] = JSON(row?.1.subagentCount)
@@ -282,11 +294,11 @@ public enum AgentViews {
     }
 
     private static func worktreeItem(_ c: Context, _ path: String) throws -> JSON {
-        let ix = Index(c.inventory)
-        if !path.isEmpty, let (w, p) = ix.worktrees[res(path)] {
+        let ix = Index(c.inventory, live: c.report.live)
+        if !path.isEmpty, let (w, p) = ix.worktrees[ix.key(path)] {
             let live = liveIds(c)
             var item = worktreeRecord(w, in: p, ix).json
-            item["sessions"] = .array((ix.sessions[res(w.path)] ?? []).map {
+            item["sessions"] = .array((ix.sessions[ix.key(w.path)] ?? []).map {
                 .object(["sessionId": .string($0.id), "title": JSON($0.title), "live": .bool(live.contains($0.id)),
                          "lastActivity": iso($0.lastActivity)])
             })

@@ -23,8 +23,11 @@ public final class MCPServer: @unchecked Sendable {
     public func serve(input: FileHandle, output: FileHandle) {
         var buffer = Data()
         func emit(_ line: Data) {
-            // Invalid UTF-8 decodes with replacement characters, which `handle` answers with a parse error.
-            let text = String(decoding: line, as: UTF8.self)
+            // Strict: invalid UTF-8 anywhere (even inside a JSON string) is a parse error, never repaired.
+            guard let text = String(data: line, encoding: .utf8) else {
+                output.write(Data((Self.rpcError(id: .null, code: -32700, message: "parse error") + "\n").utf8))
+                return
+            }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let reply = handle(text) else { return }
             output.write(Data((reply + "\n").utf8))
         }
