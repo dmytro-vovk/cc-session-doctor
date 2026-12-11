@@ -1,6 +1,10 @@
 # Notes
 
 ## Observed, not fixed
+- Sources/MonitorUI/Store.swift:74 — the app's projects folder is fixed to ~/Projects; no setting (Fable whole-project review, 2026-12-11).
+- Sources/MonitorUI/RemovalSheet.swift:87 / Sources/SessionMonitorCore/Remover.swift:201 — the ignored-files list is not re-checked right before the move; files ignored after the preview are not shown (Fable, 2026-12-11).
+- Sources/SessionMonitorCore/Remover.swift:213 — a worktree's git admin dir may be removed outright rather than via the Trash (plausible, not reproduced; Fable, 2026-12-11).
+- Tests/MonitorUITests/RemovalSheetTests.swift:103-110 — a detached refreshFull can outlive the test (plausible, not reproduced; Fable, 2026-12-11).
 
 - Sources/SessionMonitorCore/LegacyName.swift:39 — `cacheURLForReading` picks the new cache file by existence, not by whether it loads; a corrupt new file with a valid old one starts the MCP server cold (Fable P2, 2026-12-11).
 - Sources/SessionMonitorCore/LegacyName.swift:16 — `defaults.object(forKey:)` on `.standard` searches the whole domain list (NSGlobalDomain, registered defaults), so an old key also set globally is not copied; none of the app's keys today (Fable P2, 2026-12-11).
