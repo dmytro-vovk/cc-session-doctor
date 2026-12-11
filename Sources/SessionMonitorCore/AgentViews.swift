@@ -164,7 +164,8 @@ public enum AgentViews {
             "reasons": strings(reasons), "worktreeRisk": JSON(wRisk),
             "worktreeBlockers": strings(WorktreeSafety.ordered(blockers)),
             "stuckTasks": .array(stuck.map { t in
-                .object(["id": .string(t.id), "tool": .string(t.tool), "label": .string(t.label),
+                // No `label`: it is the command line, which can hold secrets.
+                .object(["id": .string(t.id), "tool": .string(t.tool),
                          "ageSeconds": JSON(t.ageSeconds), "outputIdleSeconds": JSON(t.outputIdleSeconds)])
             }),
         ]

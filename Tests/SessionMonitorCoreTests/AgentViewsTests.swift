@@ -172,7 +172,7 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         #expect(listed(b).isEmpty)
     }
 
-    @Test func stuckTaskIncludesLabel() throws {
+    @Test func stuckTaskOmitsTheCommand() throws {
         let t = TaskReport(id: "t1", sessionId: "L1", sessionName: nil, cwd: fixRoot, tool: "Bash", label: "sleep 999",
                            startedAt: nil, ageSeconds: 7200, state: .stuck, outputPath: nil, outputBytes: nil,
                            outputIdleSeconds: 3600)
@@ -184,7 +184,9 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         let s = listed(j)[0]
         #expect(reasons(s) == ["stuck_background_task"])
         #expect(s["stuckTasks"]?.arrayValue?.count == 1)
-        #expect(s["stuckTasks"]?.arrayValue?[0]["label"]?.stringValue == "sleep 999")
+        // The command line can hold secrets: agents get the tool, not the command.
+        #expect(s["stuckTasks"]?.arrayValue?[0]["label"] == nil)
+        #expect(s["stuckTasks"]?.arrayValue?[0]["tool"]?.stringValue == "Bash")
         #expect(s["stuckTasks"]?.arrayValue?[0]["outputIdleSeconds"]?.doubleValue == 3600)
     }
 
