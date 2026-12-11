@@ -2,7 +2,8 @@ import Foundation
 import SessionMonitorCore
 
 let usage = """
-usage: ccsd [--scan] [--json] [--days N] [--claude-dir DIR] [--projects-dir DIR] [--no-leftovers] [--mcp-server]
+usage: ccsd [--scan] [--json] [--days N] [--claude-dir DIR] [--projects-dir DIR] [--no-leftovers]
+            [--cache] [--mcp-server] [--bench]
 
 Read-only scan of Claude Code sessions: live sessions, sessions waiting on you,
 open background tasks, session health flags, leftover worktrees and transcripts.
