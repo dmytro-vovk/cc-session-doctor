@@ -1,6 +1,8 @@
 # Notes
 
 ## Observed, not fixed
+- scripts/make-app.sh:54,58 — under `sudo … --open` the `pgrep -u $(id -u)` checks root's processes and misses the user's running copy (Fable P2, 2026-12-11).
+- README.md:132 — `staleSessionFiles` leaves out unparseable files of gone or reused pids; README implies all are listed (Gemini, 2026-12-11).
 - Sources/SessionMonitorCore/LiveSession.swift:85-89 — an unparseable session file whose mtime predates its pid's process start is taken as pid reuse and dropped; a clock stepped back or a restored mtime (cp -p, rsync) makes that fail open. Same assumption as `ProcessProbe.isAlive(_:)` for parsed files; a process exiting between the two probes gives a one-scan error (Fable P2, 2026-12-11).
 - HANDOFF.md:129 — a task label can be the prompt's or description's first line, not only a command's (Fable, 2026-12-11).
 - Sources/MonitorUI/Window/MainWindow.swift:14 — `@AppStorage` and FrameAutosave write to UserDefaults.standard when UI tests host MainWindow without `.defaultAppStorage` (Gemini, 2026-12-11).
