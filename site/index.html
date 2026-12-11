@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CC Session Doctor — Which Claude Code session is waiting on me?</title>
-<meta name="description" content="A macOS menu bar app and CLI that shows which Claude Code session is waiting on you, which background task is stuck, which sessions cost the most, and which leftover worktrees, branches and transcripts you can safely remove. Local-only.">
+<meta name="description" content="A macOS menu bar app and CLI that shows which Claude Code session is waiting on you, which background task is stuck, which sessions ran long or bloated, and which leftover worktrees, branches and transcripts can go. Local-only.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171A26" media="(prefers-color-scheme: dark)">
@@ -55,7 +55,7 @@
 
 <section class="hero">
   <h1>Which Claude Code session is waiting on me?</h1>
-  <p class="lede">Run a few Claude Code sessions at once and one of them is always sitting on a permission prompt you can't see, or a background task that stopped printing an hour ago. CC Session Doctor puts a count in your menu bar the moment a session needs you or a task looks stuck. Later, it tells you which worktrees, branches and transcripts you can safely throw away.</p>
+  <p class="lede">Run a few Claude Code sessions at once and one of them is always sitting on a permission prompt you can't see, or a background task that stopped printing an hour ago. CC Session Doctor puts a count in your menu bar the moment a session needs you or a task looks stuck. Later, it shows which worktrees and branches are safe to throw away, and clears them, and the transcripts of ended sessions, out after you confirm.</p>
 
   <figure class="demo" aria-labelledby="demo-caption">
     <div class="menubar" aria-hidden="true">
@@ -72,7 +72,7 @@
   <ul class="points">
     <li><strong>Notice in seconds.</strong> Sessions waiting on you and stuck background tasks, from the CLI and the desktop app's Code tab, checked every ten seconds.</li>
     <li><strong>See what costs you.</strong> Sessions from the last two weeks that ran for hours, sent huge contexts or kept compacting.</li>
-    <li><strong>Clean up without losing work.</strong> Leftover worktrees, merged branches and old transcripts, previewed item by item and moved to the Trash.</li>
+    <li><strong>Clean up without losing work.</strong> Leftover worktrees, merged branches and the transcripts of ended sessions, previewed item by item; files go to the Trash.</li>
     <li><strong>Ask from a script or an agent.</strong> The same report from the <code>ccsd</code> command, as text or JSON, and a read-only MCP server.</li>
   </ul>
 
@@ -91,7 +91,7 @@
   <p>A session that asks for a permission while you work in another window just stops. So does a test run that hung. The menu bar popover lists only those two kinds of thing, longest wait first; when there is nothing, it says “All clear”. Click a row, or press ⌘O, for the full window.</p>
 
   <div class="split">
-    <img class="shot popover" src="img/popover-attention.png" width="640" height="386" alt="The popover: one session waiting on a permission prompt for 4 minutes, and one stuck background task, make e2e, whose output has been idle for 42 minutes.">
+    <img class="shot popover" src="img/popover-attention.png" width="640" height="394" alt="The popover: one session waiting on a permission prompt for 4 minutes, and one stuck background task, make e2e, whose output has been idle for 42 minutes.">
     <ul class="features">
       <li>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M12 8.5v3M12 14.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
@@ -125,20 +125,20 @@
 
   <div class="pair">
     <figure>
-      <img class="shot" src="img/window-projects.png" width="2200" height="1384" alt="The Projects view for a repository named shop: live sessions, worktrees tagged safe or merge unknown, branches tagged merged, no own commits or 4 not in main, and transcripts with their sizes, each removable one with a checkbox.">
-      <figcaption>One page per repository. Only rows that are safe to remove get a checkbox.</figcaption>
+      <img class="shot" src="img/window-projects.png" width="2200" height="1384" alt="The Projects view for a repository named shop: live sessions, one worktree tagged safe and two in use, branches tagged merged, no own commits or 4 not in main, and transcripts with their sizes, each removable one with a checkbox.">
+      <figcaption>One page per repository. Rows you can remove get a checkbox; “Select all safe” ticks only the ones that lose no work.</figcaption>
     </figure>
     <figure>
-      <img class="shot sheet" src="img/sheet-preview.png" width="1040" height="966" alt="The confirmation sheet: remove 6 items, 597 MB, with one row per item saying what it loses; the worktree row lists its ignored files, .build and .env.">
+      <img class="shot sheet" src="img/sheet-preview.png" width="1040" height="966" alt="The confirmation sheet: remove 6 items, 467 MB, with one row per item saying what it loses; the worktree row lists its ignored files, .build and coverage.">
       <figcaption>The preview says what each item loses, including a worktree's ignored files.</figcaption>
     </figure>
   </div>
 
   <h3>What counts as safe</h3>
-  <p>A worktree under <code>.claude/worktrees</code> is safe to remove only when nothing blocks it: no uncommitted changes, a HEAD that some branch contains, no commits its upstream lacks, no live session in it, no <code>.env</code>‑like ignored files, no submodules to check, no git activity in the last 30 minutes and no lock. Branches already merged into the default branch say “merged”; ones with work outside it say how many commits are not in main.</p>
+  <p>A worktree under <code>.claude/worktrees</code> is safe to remove only when nothing blocks it: no uncommitted changes, a HEAD that some branch contains, no commits its upstream lacks, no live session in it, no <code>.env</code>‑like ignored files, no submodules to check, no git activity in the last 30 minutes and no lock. A branch merged into the default branch says “merged” (or “no own commits” if it never had any); one with work outside it says how many commits are not in main.</p>
 
   <h3>Preview, then the Trash</h3>
-  <p>Tick worktrees, merged branches, old transcripts, the file history and task output of ended sessions, and folders of projects that no longer exist. The preview lists what each one loses. Only when you confirm does it move them to the Trash, run <code>git worktree remove</code> for a worktree whose folder is already there, and delete a merged branch at the tip the preview showed, with its <code>branch.&lt;name&gt;</code> settings. Each item is checked again right before its step and skipped if anything changed; afterwards a list shows what moved and what was skipped.</p>
+  <p>Tick worktrees, merged branches, transcripts of ended sessions, the file history and task output of ended sessions, and folders of projects that no longer exist. The preview lists what each one loses. Only when you confirm does it move them to the Trash, run <code>git worktree remove</code> for a worktree whose folder is already there, and delete a merged branch at the tip the preview showed, with its <code>branch.&lt;name&gt;</code> settings. Each item is checked again right before its step and skipped if anything changed; afterwards a list shows what moved and what was skipped.</p>
 </section>
 
 <section id="agents" class="section">
@@ -158,7 +158,7 @@ Background tasks (live sessions)
 Health flags (last 14 days)
   LIVE ~/Projects/atlas [s-atlas]: max context 966K; 23 compactions; 1 stuck background task
 
-Leftover worktrees: 5 (1.7 GB), safe to remove: 2 (760 MB)
+Leftover worktrees: 7 (2.23 GB), safe to remove: 3 (940 MB)
   …</code></pre>
   <ul class="flags">
     <li><code>ccsd --json</code> the full report, <code>schemaVersion 1</code></li>

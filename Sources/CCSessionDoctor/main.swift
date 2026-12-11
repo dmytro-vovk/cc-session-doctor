@@ -71,7 +71,7 @@ func snapshotUsage() -> Int32 {
         let ids = RemovalSelection.allSafe(rem).union(rem.keys.filter { $0.contains("|session:") }.sorted().prefix(1)).sorted()
         let request = RemovalRequest.build(Set(ids), rem, rows: ProjectRows.page(pid, inv, report: report, now: now),
                                            defaultName: "main")
-        let sample = IgnoredSummary(top: [.init(path: ".build/", bytes: 412 << 20), .init(path: ".env", bytes: 4096)],
+        let sample = IgnoredSummary(top: [.init(path: ".build/", bytes: 96 << 20), .init(path: "coverage/", bytes: 4 << 20)],
                                     restCount: 3, restBytes: 12 << 10, failed: false)
         var ignored: [String: IgnoredSummary] = [:]
         for e in request.items { if case .worktree(let p, _) = e.item { ignored[p] = sample } }
