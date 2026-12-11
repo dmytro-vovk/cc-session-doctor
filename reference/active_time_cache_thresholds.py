@@ -30,7 +30,7 @@ for f in glob.glob('./*/*.jsonl'):
     c=u.get('input_tokens',0)+u.get('cache_read_input_tokens',0)+u.get('cache_creation_input_tokens',0);ctx_turn.append(c)
     if u.get('cache_creation_input_tokens',0)>200000: rebuild.append(u['cache_creation_input_tokens'])
     for k in('input_tokens','cache_read_input_tokens','cache_creation_input_tokens','output_tokens'): tot[k]+=u.get(k,0)
-  S.append(dict(p=f.split('/')[1].replace('-Users-me-Projects-','')[:40],span=(ts[-1]-ts[0])/3600,active=active/3600,turns=len(msgs),comp=comp,cw=cw,
+  S.append(dict(p=re.sub(r'^-Users-[^-]+-Projects-','',f.split('/')[1])[:40],span=(ts[-1]-ts[0])/3600,active=active/3600,turns=len(msgs),comp=comp,cw=cw,
     rb=sum(1 for u,_ in msgs.values() if u.get('cache_creation_input_tokens',0)>200000)))
 el=time.time()-t_start
 def q(v,ps=(50,90,95,99)):
