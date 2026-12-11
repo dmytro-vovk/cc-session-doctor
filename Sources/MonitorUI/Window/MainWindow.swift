@@ -106,7 +106,7 @@ public struct MainWindow: View {
         selection = r.selectedId
         // A routed worktree inside a collapsed project would be dropped as not shown.
         if r.section == .worktrees, let id = r.selectedId,
-           let w = store.report.map(Rows.worktrees)?.first(where: { $0.id == id }) {
+           let w = store.report.map({ Rows.worktrees($0) })?.first(where: { $0.id == id }) {
             expansion.reveal(repo: w.repo)
         }
     }
@@ -178,7 +178,7 @@ public struct MainWindow: View {
                 table(rows, chips: Chips.health(rows)) { HealthTable(rows: $0, selection: $selection, order: Bindable(orders).health) }
             case .worktrees:
                 if r.leftovers == nil { scanning } else {
-                    let rows = Rows.worktrees(r)
+                    let rows = Rows.worktrees(r, inventory: store.inventory)
                     let filtering = WorktreeExpansion.isFiltering(filter)
                     let open = { (g: WorktreeGroup) in expansion.isExpanded(g, filtering: filtering) }
                     table(rows, chips: Chips.worktrees(rows), visibleIds: { shown in
