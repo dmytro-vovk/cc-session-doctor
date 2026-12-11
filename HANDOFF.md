@@ -1,8 +1,7 @@
 # cc-session-doctor (formerly cc-session-monitor): handoff for prototyping
 
 Research done 3 Dec 2026 in a Claude chat, on a copy of `~/.claude` and on `~/Projects`
-(Claude Code 2.1.334, all live sessions from the desktop app). Full research notes with
-sources: (private notes, not published)
+(Claude Code 2.1.334, all live sessions from the desktop app).
 
 Everything marked **verified** was measured on that data. Everything else is marked.
 

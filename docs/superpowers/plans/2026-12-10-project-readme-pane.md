@@ -12,7 +12,7 @@ Spec: `docs/superpowers/specs/2026-12-10-project-readme-pane-design.md`.
 
 ## Global Constraints
 
-- Work only in the worktree `/Users/me/Projects/cc-session-monitor/.claude/worktrees/readme-pane` (branch `feat/readme-pane`). Edit only files listed in its `.claude-scope`.
+- Work only in the worktree `<repo>/.claude/worktrees/readme-pane` (branch `feat/readme-pane`). Edit only files listed in its `.claude-scope`.
 - Tests use temp dirs only; never touch `~/.claude`, `~/Projects` or the Trash. Never log README content.
 - Size cap 256 KiB (`Readme.maxBytes = 256 * 1024`). Lookup order (case-insensitive): `README.md`, `README`, `README.markdown`.
 - No network: images become alt text; links kept only for http/https/mailto.

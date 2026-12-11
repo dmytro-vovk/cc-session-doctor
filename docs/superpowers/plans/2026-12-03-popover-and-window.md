@@ -2663,7 +2663,7 @@ Run `local_review_diff` with `revision_range: "67a038e..HEAD"` and the scope lin
 
 Scope line: `Popover and window redesign per docs/superpowers/specs/2026-12-03-popover-and-window-design.md: attention model, row models, sorting/filtering, summaries, read-only actions, popover, window, transcriptPath in report JSON, macOS 15.`
 
-- Codex: `codex-ro ask -C /Users/me/Projects/cc-session-monitor "<verbatim review prompt with range 67a038e..HEAD and the scope line>"` (background, `timeout 2700`).
+- Codex: `codex-ro ask -C <repo> "<verbatim review prompt with range 67a038e..HEAD and the scope line>"` (background, `timeout 2700`).
 - Gemini: `~/.claude/bin/gemini-ro review --base 67a038e --scope "<scope line + report-only rules>"` (background).
 - Fable: Agent with `model: "fable"`, read-only, verbatim review prompt with `git diff 67a038e..HEAD`.
 
