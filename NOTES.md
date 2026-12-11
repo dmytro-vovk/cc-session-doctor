@@ -1,6 +1,8 @@
 # Notes
 
 ## Observed, not fixed
+- Sources/SessionMonitorCore/SampleReports.swift (SampleProjects.inventory) — shop has no `claude/<name>` branches for its worktrees, so every shop worktree reads "merge unknown" in the Projects screenshot, a state the real app shows only when the branch list can't be read (Fable, 2026-12-11).
+- site/index.html ccsd sample — the subagent task line has no counterpart in the sample data (Fable, 2026-12-11).
 - Sources/ccsd/main.swift:169 — the Needs-you reason is padded with `padding(toLength: 14)`, which cuts "permission prompt" to "permission pro"; the site's ccsd sample shows "permission" (Fable, 2026-12-11).
 - scripts/make-app.sh:54,58 — under `sudo … --open` the `pgrep -u $(id -u)` checks root's processes and misses the user's running copy (Fable P2, 2026-12-11).
 - README.md:132 — `staleSessionFiles` leaves out unparseable files of gone or reused pids; README implies all are listed (Gemini, 2026-12-11).
