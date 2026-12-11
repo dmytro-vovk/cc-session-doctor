@@ -394,6 +394,14 @@ public final class Store: ObservableObject {
     /// The running read for a project folder (tests).
     func readmeTask(forPath dir: String) -> Task<Void, Never>? { readmeTasks[dir] }
 
+    /// Shows a README for a repo project at once, as if just read, until the next full scan reads the real one.
+    /// For snapshots of sample data, whose folders do not exist and which render without waiting.
+    public func showReadme(_ r: Readme, forProject projectId: String) {
+        guard let p = inventory?.projects.first(where: { $0.id == projectId }), p.kind == .repo, let dir = p.path else { return }
+        readmeCache[dir] = (readmeGen, .loaded(ReadmeDoc(r)))
+        objectWillChange.send()
+    }
+
     private func startReadme(_ dir: String) {
         let gen = readmeGen, load = readmeLoader
         readmeTasks[dir] = Task { [weak self] in

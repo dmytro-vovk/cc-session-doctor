@@ -111,6 +111,29 @@ public enum SampleReports {
 
 /// A fixed inventory matching `SampleReports.attention` (same made-up paths).
 public enum SampleProjects {
+    /// The sample shop project's README, for snapshots of the Projects view.
+    public static let readme = Readme(fileName: "README.md", text: """
+        # shop
+
+        The storefront: catalogue, cart and checkout, with VAT rules per country.
+
+        ## Run it
+
+        ```
+        make dev    # run locally
+        make test   # unit tests
+        make e2e    # browser tests
+        ```
+
+        ## Layout
+
+        - `catalogue/` products, prices and search filters
+        - `checkout/` cart, payment and order emails
+        - `tax/` VAT rates and rounding per country
+
+        Prices are stored in minor units; see `tax/ROUNDING.md` before changing how totals are rounded.
+        """, truncated: false)
+
     public static func inventory(now: Double) -> ProjectInventory {
         let shop = "/Users/me/Projects/shop", atlas = "/Users/me/Projects/atlas"
         let full = SampleReports.attention(now: now)
