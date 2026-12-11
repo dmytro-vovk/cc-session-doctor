@@ -213,7 +213,6 @@ p { margin: 0 0 1em; }
 .status { display: inline-flex; align-items: center; gap: 3px; color: var(--text); }
 .status .glyph { display: block; }
 .count { min-width: 1ch; font-weight: 600; }
-.status[data-state="waiting"] .glyph { color: var(--orange); }
 
 .shot.popover { width: 100%; max-width: 320px; border: 1px solid var(--rule); }
 .window { margin: 36px 0 0; }
