@@ -2,6 +2,7 @@
 
 ## Observed, not fixed
 
+- Sources/SessionMonitorCore/LegacyName.swift:39 — `cacheURLForReading` picks the new cache file by existence, not by whether it loads; a corrupt new file with a valid old one starts the MCP server cold (Fable P2, 2026-12-11).
 - Sources/SessionMonitorCore/LegacyName.swift:16 — `defaults.object(forKey:)` on `.standard` searches the whole domain list (NSGlobalDomain, registered defaults), so an old key also set globally is not copied; none of the app's keys today (Fable P2, 2026-12-11).
 
 - AgentViews.swift:46 (2026-12-11, Fable/Gemini P2): with no origin/HEAD, "merged" means merged into local main, so a branch merged into an unpushed local main drops `unpushed_commits` (rated safe; commits kept by main) while its record still shows `ahead > 0`. BranchInfo does not record whether the default ref is remote.

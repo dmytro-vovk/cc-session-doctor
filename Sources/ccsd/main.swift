@@ -58,7 +58,7 @@ guard FileManager.default.fileExists(atPath: claudeDir.path) else { fail("no suc
 
 if mcpServer {
     let cache = TranscriptCache()
-    cache.load(from: LegacyName.cacheURLForReading()) // read only: nothing moved: never saved or pruned here
+    cache.load(from: LegacyName.cacheURLForReading()) // read only: nothing moved, saved or pruned here
     let server = MCPServer(scan: {
         var o = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: days,
                             now: Date().timeIntervalSince1970, includeLeftovers: true)
