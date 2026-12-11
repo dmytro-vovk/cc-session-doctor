@@ -58,8 +58,7 @@ guard FileManager.default.fileExists(atPath: claudeDir.path) else { fail("no suc
 
 if mcpServer {
     let cache = TranscriptCache()
-    LegacyName.migrateCache() // the folder kept under the app's old name, if only that exists
-    cache.load(from: TranscriptCache.defaultURL) // read only: never saved or pruned here
+    cache.load(from: LegacyName.cacheURLForReading()) // read only: nothing moved: never saved or pruned here
     let server = MCPServer(scan: {
         var o = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: days,
                             now: Date().timeIntervalSince1970, includeLeftovers: true)

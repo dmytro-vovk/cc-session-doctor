@@ -38,4 +38,15 @@ import Testing
         #expect(try String(contentsOf: t.path("cc-session-doctor/transcripts-v1.plist"), encoding: .utf8) == "new")
         #expect(FileManager.default.fileExists(atPath: t.path("cc-session-monitor").path))
     }
+
+    /// Read-only callers (the MCP server) read the old cache file when only it exists, and move nothing.
+    @Test func readOnlyCacheURLFallsBackWithoutMoving() throws {
+        let t = try TempDir()
+        #expect(LegacyName.cacheURLForReading(in: t.url).path == t.path("cc-session-doctor/transcripts-v1.plist").path)
+        try t.write("cc-session-monitor/transcripts-v1.plist", "old")
+        #expect(LegacyName.cacheURLForReading(in: t.url).path == t.path("cc-session-monitor/transcripts-v1.plist").path)
+        #expect(FileManager.default.fileExists(atPath: t.path("cc-session-monitor").path))
+        try t.write("cc-session-doctor/transcripts-v1.plist", "new")
+        #expect(LegacyName.cacheURLForReading(in: t.url).path == t.path("cc-session-doctor/transcripts-v1.plist").path)
+    }
 }

@@ -2,7 +2,7 @@
 
 Formerly CC Session Monitor (`ccsm`). On first launch the app copies the old app's preferences
 (`local.cc-session-monitor`) and moves `~/Library/Caches/cc-session-monitor` to `cc-session-doctor`;
-`ccsd` moves the cache folder too. Remove the old `CCSessionMonitor.app` yourself.
+`ccsd` moves the cache folder too. Quit the old CC Session Monitor before the first launch (if it keeps running it recreates its own cache folder), then remove `CCSessionMonitor.app` yourself.
 
 Scanner for Claude Code sessions (CLI and desktop Code tab): what is live, what
 waits on you, which background tasks are stuck, which sessions are too long or token-heavy,

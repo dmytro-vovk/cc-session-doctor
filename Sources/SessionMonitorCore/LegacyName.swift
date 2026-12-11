@@ -28,4 +28,14 @@ public enum LegacyName {
         guard fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) else { return false }
         return (try? fm.moveItem(at: old, to: new)) != nil
     }
+
+    /// The transcript cache file to read without moving anything: the new one, else the old one when only
+    /// it exists (read-only callers such as the MCP server).
+    public static func cacheURLForReading(in caches: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]) -> URL {
+        let file = "transcripts-v1.plist"
+        let new = caches.appendingPathComponent(newCacheFolder, isDirectory: true).appendingPathComponent(file)
+        let old = caches.appendingPathComponent(oldCacheFolder, isDirectory: true).appendingPathComponent(file)
+        let fm = FileManager.default
+        return !fm.fileExists(atPath: new.path) && fm.fileExists(atPath: old.path) ? old : new
+    }
 }
