@@ -100,7 +100,7 @@ public final class MCPServer: @unchecked Sendable {
              "Claude Code sessions that look abandoned: live but idle, with stuck background tasks, or ended with work left in their worktree.",
              ["project": projectArg,
               "idle_hours": ("number", "Hours a live session must be idle to count (default 24)"),
-              "days": ("number", "Only sessions with activity in the last N days, live ones included (an idle live session without a transcript uses its status age, so days*24 <= idle_hours excludes it); default: no limit")]),
+              "days": ("number", "Only sessions with activity in the last N days, live ones included; an idle or waiting live session with no known activity uses its status age, any other live session with none is kept; default: no limit")]),
         tool("worktrees_at_risk",
              "Git worktrees under .claude/worktrees with risk class work_at_risk, in_use or safe, and the blockers behind it.",
              ["project": projectArg,
