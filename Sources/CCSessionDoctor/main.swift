@@ -8,7 +8,7 @@ struct CCSessionDoctorApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PopoverView(store: store)
+            PopoverView(store: store, updates: UpdateWiring.shared.checker)
         } label: {
             MenuBarLabel(store: store)
         }
@@ -119,4 +119,6 @@ if Bundle.main.bundleIdentifier != nil {
                                   into: .standard)
 }
 LegacyName.migrateCache()
+// Only the real launch checks for updates (never --snapshot above, ccsd or tests).
+MainActor.assumeIsolated { UpdateWiring.shared.start() }
 CCSessionDoctorApp.main()
