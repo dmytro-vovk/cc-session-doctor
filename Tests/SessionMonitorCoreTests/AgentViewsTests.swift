@@ -269,11 +269,14 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         #expect(ids(try abandoned(c, days: 1)).isEmpty)
         #expect(ids(try abandoned(c, days: 2)) == ["L9"])
         var noAge = fixLive("L8"); noAge.statusAgeSeconds = nil
-        var stuck = TaskReport(id: "t", sessionId: "L8", sessionName: nil, cwd: nil, tool: "Bash", label: "x",
+        let stuck = TaskReport(id: "t", sessionId: "L8", sessionName: nil, cwd: nil, tool: "Bash", label: "x",
                                startedAt: nil, ageSeconds: 9999, state: .stuck, outputPath: nil, outputBytes: nil,
                                outputIdleSeconds: 9999, subagent: nil)
-        stuck.cwd = nil
         #expect(ids(try abandoned(ctx(live: [noAge], tasks: [stuck], projects: [fixProject()]), days: 1)) == ["L8"])
+        // Busy for 3 days: status age is not inactivity, so it is kept.
+        let busy = fixLive("L6", status: "busy", age: 3 * 86400)
+        var stuck6 = stuck; stuck6.sessionId = "L6"
+        #expect(ids(try abandoned(ctx(live: [busy], tasks: [stuck6], projects: [fixProject()]), days: 2)) == ["L6"])
     }
 
     @Test func emptyLiveCwdDoesNotOccupyTheServersOwnDirectory() throws {
