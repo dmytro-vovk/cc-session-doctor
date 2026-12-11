@@ -52,7 +52,8 @@ public enum SampleReports {
         func past(_ id: String, _ cwd: String, ago: Double, _ flags: [HealthFlag]) -> SessionHealth {
             SessionHealth(sessionId: id, cwd: cwd, live: false, lastActivity: now - ago, activeSeconds: 40_000,
                           tokens: TokenTotals(input: 1_000, cacheRead: 90_000_000, cacheCreation: 4_000_000, output: 300_000),
-                          maxContextTokens: 646_000, compactions: 3, subagentCount: 18, flags: flags,
+                          maxContextTokens: 646_000, compactions: flags.contains { $0.kind == "compaction_churn" } ? 23 : 0,
+                          subagentCount: 18, flags: flags,
                           transcriptPath: "/Users/me/.claude/projects/\(id).jsonl")
         }
         var health = lives.filter { !$0.flags.isEmpty }.map {
