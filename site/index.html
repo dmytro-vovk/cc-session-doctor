@@ -67,7 +67,9 @@
 
   <figure class="window hero-shot">
     <picture>
+      <source media="(max-width: 640px) and (prefers-color-scheme: light)" srcset="img/window-projects-phone-light.png" width="740" height="1269">
       <source media="(max-width: 640px)" srcset="img/window-projects-phone.png" width="740" height="1269">
+      <source media="(prefers-color-scheme: light)" srcset="img/window-projects-light.png" width="2200" height="1384">
       <img class="shot" src="img/window-projects.png" width="2200" height="1384" alt="The Projects view for a repository named shop: live sessions, one worktree tagged safe and two with commits not in main, branches tagged merged, no own commits or 4 not in main, each removable row with a checkbox, and the project's README in the right-hand pane.">
     </picture>
     <figcaption>One page per repository: what is live, what holds work, what is safe to remove, and its README beside it.</figcaption>
@@ -85,7 +87,10 @@
   <h2>Clean up without losing work</h2>
   <div class="pair">
     <figure>
-      <img class="shot sheet" src="img/sheet-preview.png" width="1040" height="966" alt="The confirmation sheet: remove 7 items, 467 MB, with one row per item saying what it loses; the worktree row lists its ignored files, .build and coverage, two merged branches follow, one of them the worktree's own.">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="img/sheet-preview-light.png" width="1040" height="966">
+        <img class="shot sheet" src="img/sheet-preview.png" width="1040" height="966" alt="The confirmation sheet: remove 7 items, 467 MB, with one row per item saying what it loses; the worktree row lists its ignored files, .build and coverage, two merged branches follow, one of them the worktree's own.">
+      </picture>
       <figcaption>The preview says what each item loses, including a worktree's ignored files.</figcaption>
     </figure>
   </div>
@@ -115,7 +120,10 @@
   </figure>
 
   <div class="split">
-    <img class="shot popover" src="img/popover-attention.png" width="640" height="394" alt="The popover: one session waiting on a permission prompt for 4 minutes, and one stuck background task, make e2e, whose output has been idle for 42 minutes.">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="img/popover-attention-light.png" width="640" height="394">
+      <img class="shot popover" src="img/popover-attention.png" width="640" height="394" alt="The popover: one session waiting on a permission prompt for 4 minutes, and one stuck background task, make e2e, whose output has been idle for 42 minutes.">
+    </picture>
     <ul class="features">
       <li>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
@@ -140,7 +148,9 @@
 
   <figure class="window">
     <picture>
+      <source media="(max-width: 640px) and (prefers-color-scheme: light)" srcset="img/window-health-phone-light.png" width="600" height="615">
       <source media="(max-width: 640px)" srcset="img/window-health-phone.png" width="600" height="615">
+      <source media="(prefers-color-scheme: light)" srcset="img/window-health-light.png" width="2200" height="760">
       <img class="shot" src="img/window-health.png" width="2200" height="760" alt="The Health view: five flagged sessions with filters by flag; the selected ended session, shop › perf, shows 20.0 h active and 23 compactions, with Reveal transcript, Copy session id and Copy resume command.">
     </picture>
     <figcaption>Flagged sessions, filtered by flag. Every view has a detail pane: reveal a transcript, copy an id or resume command, or open a worktree in Terminal, iTerm, Ghostty, Warp, WezTerm, kitty or Alacritty.</figcaption>

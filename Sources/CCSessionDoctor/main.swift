@@ -28,7 +28,7 @@ struct CCSessionDoctorApp: App {
 }
 
 func snapshotUsage() -> Int32 {
-    FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>] [--tick all-safe] | --sheet preview|results [--project <id>]\n".utf8))
+    FileHandle.standardError.write(Data("usage: --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden] | --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>] [--tick all-safe] | --sheet preview|results [--project <id>] (each also [--appearance light|dark])\n".utf8))
     return 2
 }
 
@@ -37,6 +37,10 @@ func snapshotUsage() -> Int32 {
 @MainActor func snapshot(to path: String, args: [String]) -> Int32 {
     func value(_ flag: String) -> String? {
         args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+    }
+    if let name = value("--appearance") {
+        guard let appearance = SnapshotAppearance(rawValue: name) else { return snapshotUsage() }
+        appearance.apply()
     }
     // Snapshots must not touch the real preferences (window.section): use a throwaway suite.
     let suite = "dev.dv.ccsessiondoctor.snapshot"

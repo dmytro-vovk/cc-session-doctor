@@ -68,3 +68,15 @@ import SwiftUI
         view.subviews.forEach(drawableOffScreen)
     }
 }
+
+/// `--appearance light|dark` for snapshots; without it they follow the system.
+@MainActor public enum SnapshotAppearance: String {
+    case light, dark
+
+    public var appearance: NSAppearance {
+        NSAppearance(named: self == .light ? .aqua : .darkAqua)!
+    }
+
+    /// Every window rendered afterwards in this process uses it.
+    public func apply() { NSApp.appearance = appearance }
+}

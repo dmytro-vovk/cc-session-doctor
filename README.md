@@ -83,7 +83,7 @@ App icon: `assets/icon-master.svg`; `scripts/make-icon.sh` renders it into
 Snapshots from built-in sample data (no scan):
 `CCSessionDoctor --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]`
 and `CCSessionDoctor --snapshot out.png --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>] [--tick all-safe]`
-and `CCSessionDoctor --snapshot out.png --sheet preview|results [--project <id>]`.
+and `CCSessionDoctor --snapshot out.png --sheet preview|results [--project <id>]`; each takes `--appearance light|dark` (default: the system's).
 
 ## MCP server (for agents)
 
