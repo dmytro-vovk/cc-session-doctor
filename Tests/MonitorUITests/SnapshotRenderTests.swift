@@ -35,6 +35,10 @@ import Testing
 
     func window(windowServer: Bool) -> Data? {
         NSApplication.shared.setActivationPolicy(.accessory) // as `--snapshot` does
+        // Dark, whatever the system uses: only text is bright then, so the readability check means something.
+        let saved = NSApp.appearance
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        defer { NSApp.appearance = saved }
         let store = Store()
         store.show(SampleReports.attention(now: now), inventory: SampleProjects.inventory(now: now))
         return Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: .sessions,
