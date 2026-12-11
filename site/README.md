@@ -21,6 +21,13 @@ preview. Styled after the cc-usage-stats site (`~/Projects/cc-usage-stats/site`)
   $B --snapshot site/img/sheet-preview.png --sheet preview
   ```
 
+  Then crop (sips crops from the centre unless given an offset):
+  `window-health.png` keeps its top 760 px (`sips --cropOffset 1 1 -c 760 2200`).
+  The phone versions are served under 640px:
+  `window-projects-phone.png` is the middle pane of the uncropped Projects shot
+  (`sips -c 1269 740 --cropOffset 115 862`), and `window-health-phone.png` is
+  the detail pane of the uncropped Health shot (`sips -c 615 600 --cropOffset 115 1600`).
+
 The `ccsd` output on the page is an abridged example written by hand in the
 CLI's format; update it when that format changes.
 
