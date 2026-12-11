@@ -175,7 +175,7 @@ struct WorktreesTable: View {
             TableColumn("Status", sortUsing: ColumnComparator<WorktreeNode>(.status)) { n in
                 switch n {
                 case let .project(g): Pill(g.statusText, tint: g.allSafe ? .green : .orange)
-                case let .worktree(w): Pill(w.status, tint: w.isSafe ? .green : .orange)
+                case let .worktree(w): Pill(w.status, tint: w.isSafe ? .green : w.status == "merged" ? .purple : .orange)
                 }
             }.width(140)
             TableColumn("Size", sortUsing: ColumnComparator<WorktreeNode>(.size)) { n in

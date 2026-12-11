@@ -37,7 +37,7 @@ struct DetailView: View {
             return Rows.health(r, now: now).first { $0.id == id }
                 .map { Selected(title: $0.folder, subtitle: $0.live ? "live" : nil, facts: $0.facts, actions: $0.actions) }
         case .worktrees:
-            let rows = Rows.worktrees(r)
+            let rows = Rows.worktrees(r, inventory: store.inventory)
             if let g = WorktreeTree.group(id, in: rows) {
                 return Selected(title: g.name, subtitle: Fmt.plural(g.count, "worktree"), facts: g.facts, actions: [])
             }

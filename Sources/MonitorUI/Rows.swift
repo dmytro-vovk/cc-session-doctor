@@ -271,9 +271,20 @@ public struct WorktreeRow: Identifiable, Equatable, SortableRow, FilterableRow, 
     public var size: Int64?
     public var ageDays: Int
 
+    /// Blockers under the MCP merge rules (merged branch: no unpushed_commits; unmerged_commits, merge_state_unknown);
+    /// nil when the inventory was not given. Display only: `blockers` still decides "safe" (removal).
+    public var mergeBlockers: [String]? = nil
+    public var unmerged: Int? = nil
+    public var defaultName: String? = nil
+
     public var isSafe: Bool { blockers.isEmpty }
-    /// First blocker in words, or "safe".
-    public var status: String { blockers.first.map { $0.replacingOccurrences(of: "_", with: " ") } ?? "safe" }
+    var shownBlockers: [String] { mergeBlockers ?? blockers }
+    /// The scanner said unpushed, but the branch is in the default branch.
+    var unpushedMerged: Bool { blockers.contains("unpushed_commits") && !shownBlockers.contains("unpushed_commits") }
+    /// First blocker in words, or "safe" ("merged" when only the merge rule cleared it).
+    public var status: String {
+        shownBlockers.first.map { $0.replacingOccurrences(of: "_", with: " ") } ?? (isSafe ? "safe" : "merged")
+    }
     public var sizeText: String { size.map(Fmt.bytes) ?? "?" }
     public var modifiedText: String { "\(ageDays)d" }
 
@@ -302,10 +313,12 @@ public struct WorktreeRow: Identifiable, Equatable, SortableRow, FilterableRow, 
             ("Repo", repo),
             ("Git", gitError ? "git error" : nil),
             ("Branch", gitError ? nil : (branch ?? "detached")),
-            ("Blockers", blockers.isEmpty ? "none" : blockers.map { $0.replacingOccurrences(of: "_", with: " ") }
+            ("Blockers", shownBlockers.isEmpty ? "none" : shownBlockers.map { $0.replacingOccurrences(of: "_", with: " ") }
                 .joined(separator: "\n")),
             ("Uncommitted", gitError ? nil : "\(dirty)"),
-            ("Unpushed", gitError ? nil : ahead.map { "\($0)" }),
+            ("Unpushed", gitError || unpushedMerged ? nil : ahead.map { "\($0)" }),
+            ("Not in \(defaultName ?? "default branch")",
+             shownBlockers.contains("unmerged_commits") ? unmerged.map { "\($0)" } : nil),
             ("Secret-like ignored files", secretLike.isEmpty ? nil : secretLike.joined(separator: "\n")),
             ("Live session", liveSession ? "yes" : nil),
             ("Modified", "\(Fmt.plural(ageDays, "day")) ago"),
@@ -364,11 +377,18 @@ extension Rows {
         }
     }
 
-    public static func worktrees(_ r: Report) -> [WorktreeRow] {
-        (r.leftovers?.worktrees ?? []).map { w in
-            WorktreeRow(id: w.path, title: Fmt.path(w.path), repo: w.repo, branch: w.branch, blockers: w.blockers,
-                        dirty: w.dirtyCount, ahead: w.ahead, secretLike: w.secretLikeIgnored,
-                        liveSession: w.liveSession, size: w.sizeBytes, ageDays: w.ageDays)
+    public static func worktrees(_ r: Report, inventory: ProjectInventory? = nil) -> [WorktreeRow] {
+        var byPath: [String: Project] = [:]
+        for p in inventory?.projects ?? [] { for w in p.worktrees { byPath[w.path] = p } }
+        return (r.leftovers?.worktrees ?? []).map { w in
+            var row = WorktreeRow(id: w.path, title: Fmt.path(w.path), repo: w.repo, branch: w.branch, blockers: w.blockers,
+                                  dirty: w.dirtyCount, ahead: w.ahead, secretLike: w.secretLikeIgnored,
+                                  liveSession: w.liveSession, size: w.sizeBytes, ageDays: w.ageDays)
+            if let p = byPath[w.path] {
+                let m = AgentViews.worktreeBlockers(w, branches: p.branches, branchesKnown: AgentViews.branchesKnown(p))
+                (row.mergeBlockers, row.unmerged, row.defaultName) = (m.blockers, m.unmerged, p.defaultName)
+            }
+            return row
         }
     }
 

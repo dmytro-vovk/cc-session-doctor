@@ -147,6 +147,39 @@ func folderEntry(_ name: String, _ state: CwdState, size: Int64, cwd: String? = 
         #expect(rows[0].matches("unpushed"))
         #expect(Rows.worktrees(report()).isEmpty)
     }
+
+    /// Same merge rules as the MCP server and the Projects page; "Safe" (removal) still goes by the scanner's blockers.
+    @Test func mergeStateFromTheInventory() {
+        func wt(_ name: String, branch: String, blockers: [String], ahead: Int?) -> WorktreeReport {
+            WorktreeReport(path: "/r/.claude/worktrees/\(name)", repo: "/r", branch: branch, headOnBranch: true, dirtyCount: 0,
+                           upstream: "o/\(branch)", ahead: ahead, ignoredCount: 0, secretLikeIgnored: [], sizeBytes: 1, ageDays: 1,
+                           liveSession: false, blockers: blockers)
+        }
+        func br(_ name: String, merged: Bool, notIn: Int?) -> BranchInfo {
+            BranchInfo(name: name, tip: "abc", upstream: nil, upstreamExists: false, merged: merged, noOwnCommits: false,
+                       notInDefault: notIn, checkedOutAt: nil, isDefaultLocal: false, lastCommitAt: nil)
+        }
+        let ws = [wt("m", branch: "m", blockers: ["unpushed_commits"], ahead: 2),
+                  wt("u", branch: "u", blockers: ["submodules_not_checked"], ahead: 0)]
+        let inv = ProjectInventory(projects: [Project(id: "/r", kind: .repo, name: "r", path: "/r", worktrees: ws,
+                                                      branches: [br("m", merged: true, notIn: nil), br("u", merged: false, notIn: 3)],
+                                                      defaultName: "main")], generatedAt: 0)
+        let rows = Rows.worktrees(report(leftovers: leftovers(ws)), inventory: inv)
+        let m = rows.first { $0.id.hasSuffix("/m") }!, u = rows.first { $0.id.hasSuffix("/u") }!
+        #expect(m.status == "merged")
+        #expect(!m.isSafe) // removal unchanged
+        #expect(!m.facts.contains { $0.label == "Unpushed" })
+        #expect(u.status == "submodules not checked")
+        #expect(u.facts.contains(Fact(label: "Not in main", value: "3")))
+        #expect(u.facts.first { $0.label == "Blockers" }?.value == "submodules not checked\nunmerged commits")
+        #expect(Rows.worktrees(report(leftovers: leftovers(ws))).first { $0.id.hasSuffix("/m") }?.status == "unpushed commits")
+        // A worktree listed under "No repo" (not_a_worktree) still gets the merge rule, as in the MCP server.
+        let stray = wt("s", branch: "s", blockers: ["not_a_worktree"], ahead: 0)
+        let noRepo = ProjectInventory(projects: [Project(id: "noRepo", kind: .noRepo, name: "No repo", path: nil, worktrees: [stray])],
+                                      generatedAt: 0)
+        #expect(Rows.worktrees(report(leftovers: leftovers([stray])), inventory: noRepo)[0].facts
+            .first { $0.label == "Blockers" }?.value == "not a worktree\nmerge state unknown")
+    }
 }
 
 @Suite struct FolderRowsTests {
