@@ -54,6 +54,8 @@ func snapshotUsage() -> Int32 {
                                 .background(Color(nsColor: .windowBackgroundColor)), width: 320)
     } else if let name = value("--window"), let section = SidebarSection(rawValue: name) {
         store.show(SampleReports.attention(now: now), inventory: SampleProjects.inventory(now: now))
+        // The sample folders do not exist: hand the sample project its README so the pane is not empty.
+        store.showReadme(SampleProjects.readme, forProject: "repo:/Users/me/Projects/shop")
         data = Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: section,
                                        selectedId: value("--select"), projectId: value("--project"),
                                        tick: value("--tick"))
