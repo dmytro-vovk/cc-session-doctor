@@ -83,6 +83,42 @@ Snapshots from built-in sample data (no scan):
 and `CCSessionMonitor --snapshot out.png --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>] [--tick all-safe]`
 and `CCSessionMonitor --snapshot out.png --sheet preview|results [--project <id>]`.
 
+## MCP server (for agents)
+
+`ccsm --mcp-server` runs a read-only MCP server on stdin/stdout (newline-delimited JSON-RPC, no
+extra dependencies) so an agent can ask which sessions and worktrees hold unsaved work. `make-app.sh`
+does not bundle `ccsm`; build it and register the binary by path:
+
+```bash
+swift build -c release
+claude mcp add --scope user ccsm -- "$(pwd)/.build/release/ccsm" --mcp-server
+```
+
+`--claude-dir`, `--projects-dir` and `--days` work as for a scan. Each call runs a full scan with
+leftovers and the project inventory (it can take a few seconds) and the last scan is reused for 30 s.
+The app's transcript cache is loaded for speed but never saved or pruned. Every result carries
+`schemaVersion: 1`, `generatedAt` and `liveSessionsKnown`; absent values are `null`, not omitted.
+All tools take an optional `project` (name or path).
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `abandoned_sessions` | `project?`, `idle_hours?` (default 24), `days?` | Sessions with at least one reason, `ended_work_left` first |
+| `worktrees_at_risk` | `project?`, `include_safe?` (default false) | Worktrees with risk class, blockers, unmerged commit count |
+| `project_summary` | `project?` | Per project: live and abandoned sessions, worktrees by risk, unmerged branches, removable bytes |
+| `get_item` | exactly one of `session_id` (or a unique prefix of 8+ characters), `worktree_path` | Full record of one session or worktree |
+
+Abandoned reasons: `live_idle` (live, idle or waiting longer than `idle_hours`),
+`stuck_background_task`, `ended_work_left` (the session ended in the worktree with the most recent
+activity and the worktree is `work_at_risk`), `ended_worktree_left` (same, worktree not at risk).
+
+Worktree risk: `work_at_risk` (any of `uncommitted_changes`, `head_not_on_any_branch`,
+`unpushed_commits`, `unmerged_commits`, `merge_state_unknown`, `submodules_not_checked`,
+`secret_like_ignored_files`, `git_error`, `not_a_worktree`), else `in_use` (`live_session`,
+`live_sessions_unknown`, `in_use_by_session`, `recently_active`, `locked`), else `safe`.
+
+Privacy: metadata only. No transcript text or transcript paths; the one exception is a stuck
+task's `label`, which is the first line of its command.
+
 ## What it reads
 
 | Source | Used for |
