@@ -210,6 +210,34 @@ import Testing
         #expect(row(["unpushed_commits"], ahead: 3).tags.map(\.text) == ["3 unpushed"]) // the count wins, no duplicate
     }
 
+    /// Same rules as the MCP server (AgentViews.worktreeBlockers): a merged branch is not "unpushed",
+    /// commits missing from the default branch show, and an unknown merge state says so.
+    @Test func worktreeTagsFollowMergeState() {
+        func br(_ name: String, merged: Bool, notIn: Int?, isDefault: Bool = false) -> BranchInfo {
+            BranchInfo(name: name, tip: "abc", upstream: nil, upstreamExists: false, merged: merged, noOwnCommits: false,
+                       notInDefault: notIn, checkedOutAt: "/r/.claude/worktrees/a", isDefaultLocal: isDefault, lastCommitAt: nil)
+        }
+        func row(_ branch: String, _ blockers: [String], ahead: Int?, _ branches: [BranchInfo]?) -> ProjectItemRow {
+            let w = WorktreeReport(path: "/r/.claude/worktrees/a", repo: "/r", branch: branch, headOnBranch: true, dirtyCount: 0,
+                                   upstream: "o/b", ahead: ahead, ignoredCount: 0, secretLikeIgnored: [], sizeBytes: 10, ageDays: 1,
+                                   liveSession: false, blockers: blockers)
+            return ProjectRows.worktreeRow(w, project: "p", branches: branches, defaultName: "main")
+        }
+        let merged = row("f", ["unpushed_commits", "submodules_not_checked"], ahead: 2, [br("f", merged: true, notIn: nil)])
+        #expect(!merged.tags.map(\.text).contains { $0.contains("unpushed") })
+        #expect(merged.systemImage != "arrow.up.circle")
+        let onMain = row("main", ["unpushed_commits"], ahead: 2, [br("main", merged: true, notIn: nil, isDefault: true)])
+        #expect(onMain.tags.map(\.text).contains("2 unpushed")) // the default branch is trivially merged
+        let ahead = row("f", ["uncommitted_changes"], ahead: 0, [br("f", merged: false, notIn: 1)])
+        #expect(ahead.tags.contains(Tag(text: "1 not in main", tone: .attention)))
+        let gone = row("f", [], ahead: 0, [br("other", merged: false, notIn: 1)])
+        #expect(gone.tags.contains(Tag(text: "merge unknown", tone: .attention)))
+        let onlyUnpushed = row("f", ["unpushed_commits"], ahead: 2, [br("f", merged: true, notIn: nil)])
+        #expect(onlyUnpushed.tags.map(\.text) == ["merged"]) // says why it is not "unpushed"
+        let unchecked = row("f", ["unpushed_commits"], ahead: 2, []) // branch scan failed or empty: raw blockers + unknown
+        #expect(unchecked.tags.map(\.text) == ["2 unpushed", "merge unknown"])
+    }
+
     @Test func folderRowUsesItsNewestSession() {
         func s(_ id: String, _ cwd: String, _ at: Double) -> FolderSession {
             FolderSession(id: id, path: "/p/\(id).jsonl", cwd: cwd, cwdState: .gone, bytes: 1, lastModified: at)
