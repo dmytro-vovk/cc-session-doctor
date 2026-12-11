@@ -98,7 +98,8 @@ claude mcp add --scope user ccsm -- "$(pwd)/.build/release/ccsm" --mcp-server
 leftovers and the project inventory (it can take a few seconds) and the last scan is reused for 30 s.
 The app's transcript cache is loaded for speed but never saved or pruned. Every result carries
 `schemaVersion: 1`, `generatedAt` and `liveSessionsKnown`; absent values are `null`, not omitted.
-All tools take an optional `project` (name or path).
+All tools except `get_item` take an optional `project` (name or path). `days` keeps only sessions
+with activity in the last N days, live ones included. Batched JSON-RPC requests are not supported.
 
 | Tool | Arguments | Returns |
 |---|---|---|

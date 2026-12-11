@@ -229,6 +229,41 @@ func ids(_ j: JSON) -> [String] { listed(j).compactMap { $0["sessionId"]?.string
         #expect(ids(try abandoned(ctx(projects: [p]))) == ["E1"])
     }
 
+    @Test func notAWorktreeInNoRepoStillJoinsItsSessions() throws {
+        let app = fixProject(sessions: [fixSession("E1", wt: "x", last: fixNow - 86400)])
+        let noRepo = Project(id: "norepo", kind: .noRepo, name: "No repo", path: nil,
+                             worktrees: [fixWT("x", blockers: ["not_a_worktree"])])
+        let c = ctx(projects: [app, noRepo])
+        let s = listed(try abandoned(c))
+        #expect(s.map { $0["sessionId"]?.stringValue } == ["E1"])
+        let first = try #require(s.first)
+        #expect(reasons(first) == ["ended_work_left"])
+        #expect(first["worktreeRisk"]?.stringValue == "work_at_risk")
+        let w = try #require(try AgentViews.worktreesAtRisk(c, project: nil, includeSafe: false)["worktrees"]?.arrayValue?.first)
+        #expect(w["sessionCount"]?.doubleValue == 1)
+        #expect(w["lastSessionId"]?.stringValue == "E1")
+        let item = try AgentViews.getItem(c, sessionId: nil, worktreePath: "\(fixRoot)/.claude/worktrees/x")
+        #expect(item["item"]?["sessions"]?.arrayValue?.count == 1)
+    }
+
+    @Test func emptyProjectOrPathDoesNotMeanTheCurrentDirectory() throws {
+        let cwd = FileManager.default.currentDirectoryPath
+        let here = Project(id: "repo:\(cwd)", kind: .repo, name: "here", path: cwd,
+                           worktrees: [WorktreeReport(path: cwd, repo: cwd, branch: nil, headOnBranch: true, dirtyCount: 0,
+                                                      upstream: nil, ahead: nil, ignoredCount: 0, secretLikeIgnored: [],
+                                                      sizeBytes: nil, ageDays: 0, liveSession: false, blockers: [])])
+        let c = ctx(projects: [here])
+        #expect(throws: AgentViews.ViewError.self) { try AgentViews.projectSummary(c, project: "") }
+        #expect(throws: AgentViews.ViewError.self) { try AgentViews.getItem(c, sessionId: nil, worktreePath: "") }
+    }
+
+    @Test func daysFilterAppliesToLiveSessionsToo() throws {
+        let p = fixProject(sessions: [fixSession("L1", wt: nil, last: fixNow - 40 * 86400)])
+        let c = ctx(live: [fixLive("L1")], projects: [p])
+        #expect(ids(try abandoned(c)) == ["L1"])
+        #expect(ids(try abandoned(c, days: 1)).isEmpty)
+    }
+
     @Test func projectFilterAndUnknownProject() throws {
         let other = fixProject("other", sessions: [fixSession("X1", wt: nil, last: fixNow)])
         let c = ctx(projects: [endedWT, other])

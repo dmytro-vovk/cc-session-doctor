@@ -58,6 +58,8 @@ public enum AgentViews {
 
     private static func select(_ c: Context, _ f: String?) throws -> [Project] {
         guard let f else { return c.inventory.projects }
+        // `resolved("")` is the current directory: never a match.
+        if f.isEmpty { throw ViewError("project must not be empty") }
         let want = res(f)
         let m = c.inventory.projects.filter {
             $0.name.lowercased() == f.lowercased() || $0.path.map(res) == want
@@ -76,9 +78,25 @@ public enum AgentViews {
         }
     }
 
-    private static func sessions(in w: WorktreeReport, of p: Project) -> [ProjectSession] {
-        let r = res(w.path)
-        return newestFirst(p.sessions.filter { $0.worktree.map(res) == r })
+    /// Worktrees and the sessions recorded in them, by resolved path, across all projects: a worktree
+    /// listed under "No repo" (`not_a_worktree`) keeps the sessions filed under its repo. Each path is
+    /// resolved once per call.
+    private struct Index {
+        var worktrees: [String: (w: WorktreeReport, p: Project)] = [:]
+        var sessions: [String: [ProjectSession]] = [:]
+        var sessionWT: [String: String] = [:] // session id → resolved worktree path
+
+        init(_ inv: ProjectInventory) {
+            for p in inv.projects {
+                for w in p.worktrees { worktrees[res(w.path)] = (w, p) }
+                for s in p.sessions {
+                    guard let wt = s.worktree.map(res) else { continue }
+                    sessions[wt, default: []].append(s)
+                    sessionWT[s.id] = wt
+                }
+            }
+            for (k, v) in sessions { sessions[k] = newestFirst(v) }
+        }
     }
 
     // MARK: Session records
@@ -91,17 +109,18 @@ public enum AgentViews {
         var lastActivity: Double?
     }
 
-    private static func sessionRecord(_ c: Context, project p: Project?, session s: ProjectSession?,
+    private static func sessionRecord(_ c: Context, _ ix: Index, project p: Project?, session s: ProjectSession?,
                                       live lr: LiveSessionReport?, idleHours: Double) -> SessionRec {
         let isLive = lr != nil
         let idle: Double? = isLive ? lr?.statusAgeSeconds : s?.lastActivity.map { max(0, c.now - $0) }
         let last = s?.lastActivity ?? lr?.lastActivity
         let id = s?.id ?? lr?.sessionId ?? ""
         let stuck = isLive ? c.report.backgroundTasks.filter { $0.sessionId == id && $0.state == .stuck } : []
-        var w: WorktreeReport?
-        if let p, let sw = s?.worktree { w = p.worktrees.first { res($0.path) == res(sw) } }
+        let wt = s.flatMap { ix.sessionWT[$0.id] }
+        let entry = wt.flatMap { ix.worktrees[$0] }
+        let w = entry?.w
         var blockers: [String] = []
-        if let w, let p { blockers = worktreeBlockers(w, branches: p.branches, branchesKnown: known(p)).blockers }
+        if let entry { blockers = worktreeBlockers(entry.w, branches: entry.p.branches, branchesKnown: known(entry.p)).blockers }
         let wRisk = w == nil ? nil : risk(blockers)
 
         var reasons: [String] = []
@@ -110,9 +129,7 @@ public enum AgentViews {
                 reasons.append("live_idle")
             }
             if !stuck.isEmpty { reasons.append("stuck_background_task") }
-        } else if liveKnown(c), let w, let p, let s, let wRisk,
-                  newestFirst(p.sessions.filter { $0.worktree.map(res) == s.worktree.map(res) }).first?.id == s.id {
-            let wt = res(w.path)
+        } else if liveKnown(c), let wt, w != nil, let s, let wRisk, ix.sessions[wt]?.first?.id == s.id {
             let occupied = c.report.live.contains {
                 guard let cwd = $0.cwd.map(res) else { return false }
                 return cwd == wt || cwd.hasPrefix(wt + "/")
@@ -135,32 +152,32 @@ public enum AgentViews {
     }
 
     /// Records for the sessions of `projects`; with `liveOnly`, also live sessions that have no transcript row.
-    private static func records(_ c: Context, projects: [Project], liveOnly: Bool, idleHours: Double) -> [SessionRec] {
+    private static func records(_ c: Context, _ ix: Index, projects: [Project], liveOnly: Bool, idleHours: Double) -> [SessionRec] {
         let live = Dictionary(c.report.live.map { ($0.sessionId, $0) }, uniquingKeysWith: { a, _ in a })
         var out = projects.flatMap { p in
-            p.sessions.map { sessionRecord(c, project: p, session: $0, live: live[$0.id], idleHours: idleHours) }
+            p.sessions.map { sessionRecord(c, ix, project: p, session: $0, live: live[$0.id], idleHours: idleHours) }
         }
         if liveOnly {
             let rows = Set(c.inventory.projects.flatMap { $0.sessions.map(\.id) })
             out += c.report.live.filter { !rows.contains($0.sessionId) }
-                .map { sessionRecord(c, project: nil, session: nil, live: $0, idleHours: idleHours) }
+                .map { sessionRecord(c, ix, project: nil, session: nil, live: $0, idleHours: idleHours) }
         }
         return out
     }
 
-    private static func abandonedRecords(_ c: Context, projects: [Project], liveOnly: Bool, idleHours: Double,
+    private static func abandonedRecords(_ c: Context, _ ix: Index, projects: [Project], liveOnly: Bool, idleHours: Double,
                                          days: Double?) -> [SessionRec] {
-        var r = records(c, projects: projects, liveOnly: liveOnly, idleHours: idleHours).filter { !$0.reasons.isEmpty }
+        var r = records(c, ix, projects: projects, liveOnly: liveOnly, idleHours: idleHours).filter { !$0.reasons.isEmpty }
         if let days {
             let cutoff = c.now - days * 86400
-            r = r.filter { $0.live || ($0.lastActivity.map { $0 >= cutoff } ?? false) }
+            r = r.filter { $0.lastActivity.map { $0 >= cutoff } ?? false }
         }
         return r
     }
 
     public static func abandonedSessions(_ c: Context, project: String?, idleHours: Double, days: Double?) throws -> JSON {
         let ps = try select(c, project)
-        let r = abandonedRecords(c, projects: ps, liveOnly: project == nil, idleHours: idleHours, days: days)
+        let r = abandonedRecords(c, Index(c.inventory), projects: ps, liveOnly: project == nil, idleHours: idleHours, days: days)
         let sorted = r.enumerated().sorted { a, b in
             let (x, y) = (a.element, b.element)
             let (wx, wy) = (x.reasons.contains("ended_work_left"), y.reasons.contains("ended_work_left"))
@@ -176,9 +193,9 @@ public enum AgentViews {
 
     private static func rank(_ r: String) -> Int { r == "work_at_risk" ? 0 : r == "in_use" ? 1 : 2 }
 
-    private static func worktreeRecord(_ w: WorktreeReport, in p: Project) -> (json: [String: JSON], risk: String, last: Double?) {
+    private static func worktreeRecord(_ w: WorktreeReport, in p: Project, _ ix: Index) -> (json: [String: JSON], risk: String, last: Double?) {
         let (blockers, unmerged) = worktreeBlockers(w, branches: p.branches, branchesKnown: known(p))
-        let ss = sessions(in: w, of: p)
+        let ss = ix.sessions[res(w.path)] ?? []
         let r = risk(blockers)
         let last = ss.first?.lastActivity
         let j: [String: JSON] = [
@@ -193,7 +210,8 @@ public enum AgentViews {
     }
 
     public static func worktreesAtRisk(_ c: Context, project: String?, includeSafe: Bool) throws -> JSON {
-        let recs = try select(c, project).flatMap { p in p.worktrees.map { worktreeRecord($0, in: p) } }
+        let ix = Index(c.inventory)
+        let recs = try select(c, project).flatMap { p in p.worktrees.map { worktreeRecord($0, in: p, ix) } }
             .filter { includeSafe || $0.risk != "safe" }
             .sorted { a, b in
                 if rank(a.risk) != rank(b.risk) { return rank(a.risk) < rank(b.risk) }
@@ -210,10 +228,11 @@ public enum AgentViews {
         let ids = liveIds(c)
         let state = LiveState(sessionIds: ids, unknown: !liveKnown(c))
         var rows: [(score: Int, name: String, json: JSON)] = []
+        let ix = Index(c.inventory)
         for p in try select(c, project) {
             guard !p.sessions.isEmpty || !p.worktrees.isEmpty || !p.branches.isEmpty else { continue }
             let risks = p.worktrees.map { risk(worktreeBlockers($0, branches: p.branches, branchesKnown: known(p)).blockers) }
-            let abandoned = abandonedRecords(c, projects: [p], liveOnly: false, idleHours: 24, days: nil).count
+            let abandoned = abandonedRecords(c, ix, projects: [p], liveOnly: false, idleHours: 24, days: nil).count
             let atRisk = risks.filter { $0 == "work_at_risk" }.count
             let kind = switch p.kind { case .repo: "repo"; case .gone: "gone"; case .noRepo: "no_repo" }
             rows.append((atRisk + abandoned, p.name, .object([
@@ -253,7 +272,7 @@ public enum AgentViews {
         guard let id else { throw ViewError("no session \"\(query)\"") }
         let row = rows.first { $0.1.id == id }
         let lr = c.report.live.first { $0.sessionId == id }
-        var item = sessionRecord(c, project: row?.0, session: row?.1, live: lr, idleHours: 24).json
+        var item = sessionRecord(c, Index(c.inventory), project: row?.0, session: row?.1, live: lr, idleHours: 24).json
         let flags = row?.1.flags ?? lr?.flags ?? []
         item["flags"] = .array(flags.map { .object(["kind": .string($0.kind), "detail": .string($0.detail)]) })
         item["subagentCount"] = JSON(row?.1.subagentCount)
@@ -263,12 +282,11 @@ public enum AgentViews {
     }
 
     private static func worktreeItem(_ c: Context, _ path: String) throws -> JSON {
-        let want = res(path)
-        for p in c.inventory.projects {
-            guard let w = p.worktrees.first(where: { res($0.path) == want }) else { continue }
+        let ix = Index(c.inventory)
+        if !path.isEmpty, let (w, p) = ix.worktrees[res(path)] {
             let live = liveIds(c)
-            var item = worktreeRecord(w, in: p).json
-            item["sessions"] = .array(sessions(in: w, of: p).map {
+            var item = worktreeRecord(w, in: p, ix).json
+            item["sessions"] = .array((ix.sessions[res(w.path)] ?? []).map {
                 .object(["sessionId": .string($0.id), "title": JSON($0.title), "live": .bool(live.contains($0.id)),
                          "lastActivity": iso($0.lastActivity)])
             })

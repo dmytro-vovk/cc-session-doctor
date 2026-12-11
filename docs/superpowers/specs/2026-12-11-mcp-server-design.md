@@ -18,7 +18,8 @@ are ignored. Register:
 
 Methods: `initialize`, `notifications/initialized` (and any other notification: no reply),
 `ping`, `tools/list`, `tools/call`. Anything else with an id: JSON-RPC error `-32601`. A line that
-is not JSON: `-32700` with `id: null`. `initialize` answers with the client's `protocolVersion`
+is not JSON: `-32700` with `id: null`; valid JSON that is not an object (including a batch
+array, not supported): `-32600` with `id: null`. Blank lines (CRLF included) are skipped. `initialize` answers with the client's `protocolVersion`
 when it is one of `2025-06-18`, `2025-03-26`, `2024-11-05`, else `2025-06-18`; capabilities
 `{tools: {}}`; serverInfo `{name: "ccsm", version: <ccsm version>}`.
 
@@ -73,12 +74,12 @@ matched to an existing `WorktreeReport` by resolved path.
 ## Tools
 
 Every result has `schemaVersion: 1`, `generatedAt` (ISO 8601), `liveSessionsKnown` (bool).
-Optional `project` argument everywhere: matches a project's name (case-insensitive) or its path
+Optional `project` argument on every tool except `get_item`: matches a project's name (case-insensitive) or its path
 (resolved); no match → `isError`.
 
 ### `abandoned_sessions`
-Args: `project?`, `idle_hours?` (number > 0, default 24), `days?` (number > 0: only sessions
-whose last activity is within that many days; default: no limit).
+Args: `project?`, `idle_hours?` (number > 0, default 24), `days?` (number > 0: only sessions,
+live ones included, whose last activity is within that many days; default: no limit).
 Result `sessions[]`, each:
 `sessionId, title, name, project, projectPath, cwd, worktree, live, status, lastActivity,
 idleSeconds, reasons[], worktreeRisk, worktreeBlockers[], stuckTasks[]` where stuckTasks are

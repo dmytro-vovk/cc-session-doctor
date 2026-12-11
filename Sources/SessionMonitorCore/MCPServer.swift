@@ -8,7 +8,7 @@ public final class MCPServer: @unchecked Sendable {
     private let clock: () -> Double
     private let memoSeconds: Double
     private let lock = NSLock()
-    private var memo: (at: Double, result: ScanResult)?
+    private var memo: (at: Double, ended: Double, result: ScanResult)?
 
     public init(scan: @escaping () -> ScanResult,
                 clock: @escaping () -> Double = { Date().timeIntervalSince1970 },
@@ -23,9 +23,9 @@ public final class MCPServer: @unchecked Sendable {
     public func serve(input: FileHandle, output: FileHandle) {
         var buffer = Data()
         func emit(_ line: Data) {
-            guard !line.isEmpty, let text = String(data: line, encoding: .utf8),
-                  !text.trimmingCharacters(in: .whitespaces).isEmpty,
-                  let reply = handle(text) else { return }
+            // Invalid UTF-8 decodes with replacement characters, which `handle` answers with a parse error.
+            let text = String(decoding: line, as: UTF8.self)
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let reply = handle(text) else { return }
             output.write(Data((reply + "\n").utf8))
         }
         while true {
@@ -43,9 +43,9 @@ public final class MCPServer: @unchecked Sendable {
     // MARK: JSON-RPC
 
     public func handle(_ line: String) -> String? {
-        guard let msg = JSON.parse(line), case .object = msg else {
-            return Self.rpcError(id: .null, code: -32700, message: "parse error")
-        }
+        guard let msg = JSON.parse(line) else { return Self.rpcError(id: .null, code: -32700, message: "parse error") }
+        // Valid JSON that is not a request object (batches are not supported).
+        guard case .object = msg else { return Self.rpcError(id: .null, code: -32600, message: "invalid request") }
         guard let id = msg["id"] else { return nil } // notification
         guard let method = msg["method"]?.stringValue else {
             return Self.rpcError(id: id, code: -32600, message: "invalid request")
@@ -124,7 +124,7 @@ public final class MCPServer: @unchecked Sendable {
 
     private func callTool(_ params: JSON) -> JSON {
         guard let name = params["name"]?.stringValue else { return Self.toolError("missing tool name") }
-        let args = params["arguments"] ?? .object([:])
+        let args = params["arguments"].flatMap { $0 == .null ? nil : $0 } ?? .object([:])
         guard case .object(let argMap) = args else { return Self.toolError("arguments must be an object") }
         do {
             switch name {
@@ -142,7 +142,7 @@ public final class MCPServer: @unchecked Sendable {
             }
             func string(_ k: String) throws -> String? {
                 guard let v = argMap[k], v != .null else { return nil }
-                guard let s = v.stringValue else { throw ArgError(message: "\(k) must be a string") }
+                guard let s = v.stringValue, !s.isEmpty else { throw ArgError(message: "\(k) must be a non-empty string") }
                 return s
             }
             func positive(_ k: String) throws -> Double? {
@@ -193,9 +193,10 @@ public final class MCPServer: @unchecked Sendable {
     private func scanned() -> (ScanResult, Double) {
         lock.lock(); defer { lock.unlock() }
         let now = clock()
-        if let m = memo, now - m.at < memoSeconds { return (m.result, m.at) }
+        if let m = memo, now - m.ended < memoSeconds { return (m.result, m.at) }
         let r = scan()
-        memo = (now, r)
+        // Views use the scan's start time; the memo's age counts from its end, so a slow scan is still reused.
+        memo = (now, clock(), r)
         return (r, now)
     }
 }

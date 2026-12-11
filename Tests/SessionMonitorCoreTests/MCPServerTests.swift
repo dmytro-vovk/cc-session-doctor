@@ -93,6 +93,60 @@ final class ScanCounter: @unchecked Sendable {
         #expect(r["id"] == .null)
     }
 
+    @Test func validJsonThatIsNotAnObjectIsInvalidRequest() throws {
+        for line in ["[]", "1", #"[{"jsonrpc":"2.0","id":1,"method":"ping"}]"#] {
+            let r = try call(server(), line)
+            #expect(r["error"]?["code"]?.doubleValue == -32600)
+            #expect(r["id"] == .null)
+        }
+    }
+
+    @Test func nullArgumentsMeanNoArguments() throws {
+        let r = try call(server(), #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"project_summary","arguments":null}}"#)
+        #expect(r["result"]?["isError"] == .bool(false))
+    }
+
+    @Test func memoAgeCountsFromScanEnd() throws {
+        final class Clock: @unchecked Sendable { var now = 0.0 }
+        let clock = Clock()
+        let counter = ScanCounter()
+        // The scan itself takes 40 s of clock time.
+        let s = MCPServer(scan: { counter.bump(); clock.now += 40; return AgentFixture.result() }, clock: { clock.now })
+        _ = try tool(s, "project_summary")
+        clock.now += 10
+        _ = try tool(s, "project_summary")
+        #expect(counter.count == 1)
+    }
+
+    func serveOutput(_ data: Data) throws -> [JSON] {
+        let inPipe = Pipe(), outPipe = Pipe()
+        inPipe.fileHandleForWriting.write(data)
+        try inPipe.fileHandleForWriting.close()
+        server().serve(input: inPipe.fileHandleForReading, output: outPipe.fileHandleForWriting)
+        try outPipe.fileHandleForWriting.close()
+        let out = String(decoding: outPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        return out.split(separator: "\n").map { JSON.parse(String($0)) ?? .null }
+    }
+
+    @Test func serveSkipsCRLFBlankLines() throws {
+        let replies = try serveOutput(Data("\r\n".utf8) + Data(#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#.utf8) + Data("\r\n".utf8))
+        #expect(replies.count == 1)
+        #expect(replies.first?["id"]?.doubleValue == 2)
+    }
+
+    @Test func serveRepliesParseErrorToInvalidUTF8() throws {
+        let replies = try serveOutput(Data([0xFF, 0xFE, 0x0A]))
+        #expect(replies.count == 1)
+        #expect(replies.first?["error"]?["code"]?.doubleValue == -32700)
+    }
+
+    @Test func emptyStringPathsAreRejected() throws {
+        let s = server()
+        #expect(try tool(s, "project_summary", #"{"project":""}"#)["isError"] == .bool(true))
+        #expect(try tool(s, "get_item", #"{"worktree_path":""}"#)["isError"] == .bool(true))
+        #expect(try tool(s, "get_item", #"{"session_id":""}"#)["isError"] == .bool(true))
+    }
+
     @Test func memoReusesScanWithin30s() throws {
         let counter = ScanCounter()
         final class Clock: @unchecked Sendable { var now = 0.0 }
