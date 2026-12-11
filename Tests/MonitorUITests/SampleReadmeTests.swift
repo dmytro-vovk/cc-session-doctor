@@ -18,6 +18,19 @@ import Testing
         #expect(store.readmeTask(forPath: "/Users/me/Projects/shop") == nil)
     }
 
+    /// A read already running when a README is given must not overwrite it when it finishes.
+    @Test func aReadInFlightDoesNotOverwriteAGivenReadme() async {
+        let store = isolatedStore()
+        store.readmeLoader = { _ in ReadmeDoc(Readme(fileName: "README.md", text: "# from disk\n", truncated: false)) }
+        store.show(SampleReports.attention(now: now), inventory: SampleProjects.inventory(now: now))
+        _ = store.readme(for: shop) // starts a read
+        let read = store.readmeTask(forPath: "/Users/me/Projects/shop")
+        #expect(read != nil)
+        store.showReadme(SampleProjects.readme, forProject: shop)
+        await read?.value
+        #expect(store.readme(for: shop) == .loaded(ReadmeDoc(SampleProjects.readme)))
+    }
+
     @Test func aGivenReadmeForAnUnknownProjectIsIgnored() {
         let store = isolatedStore()
         store.readmeLoader = { _ in nil }

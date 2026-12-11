@@ -378,6 +378,8 @@ public final class Store: ObservableObject {
     /// Per project path. Not @Published: `objectWillChange` is sent only when a read changes what is shown.
     private var readmeCache: [String: (gen: Int, state: ReadmeState)] = [:]
     private var readmeTasks: [String: Task<Void, Never>] = [:]
+    /// The read whose result still counts, per folder; a read whose token was withdrawn drops its result.
+    private var readmeTokens: [String: UUID] = [:]
     /// Reads and parses one project's README; runs off the main actor. Replaced in tests.
     var readmeLoader: @Sendable (String) -> ReadmeDoc? = { Readme.load(inProject: $0).map(ReadmeDoc.init) }
 
@@ -398,15 +400,19 @@ public final class Store: ObservableObject {
     /// For snapshots of sample data, whose folders do not exist and which render without waiting.
     public func showReadme(_ r: Readme, forProject projectId: String) {
         guard let p = inventory?.projects.first(where: { $0.id == projectId }), p.kind == .repo, let dir = p.path else { return }
+        readmeTokens[dir] = nil // a read already running must not replace it
+        readmeTasks[dir] = nil
         readmeCache[dir] = (readmeGen, .loaded(ReadmeDoc(r)))
         objectWillChange.send()
     }
 
     private func startReadme(_ dir: String) {
-        let gen = readmeGen, load = readmeLoader
+        let gen = readmeGen, load = readmeLoader, token = UUID()
+        readmeTokens[dir] = token
         readmeTasks[dir] = Task { [weak self] in
             let doc = await Task.detached(priority: .utility) { load(dir) }.value
-            guard let self else { return }
+            guard let self, self.readmeTokens[dir] == token else { return }
+            self.readmeTokens[dir] = nil
             self.readmeTasks[dir] = nil
             let state: ReadmeState = doc.map { .loaded($0) } ?? .missing
             if self.readmeCache[dir]?.state != state { self.objectWillChange.send() }
