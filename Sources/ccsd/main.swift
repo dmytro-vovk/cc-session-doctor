@@ -59,7 +59,7 @@ guard FileManager.default.fileExists(atPath: claudeDir.path) else { fail("no suc
 
 if mcpServer {
     let cache = TranscriptCache()
-    cache.load(from: LegacyName.cacheURLForReading()) // read only: nothing moved, saved or pruned here
+    cache.load(from: TranscriptCache.defaultURL) // read only: nothing saved or pruned here
     let server = MCPServer(scan: {
         var o = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: days,
                             now: Date().timeIntervalSince1970, includeLeftovers: true)
@@ -121,7 +121,6 @@ var options = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: 
                           now: now, includeLeftovers: leftovers)
 if useCache {
     let cache = TranscriptCache()
-    LegacyName.migrateCache()
     cache.load(from: TranscriptCache.defaultURL)
     options.cache = cache
     // Same as the app's full scan, but only for a window at least as wide as the app's:

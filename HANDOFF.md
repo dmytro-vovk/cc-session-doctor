@@ -1,4 +1,4 @@
-# cc-session-doctor (formerly cc-session-monitor): handoff for prototyping
+# cc-session-doctor: handoff for prototyping
 
 Research done 3 Dec 2026 in a Claude chat, on a copy of `~/.claude` and on `~/Projects`
 (Claude Code 2.1.334, all live sessions from the desktop app).

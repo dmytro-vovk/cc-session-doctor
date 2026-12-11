@@ -113,12 +113,6 @@ if let i = args.firstIndex(of: "--snapshot") {
 // No Dock icon at launch even when run outside the .app bundle (LSUIElement covers the bundle); the
 // window adds one while it is open (DockPresence).
 NSApplication.shared.setActivationPolicy(.accessory)
-// Carry over what the app kept under its old name (CC Session Monitor): preferences, transcript cache.
-if Bundle.main.bundleIdentifier != nil {
-    LegacyName.migratePreferences(old: UserDefaults.standard.persistentDomain(forName: LegacyName.oldDefaultsDomain),
-                                  into: .standard)
-}
-LegacyName.migrateCache()
 // Only the real launch checks for updates (never --snapshot above, ccsd or tests).
 MainActor.assumeIsolated { UpdateWiring.shared.start() }
 CCSessionDoctorApp.main()

@@ -91,7 +91,7 @@ public struct MainWindow: View {
         }
         // State restoration is off for this scene (it would reopen the window at launch), so the
         // frame is restored and autosaved by name. Not for snapshots: they use their own window.
-        .background { if initial == nil { FrameAutosave(name: "CCSessionMonitor.main") } }
+        .background { if initial == nil { FrameAutosave(name: "CCSessionDoctor.main") } }
     }
 
     /// Ideal width of the details inspector.

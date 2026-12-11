@@ -1,13 +1,22 @@
 # cc-session-doctor
 
-Formerly CC Session Monitor (`ccsm`). On first launch the app copies the old app's preferences
-(`local.cc-session-monitor`) and moves `~/Library/Caches/cc-session-monitor` to `cc-session-doctor`;
-`ccsd --cache` moves the cache folder too; `ccsd --mcp-server` only reads the old one and moves nothing. Quit the old CC Session Monitor before the first launch (if it keeps running it recreates its own cache folder), then remove `CCSessionMonitor.app` yourself.
-
 Scanner for Claude Code sessions (CLI and desktop Code tab): what is live, what
 waits on you, which background tasks are stuck, which sessions are too long or token-heavy,
 and which worktrees and transcript folders are left behind. Research and design notes:
 [HANDOFF.md](HANDOFF.md). It changes nothing on its own: the Projects view can move items you tick to the Trash, after a preview.
+
+## Install
+
+Download the signed and notarized `.dmg` from [ccsessiondoctor.app](https://ccsessiondoctor.app) or the
+[releases](https://github.com/dmytro-vovk/cc-session-doctor/releases), and drag the app to Applications
+(macOS 15+, Apple Silicon). The CLI and MCP server ship inside it:
+`/Applications/CCSessionDoctor.app/Contents/MacOS/ccsd`.
+
+The app asks GitHub about once a day whether a newer release is out
+(`api.github.com/repos/dmytro-vovk/cc-session-doctor/releases/latest`, nothing sent but the request
+itself) and, if so, posts a notification once that opens the site; nothing is downloaded or installed.
+Turn it off with "Check for updates" in the popover's gear menu. Builds without a version (`swift run`)
+never check, and `ccsd` and the MCP server make no network requests.
 
 ## Build and run
 
@@ -88,12 +97,12 @@ and `CCSessionDoctor --snapshot out.png --sheet preview|results [--project <id>]
 ## MCP server (for agents)
 
 `ccsd --mcp-server` runs a read-only MCP server on stdin/stdout (newline-delimited JSON-RPC, no
-extra dependencies) so an agent can ask which sessions and worktrees hold unsaved work. `make-app.sh`
-does not bundle `ccsd`; build it and register the binary by path:
+extra dependencies) so an agent can ask which sessions and worktrees hold unsaved work. Register the
+binary by path, from the installed app or a build:
 
 ```bash
-swift build -c release
-claude mcp add --scope user ccsd -- "$(pwd)/.build/release/ccsd" --mcp-server
+claude mcp add --scope user ccsd -- /Applications/CCSessionDoctor.app/Contents/MacOS/ccsd --mcp-server
+# or: swift build -c release && claude mcp add --scope user ccsd -- "$(pwd)/.build/release/ccsd" --mcp-server
 ```
 
 `--claude-dir`, `--projects-dir` and `--days` work as for a scan. Each call runs a full scan with
@@ -167,6 +176,14 @@ It never kills anything and never stores transcript content. Apart from its own 
   could not be read (`undetermined`).
 
 Thresholds are the starting points from the research and are included in the report.
+
+## Release
+
+`scripts/release.sh vX.Y.Z` (the tag must match `Sources/SessionMonitorCore/Version.swift`, tree clean)
+builds with the Developer ID identity, notarizes and staples the app, and writes a notarized `.zip` and
+`.dmg` plus `SHA256SUMS` to `dist/vX.Y.Z/`. Upload them with `gh release create vX.Y.Z dist/vX.Y.Z/*`, then
+publish the site with `scripts/deploy-site.sh`, which points its download button at that release first.
+CI (`.github/workflows/ci.yml`) builds and runs the tests on every push.
 
 ## Known limits
 
