@@ -68,7 +68,7 @@ import Testing
 
 @Suite struct StoreRouteTests {
     @MainActor @Test func openingTheSameRouteTwiceGivesTwoIDs() {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-route-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsd-route-\(UUID().uuidString)")
         let store = Store(claudeDir: dir, projectsDir: dir, cacheURL: dir.appendingPathComponent("c.plist"))
         let r = Route(.tasks, selectedId: "s/b1")
         store.open(r)
@@ -80,7 +80,7 @@ import Testing
 
     /// A route is applied once: a later plain "Open window" must not re-apply it.
     @MainActor @Test func aRouteIsTakenOnce() {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-route-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsd-route-\(UUID().uuidString)")
         let store = Store(claudeDir: dir, projectsDir: dir, cacheURL: dir.appendingPathComponent("c.plist"))
         let r = Route(.worktrees, chip: "safe")
         store.open(r)

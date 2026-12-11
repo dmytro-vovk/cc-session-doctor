@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CC Session Monitor — Which Claude Code session is waiting on me?</title>
+<title>CC Session Doctor — Which Claude Code session is waiting on me?</title>
 <meta name="description" content="A read-only macOS menu bar monitor and CLI for live Claude Code sessions: who is waiting on you, stuck background tasks, health flags, and leftover worktrees and transcript folders. Local-only.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171A26" media="(prefers-color-scheme: dark)">
-<meta property="og:title" content="CC Session Monitor — Which Claude Code session is waiting on me?">
+<meta property="og:title" content="CC Session Doctor — Which Claude Code session is waiting on me?">
 <meta property="og:description" content="A read-only macOS menu bar monitor and CLI for live Claude Code sessions, stuck background tasks and leftover worktrees. Local-only.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="img/app-icon.png">
@@ -37,9 +37,9 @@
 </svg>
 
 <header class="top">
-  <a class="brand" href="#" aria-label="CC Session Monitor, home">
+  <a class="brand" href="#" aria-label="CC Session Doctor, home">
     <img src="img/app-icon.png" width="28" height="28" alt="">
-    <span>CC Session Monitor</span>
+    <span>CC Session Doctor</span>
   </a>
   <nav aria-label="Primary">
     <a href="#see">What you see</a>
@@ -74,7 +74,7 @@
     </a>
     <a class="button" href="#cli">See the CLI</a>
   </div>
-  <p class="fine">macOS 15+ · Swift 6 · menu bar app plus the <code>ccsm</code> command · reads local files only, never deletes or kills anything</p>
+  <p class="fine">macOS 15+ · Swift 6 · menu bar app plus the <code>ccsd</code> command · reads local files only, never deletes or kills anything</p>
 </section>
 
 <section id="see" class="section">
@@ -111,8 +111,8 @@
 
 <section id="cli" class="section">
   <h2>The same report in a terminal</h2>
-  <p><code>ccsm</code> prints the report as text, or as JSON for scripts and agents. It shares the app's transcript cache when asked, so a scan reads only the bytes appended since the last one.</p>
-<pre class="term" aria-label="Example ccsm output, abridged"><code><span class="prompt">$</span> ccsm
+  <p><code>ccsd</code> prints the report as text, or as JSON for scripts and agents. It shares the app's transcript cache when asked, so a scan reads only the bytes appended since the last one.</p>
+<pre class="term" aria-label="Example ccsd output, abridged"><code><span class="prompt">$</span> ccsd
 Live sessions: 4   stale session files: 0   …
 
 Needs you
@@ -129,18 +129,18 @@ Health flags (last 14 days)
 Leftover worktrees: 5 (1.7 GB), safe to remove: 2 (760 MB)
   …</code></pre>
   <ul class="flags">
-    <li><code>ccsm --json</code> the full report, <code>schemaVersion 1</code></li>
-    <li><code>ccsm --no-leftovers</code> skip the worktree and folder inventory</li>
-    <li><code>ccsm --days 3</code> a shorter health window (default 14)</li>
-    <li><code>ccsm --cache</code> reuse and update the app's transcript cache</li>
+    <li><code>ccsd --json</code> the full report, <code>schemaVersion 1</code></li>
+    <li><code>ccsd --no-leftovers</code> skip the worktree and folder inventory</li>
+    <li><code>ccsd --days 3</code> a shorter health window (default 14)</li>
+    <li><code>ccsd --cache</code> reuse and update the app's transcript cache</li>
   </ul>
 </section>
 
 <section id="setup" class="section">
   <h2>Build and run</h2>
   <ol class="steps">
-    <li><span>1</span><div>With Xcode's command line tools (Swift 6) on macOS 15 or later, build the CLI: <code>swift build -c release</code>, then run <code>.build/release/ccsm</code>.</div></li>
-    <li><span>2</span><div>Build and start the menu bar app: <code>scripts/make-app.sh --open</code>. It writes <code>dist/CCSessionMonitor.app</code>, ad‑hoc signed; copy it to Applications to keep it.</div></li>
+    <li><span>1</span><div>With Xcode's command line tools (Swift 6) on macOS 15 or later, build the CLI: <code>swift build -c release</code>, then run <code>.build/release/ccsd</code>.</div></li>
+    <li><span>2</span><div>Build and start the menu bar app: <code>scripts/make-app.sh --open</code>. It writes <code>dist/CCSessionDoctor.app</code>, ad‑hoc signed; copy it to Applications to keep it.</div></li>
     <li><span>3</span><div>The first full scan reads every transcript from the last two weeks (about five seconds for 5.5 GB). After that the cache keeps scans to a few hundred milliseconds, also across restarts.</div></li>
   </ol>
 </section>
@@ -148,7 +148,7 @@ Leftover worktrees: 5 (1.7 GB), safe to remove: 2 (760 MB)
 <section id="readonly" class="section">
   <h2>Read‑only by design</h2>
   <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in leftover worktrees with optional locks off, so it never writes to a repository. It never deletes, moves or kills anything — the window can only reveal a path in Finder or copy it — and it makes no network requests.</p>
-  <p>Besides the app's own preferences (popover options, the window's section and size), the only file it writes is its transcript cache in <code>~/Library/Caches/cc-session-monitor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
+  <p>Besides the app's own preferences (popover options, the window's section and size), the only file it writes is its transcript cache in <code>~/Library/Caches/cc-session-doctor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
 </section>
 
 </main>

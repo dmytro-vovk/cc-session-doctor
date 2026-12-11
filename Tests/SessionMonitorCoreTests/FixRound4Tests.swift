@@ -144,9 +144,9 @@ private func appendConfig(_ wt: URL, _ text: String) throws {
     }
 }
 
-/// Read-only comparison over the user's real worktrees; prints, asserts nothing. `CCSM_REAL_WORKTREES=1`.
+/// Read-only comparison over the user's real worktrees; prints, asserts nothing. `CCSD_REAL_WORKTREES=1`.
 @Suite struct R4RealWorktreeComparison {
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CCSM_REAL_WORKTREES"] == "1"))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CCSD_REAL_WORKTREES"] == "1"))
     func compare() {
         let projects = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Projects")
         for wt in WorktreeInspector.discover(projectsDir: projects) {

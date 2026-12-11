@@ -2,13 +2,16 @@
 
 ## Observed, not fixed
 
+- Sources/SessionMonitorCore/LegacyName.swift:39 — `cacheURLForReading` picks the new cache file by existence, not by whether it loads; a corrupt new file with a valid old one starts the MCP server cold (Fable P2, 2026-12-11).
+- Sources/SessionMonitorCore/LegacyName.swift:16 — `defaults.object(forKey:)` on `.standard` searches the whole domain list (NSGlobalDomain, registered defaults), so an old key also set globally is not copied; none of the app's keys today (Fable P2, 2026-12-11).
+
 - AgentViews.swift:46 (2026-12-11, Fable/Gemini P2): with no origin/HEAD, "merged" means merged into local main, so a branch merged into an unpushed local main drops `unpushed_commits` (rated safe; commits kept by main) while its record still shows `ahead > 0`. BranchInfo does not record whether the default ref is remote.
 
 - Sources/SessionMonitorCore/MCPServer.swift:103 days description — an idle/waiting live session with neither activity nor status age is kept, which the text doesn't spell out; the code comment at AgentViews.swift:184 says "without a transcript row" where the code keys on unknown lastActivity (Fable P2 wording, 2026-12-11).
-- Sources/SessionMonitorCore/Scanner.swift:255 — liveCwds keeps an empty live cwd, which resolves to the process's cwd; under `ccsm --mcp-server` started inside a worktree that worktree would read as live_session (Gemini, out of scope, 2026-12-11).
+- Sources/SessionMonitorCore/Scanner.swift:255 — liveCwds keeps an empty live cwd, which resolves to the process's cwd; under `ccsd --mcp-server` started inside a worktree that worktree would read as live_session (Gemini, out of scope, 2026-12-11).
 - Sources/SessionMonitorCore/JSONValue.swift:78 — JSON-RPC numeric ids above 2^53 lose precision (stored as Double); real clients use small ids (Codex P2, 2026-12-11).
 - Sources/SessionMonitorCore/MCPServer.swift handle — `jsonrpc` other than "2.0" is accepted, not rejected with -32600 (Codex P2, 2026-12-11).
-- Sources/SessionMonitorCore/Leftovers.swift Run.out — git/du children inherit stdin; under `ccsm --mcp-server` that is the JSON-RPC pipe. No current git call reads stdin; set standardInput = nullDevice (Fable P2, 2026-12-11).
+- Sources/SessionMonitorCore/Leftovers.swift Run.out — git/du children inherit stdin; under `ccsd --mcp-server` that is the JSON-RPC pipe. No current git call reads stdin; set standardInput = nullDevice (Fable P2, 2026-12-11).
 - Sources/SessionMonitorCore/AgentViews.swift projectSummary — `removableBytes` uses `safeToRemove`, which ignores merge state, so a worktree at risk only through unmerged_commits/merge_state_unknown still counts as removable (Fable P2, spec-level, 2026-12-11).
 - Tests/MonitorUITests/BatchCTests.swift:53 CacheSaveTests.aFullScanWithNothingNewDoesNotRewriteTheCache — flaky under full-suite load (10 s deadline on the Store's full scan); passes alone (seen 2026-12-11).
 - Sources/MonitorUI/WorktreeTree.swift WorktreeGroup.facts — a project with no safe worktree shows "Safe 0 · Zero KB"; "0" alone would read better (seen on screen 2026-12-10).
@@ -26,9 +29,9 @@
 - Sources/SessionMonitorCore/Leftovers.swift — `git ls-files --others --ignored` lists every ignored file (node_modules: up to 24k per worktree, 2.9 s serial over 52 worktrees). Kept whole on purpose so secrets inside ignored dirs are seen (Fable P2-10, 2026-12-03).
 - A task that finished while its session was busy shows `running` until the session takes in the completion notice (notification is written to the transcript on delivery).
 - Sources/SessionMonitorCore/Transcript.swift — TranscriptCache assumes transcripts are append-only: a file rewritten in place to the same or a larger size (same inode) is not detected (needs same inode and a size no smaller than before). Smaller or replaced files are rescanned.
-- ccsm --cache and the app write the same cache file; last writer wins (atomic, no corruption).
+- ccsd --cache and the app write the same cache file; last writer wins (atomic, no corruption).
 - Sources/SessionMonitorCore/Scanner.swift — cache prune roots are the given projects path and its realpath; a claude dir given in a third form (e.g. /System/Volumes/Data/...) or deleted behind a symlink prunes nothing (keeps entries, never drops others).
-- Sources/ccsm/main.swift — entries from `ccsm --cache --claude-dir <dir>` for a dir never scanned again stay in the shared cache file indefinitely.
+- Sources/ccsd/main.swift — entries from `ccsd --cache --claude-dir <dir>` for a dir never scanned again stay in the shared cache file indefinitely.
 - Tests/SessionMonitorCoreTests/PersistenceTests.swift:206 — RetainBoundaryTests checks only the surviving count, not which entry survived.
 - Sources/SessionMonitorCore/Time.swift:57 — `ISOTime.format` truncates to whole seconds, so `Fmt.elapsed` can read up to 1s high.
 - Sources/SessionMonitorCore/Scanner.swift:196 — backgroundTasks ordered stuck, unknown, running (window table re-sorts to stuck, running, unknown).
@@ -37,7 +40,7 @@
 - docs/superpowers/specs/2026-12-03-popover-and-window-design.md:212 — spec names `Attention.items(report, prefs, limit:)`; code is `Attention.list(_:prefs:now:limit:)`.
 - Sources/SessionMonitorCore/SampleReports.swift:16,21 — s-atlas `compactions: 3` while its compaction_churn detail says "23 compactions".
 - Sources/MonitorUI/Rows.swift (SessionRow facts) — Compactions 0 / Open tasks 0 shown as facts; spec omits absent values, zeros are known values (left as is).
-- Sources/CCSessionMonitor/main.swift — snapshot leaves an empty ~/Library/Preferences/local.cc-session-monitor.snapshot.plist (keys removed, file stays). (Fable)
+- Sources/CCSessionDoctor/main.swift — snapshot leaves an empty ~/Library/Preferences/local.cc-session-monitor.snapshot.plist (keys removed, file stays). (Fable)
 - Sources/MonitorUI/Window/MainWindow.swift — empty-state overlay covers a still-mounted empty Table: it stays in the key-view loop and accessibility tree. (Fable)
 - Sources/MonitorUI/Store.swift — `takeRoute()` mutates @Published `route` from inside onAppear/onChange. (Fable)
 - Sources/MonitorUI/Window/DetailView.swift — rebuilds the section's rows on every body evaluation. (Fable, Gemini)
@@ -124,7 +127,7 @@
     - Out of scope, unchanged files: `du -sk` without `--` (Leftovers.swift:513), `treeSize` follows no link check (Leftovers.swift:585), `Project.removableBytes` for sessions split over two folders (Projects.swift:108) (Gemini).
 - Sources/MonitorUI/Store.swift (projectPage) — after eee32f8 a refresh with changed data still rebuilds the open page once (~40 ms main thread per refresh on the author's machine, `ProjectRows.page`); nothing else rebuilds it (2026-12-09).
 - Tests/MonitorUITests/BatchCTests.swift:53 and :29 — `aFullScanWithNothingNewDoesNotRewriteTheCache` (10 s scan deadline) and `timerFiresWhileATrackingMenuIsOpen` flake under the parallel full suite: 1 of 6 runs on main 39143ea failed, 3 of 5 on the icon-tooltip branch; both pass alone (2026-12-09).
-- Sources/CCSessionMonitor/main.swift:75 — `--sheet` sample gives a removable worktree a `.env`, which real removables never have (Fable spec review 2026-12-09).
+- Sources/CCSessionDoctor/main.swift:75 — `--sheet` sample gives a removable worktree a `.env`, which real removables never have (Fable spec review 2026-12-09).
 - Sources/MonitorUI/RemovalSelection.swift:35 — an unmeasured worktree (`sizeBytes == nil`) counts as 0 bytes in the total.
 - Sources/MonitorUI/Window/RemovalSheet.swift:68,133 — Escape does nothing in the done phase.
 - Sources/MonitorUI/Window/RemovalSheet.swift:104 — the failed-listing message names only the first failed worktree.

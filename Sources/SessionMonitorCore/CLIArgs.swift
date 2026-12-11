@@ -1,6 +1,6 @@
 import Foundation
 
-/// Argument rules shared by `ccsm` and its tests.
+/// Argument rules shared by `ccsd` and its tests.
 public enum CLIArgs {
     /// The app's scan window. A cache pruned to anything narrower would make the app's next scan cold.
     public static let appWindowDays = 14.0

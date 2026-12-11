@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- CC Session Monitor app icon. Two speech bubbles, the menu bar's
+  <!-- CC Session Doctor app icon. Two speech bubbles, the menu bar's
        bubble.left.and.bubble.right symbol; the front one carries the app's
        status dots (green all clear, orange waiting on you, red stuck). Same
        dark squircle as cc-usage-stats; the squircle mask is baked in (legacy

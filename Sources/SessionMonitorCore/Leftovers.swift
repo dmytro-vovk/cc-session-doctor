@@ -161,7 +161,7 @@ enum Run {
     /// The user's own config location (not repo-controlled; dropping it would change e.g. `core.excludesFile`).
     private static let userConfigLocation: Set<String> = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"]
 
-    /// The child's environment. With `scrubGit`, every inherited `GIT_*` variable except the user's own config location is dropped first (ccsm may
+    /// The child's environment. With `scrubGit`, every inherited `GIT_*` variable except the user's own config location is dropped first (ccsd may
     /// run from a shell or a git hook with `GIT_DIR`, `GIT_CONFIG*`, `GIT_INDEX_FILE` ... set), then ours apply.
     static func environment(inherited: [String: String], extra: [String: String], scrubGit: Bool) -> [String: String] {
         var env = scrubGit ? inherited.filter { !$0.key.hasPrefix("GIT_") || userConfigLocation.contains($0.key) } : inherited

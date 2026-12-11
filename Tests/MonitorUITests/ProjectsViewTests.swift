@@ -16,7 +16,7 @@ import Testing
     }
 
     @Test func storeResolvedPathNeverResolvesOnItsOwn() throws {
-        let d = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-link-\(UUID().uuidString)")
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("ccsd-link-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: d.appendingPathComponent("real"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: d) }
         try FileManager.default.createSymbolicLink(at: d.appendingPathComponent("alias"), withDestinationURL: d.appendingPathComponent("real"))

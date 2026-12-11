@@ -2,7 +2,7 @@ import Foundation
 import SessionMonitorCore
 
 let usage = """
-usage: ccsm [--scan] [--json] [--days N] [--claude-dir DIR] [--projects-dir DIR] [--no-leftovers] [--mcp-server]
+usage: ccsd [--scan] [--json] [--days N] [--claude-dir DIR] [--projects-dir DIR] [--no-leftovers] [--mcp-server]
 
 Read-only scan of Claude Code sessions: live sessions, sessions waiting on you,
 open background tasks, session health flags, leftover worktrees and transcripts.
@@ -13,13 +13,13 @@ open background tasks, session health flags, leftover worktrees and transcripts.
   --projects-dir DIR repos holding .claude/worktrees (default ~/Projects)
   --no-leftovers     skip the worktree and transcript-folder inventory (faster)
   --cache            reuse and update the transcript cache the menu bar app keeps
-                     (~/Library/Caches/cc-session-monitor; offsets and counters, no text)
+                     (~/Library/Caches/cc-session-doctor; offsets and counters, no text)
   --mcp-server       run a read-only MCP server on stdin/stdout (see README)
   --bench            cold scan, warm scan, save, reload and scan again; print timings
 """
 
 func fail(_ msg: String) -> Never {
-    FileHandle.standardError.write(Data("ccsm: \(msg)\n\n\(usage)\n".utf8))
+    FileHandle.standardError.write(Data("ccsd: \(msg)\n\n\(usage)\n".utf8))
     exit(2)
 }
 
@@ -58,7 +58,7 @@ guard FileManager.default.fileExists(atPath: claudeDir.path) else { fail("no suc
 
 if mcpServer {
     let cache = TranscriptCache()
-    cache.load(from: TranscriptCache.defaultURL) // read only: never saved or pruned here
+    cache.load(from: LegacyName.cacheURLForReading()) // read only: nothing moved, saved or pruned here
     let server = MCPServer(scan: {
         var o = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: days,
                             now: Date().timeIntervalSince1970, includeLeftovers: true)
@@ -94,7 +94,7 @@ if bench {
     print("start: footprint \(footprintMB()) MB")
     run("cold")
     run("warm")
-    let benchDir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-bench-\(getpid())")
+    let benchDir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsd-bench-\(getpid())")
     let file = benchDir.appendingPathComponent("transcripts.plist")
     // Not `defer`: exit() and fail() below would skip it.
     func cleanUp() { try? FileManager.default.removeItem(at: benchDir) }
@@ -120,6 +120,7 @@ var options = ScanOptions(claudeDir: claudeDir, projectsDir: projectsDir, days: 
                           now: now, includeLeftovers: leftovers)
 if useCache {
     let cache = TranscriptCache()
+    LegacyName.migrateCache()
     cache.load(from: TranscriptCache.defaultURL)
     options.cache = cache
     // Same as the app's full scan, but only for a window at least as wide as the app's:
@@ -129,7 +130,7 @@ if useCache {
 let report = Scanner.run(options)
 if useCache, let cache = options.cache {
     do { try cache.saveIfDirty(to: TranscriptCache.defaultURL) } catch {
-        FileHandle.standardError.write(Data("ccsm: could not save cache: \(error)\n".utf8))
+        FileHandle.standardError.write(Data("ccsd: could not save cache: \(error)\n".utf8))
     }
 }
 

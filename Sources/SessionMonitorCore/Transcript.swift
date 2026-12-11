@@ -594,12 +594,12 @@ public final class TranscriptCache: @unchecked Sendable {
     /// a save takes well under a second, so a younger one may belong to a save still running.
     static let staleTempAge: TimeInterval = 3600
 
-    /// `~/Library/Caches/cc-session-monitor/transcripts-v1.plist`. The name is fixed (it is the name the app
-    /// has always used, not `fileVersion`): the version inside the file rejects an old layout and the next
+    /// `~/Library/Caches/cc-session-doctor/transcripts-v1.plist`. The file name is fixed (not `fileVersion`;
+    /// the folder changed once, with the app's name, and `LegacyName.migrateCache` moves the old one): the version inside the file rejects an old layout and the next
     /// save overwrites it in place, so a bump never orphans a ~17 MB file.
     public static var defaultURL: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("cc-session-monitor", isDirectory: true)
+            .appendingPathComponent("cc-session-doctor", isDirectory: true)
             .appendingPathComponent("transcripts-v1.plist")
     }
 

@@ -1,4 +1,8 @@
-# cc-session-monitor
+# cc-session-doctor
+
+Formerly CC Session Monitor (`ccsm`). On first launch the app copies the old app's preferences
+(`local.cc-session-monitor`) and moves `~/Library/Caches/cc-session-monitor` to `cc-session-doctor`;
+`ccsd --cache` moves the cache folder too; `ccsd --mcp-server` only reads the old one and moves nothing. Quit the old CC Session Monitor before the first launch (if it keeps running it recreates its own cache folder), then remove `CCSessionMonitor.app` yourself.
 
 Scanner for Claude Code sessions (CLI and desktop Code tab): what is live, what
 waits on you, which background tasks are stuck, which sessions are too long or token-heavy,
@@ -12,9 +16,9 @@ Prototype stage: a headless CLI. A UI (menubar or web) can read its JSON later, 
 
 ```bash
 swift build -c release
-.build/release/ccsm                  # text summary
-.build/release/ccsm --json           # full report, schemaVersion 1
-.build/release/ccsm --no-leftovers   # skip worktree/transcript-folder inventory
+.build/release/ccsd                  # text summary
+.build/release/ccsd --json           # full report, schemaVersion 1
+.build/release/ccsd --no-leftovers   # skip worktree/transcript-folder inventory
 ```
 
 `--cache` reuses and updates the app's transcript cache (see below), so the CLI reads only
@@ -25,7 +29,7 @@ and prints timings and memory footprint.
 
 ### Transcript cache
 
-`~/Library/Caches/cc-session-monitor/transcripts-v1.plist` (directory created `0700`, file `0600`,
+`~/Library/Caches/cc-session-doctor/transcripts-v1.plist` (directory created `0700`, file `0600`,
 about 17 MB for 736 transcripts). It holds per-file read offsets, device/inode/size, counters,
 timestamps, token counts, 64-bit hashes of message ids, tool/task ids, byte offsets of tool-call lines, tool names,
 task end statuses (keywords such as `completed`; anything else is stored as `other`) and
@@ -43,7 +47,7 @@ Tests: `swift test`.
 ### Menu bar app
 
 ```bash
-scripts/make-app.sh --open      # builds dist/CCSessionMonitor.app and starts it
+scripts/make-app.sh --open      # builds dist/CCSessionDoctor.app and starts it
 ```
 
 A menu bar icon (no Dock icon) with the same sections as the CLI. The icon shows a count
@@ -79,19 +83,19 @@ App icon: `assets/icon-master.svg`; `scripts/make-icon.sh` renders it into
 `rsvg-convert` from librsvg). Website: `site/` (see `site/README.md`).
 
 Snapshots from built-in sample data (no scan):
-`CCSessionMonitor --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]`
-and `CCSessionMonitor --snapshot out.png --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>] [--tick all-safe]`
-and `CCSessionMonitor --snapshot out.png --sheet preview|results [--project <id>]`.
+`CCSessionDoctor --snapshot out.png --popover attention|clear [--flagged row|hint|hidden] [--safe row|hint|hidden]`
+and `CCSessionDoctor --snapshot out.png --window projects|sessions|tasks|health|worktrees|folders [--project <id>] [--select <row id>] [--width <points>] [--tick all-safe]`
+and `CCSessionDoctor --snapshot out.png --sheet preview|results [--project <id>]`.
 
 ## MCP server (for agents)
 
-`ccsm --mcp-server` runs a read-only MCP server on stdin/stdout (newline-delimited JSON-RPC, no
+`ccsd --mcp-server` runs a read-only MCP server on stdin/stdout (newline-delimited JSON-RPC, no
 extra dependencies) so an agent can ask which sessions and worktrees hold unsaved work. `make-app.sh`
-does not bundle `ccsm`; build it and register the binary by path:
+does not bundle `ccsd`; build it and register the binary by path:
 
 ```bash
 swift build -c release
-claude mcp add --scope user ccsm -- "$(pwd)/.build/release/ccsm" --mcp-server
+claude mcp add --scope user ccsd -- "$(pwd)/.build/release/ccsd" --mcp-server
 ```
 
 `--claude-dir`, `--projects-dir` and `--days` work as for a scan. Each call runs a full scan with
@@ -144,7 +148,7 @@ It never kills anything and never stores transcript content. Apart from its own 
   closed by a genuine `<task-notification>` entry (queue-operation, queued task-notification command or notification-origin user message; quoted text is ignored) with that id or a KillShell/TaskStop call naming it,
   in the session's own transcript or any of its subagents' (a subagent's task is often noticed only by the
   main thread). `subagent: true` marks a task a subagent started (the key is absent otherwise); the app
-  shows "· subagent" after the session name and `ccsm` "(subagent)". Subagent tasks also count in
+  shows "· subagent" after the session name and `ccsd` "(subagent)". Subagent tasks also count in
   `stats.openTasksInEndedSessions`, so that number can be higher than before this was tracked.
   `state`: `stuck` (older than 30 min and output file unchanged for 30 min), `running`, or
   `unknown` (no output file to judge by; never guessed).

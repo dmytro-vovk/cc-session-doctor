@@ -1,7 +1,7 @@
 # Cloudflare Worker serving the static site in site/ (Workers static assets,
 # _headers honoured, no code), set up like cc-usage-stats. Publish with
 # scripts/deploy-site.sh; needs `npx wrangler login` once.
-name = "cc-session-monitor"
+name = "cc-session-doctor"
 compatibility_date = "2026-12-04"
 # One canonical host: no *.workers.dev address, no preview URLs.
 workers_dev = false
