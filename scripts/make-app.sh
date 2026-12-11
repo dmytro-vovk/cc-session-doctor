@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Builds dist/CCSessionDoctor.app (menubar only, no Dock icon), ad-hoc signed.
-# Usage: scripts/make-app.sh [--open]
+# Builds dist/CCSessionDoctor.app (menubar only, no Dock icon) with ccsd inside it.
+# Ad-hoc signed unless SIGN_IDENTITY names a Developer ID Application identity
+# (release.sh sets it), which also turns on the hardened runtime notarization needs.
+# Usage: [SIGN_IDENTITY=...] scripts/make-app.sh [--open]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -8,9 +10,12 @@ cd "$(dirname "$0")/.."
 # there instead of the SDK, which runs the app in a compatibility mode where the details pane's scroll view takes the
 # toolbar inset twice and its buttons ignore clicks. Record the real SDK.
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
-swift build -c release --product CCSessionDoctor \
-  -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$SDK_VERSION"
+for product in CCSessionDoctor ccsd; do
+  swift build -c release --product "$product" \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$SDK_VERSION"
+done
 BIN="$(swift build -c release --show-bin-path)/CCSessionDoctor"
+CLI="$(swift build -c release --show-bin-path)/ccsd"
 STAMPED="$(vtool -show-build "$BIN" | awk '$1 == "sdk" { print $2 }')"
 if [ "$STAMPED" != "$SDK_VERSION" ]; then
   echo "error: $BIN records SDK $STAMPED, built with SDK $SDK_VERSION" >&2
@@ -25,6 +30,8 @@ APP="dist/CCSessionDoctor.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/CCSessionDoctor"
+# The CLI and MCP server ride along, signed with the app: one download, one notarization.
+cp "$CLI" "$APP/Contents/MacOS/ccsd"
 # Rendered from assets/icon-master.svg by scripts/make-icon.sh.
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -44,8 +51,17 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-codesign --force --sign - "$APP" >/dev/null
-echo "built $APP (${VERSION} build ${BUILD})"
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+if [ "$SIGN_IDENTITY" = "-" ]; then
+  codesign --force --sign - "$APP/Contents/MacOS/ccsd" >/dev/null
+  codesign --force --sign - "$APP" >/dev/null
+else
+  # Inner executable first, then the bundle; hardened runtime and a secure timestamp for notarization.
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP/Contents/MacOS/ccsd"
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
+  codesign --verify --strict --deep "$APP"
+fi
+echo "built $APP (${VERSION} build ${BUILD}, signed: ${SIGN_IDENTITY})"
 
 if [ "${1:-}" = "--open" ]; then
   # Quit a running copy by bundle id and wait for it: never kill by process name.
