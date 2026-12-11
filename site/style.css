@@ -252,3 +252,6 @@ p { margin: 0 0 1em; }
 .pair figcaption { margin-top: 10px; color: var(--muted); font-size: 0.95rem; }
 .section h3 { font-size: 1.15rem; margin: 32px 0 8px; }
 .hero-shot { margin: 32px 0 28px; }
+
+/* Window screenshots run wider than the text column so their tags stay readable. */
+.window { width: min(1080px, calc(100vw - 32px)); position: relative; left: 50%; transform: translateX(-50%); }
