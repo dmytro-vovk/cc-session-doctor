@@ -1,6 +1,8 @@
 # Notes
 
 ## Observed, not fixed
+- Sources/SessionMonitorCore/LiveSession.swift:85-89 — an unparseable session file whose mtime predates its pid's process start is taken as pid reuse and dropped; a clock stepped back or a restored mtime (cp -p, rsync) makes that fail open. Same assumption as `ProcessProbe.isAlive(_:)` for parsed files; a process exiting between the two probes gives a one-scan error (Fable P2, 2026-12-11).
+- HANDOFF.md:129 — a task label can be the prompt's or description's first line, not only a command's (Fable, 2026-12-11).
 - Sources/MonitorUI/Window/MainWindow.swift:14 — `@AppStorage` and FrameAutosave write to UserDefaults.standard when UI tests host MainWindow without `.defaultAppStorage` (Gemini, 2026-12-11).
 - Tests/MonitorUITests/IsolatedStore.swift:21 — the guard does not catch `MonitorUI.Store()` or `.init()` spellings; temp roots are not removed (Fable, 2026-12-11).
 - Sources/MonitorUI/Store.swift:74 — the app's projects folder is fixed to ~/Projects; no setting (Fable whole-project review, 2026-12-11).

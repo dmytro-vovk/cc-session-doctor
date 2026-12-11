@@ -51,11 +51,11 @@ if [ "${1:-}" = "--open" ]; then
   # Quit a running copy by bundle id and wait for it: never kill by process name.
   osascript -e 'tell application id "dev.dv.ccsessiondoctor.CCSessionDoctor" to quit' 2>/dev/null || true
   for _ in $(seq 1 20); do
-    pgrep -f '[C]CSessionDoctor.app/Contents/MacOS/CCSessionDoctor' >/dev/null || break
+    pgrep -u "$(id -u)" -f '[C]CSessionDoctor.app/Contents/MacOS/CCSessionDoctor' >/dev/null || break
     sleep 0.25
   done
   # Opening while the old copy still runs would only bring that copy forward.
-  if pgrep -f '[C]CSessionDoctor.app/Contents/MacOS/CCSessionDoctor' >/dev/null; then
+  if pgrep -u "$(id -u)" -f '[C]CSessionDoctor.app/Contents/MacOS/CCSessionDoctor' >/dev/null; then
     echo "the running CCSessionDoctor did not quit; quit it and open $APP" >&2
     exit 1
   fi
