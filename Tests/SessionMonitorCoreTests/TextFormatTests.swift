@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import SessionMonitorCore
 
-/// Formatting shared by the app and the `ccsm` text output (NOTES.md group C).
+/// Formatting shared by the app and the `ccsd` text output (NOTES.md group C).
 @Suite struct TextFormatTests {
     @Test func durationIsSafeForAnyValue() {
         #expect(DurationText.short(nil) == "–")

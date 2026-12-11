@@ -28,7 +28,7 @@ final class ScanCounter: @unchecked Sendable {
         let s = server()
         let r = try call(s, #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#)
         #expect(r["result"]?["protocolVersion"]?.stringValue == "2025-03-26")
-        #expect(r["result"]?["serverInfo"]?["name"]?.stringValue == "ccsm")
+        #expect(r["result"]?["serverInfo"]?["name"]?.stringValue == "ccsd")
         #expect(r["result"]?["capabilities"]?["tools"] != nil)
         let u = try call(s, #"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#)
         #expect(u["result"]?["protocolVersion"]?.stringValue == "2025-06-18")

@@ -3,7 +3,7 @@ import MonitorUI
 import SessionMonitorCore
 import SwiftUI
 
-struct CCSessionMonitorApp: App {
+struct CCSessionDoctorApp: App {
     @StateObject private var store = Store()
 
     var body: some Scene {
@@ -39,7 +39,7 @@ func snapshotUsage() -> Int32 {
         args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
     }
     // Snapshots must not touch the real preferences (window.section): use a throwaway suite.
-    let suite = "local.cc-session-monitor.snapshot"
+    let suite = "dev.dv.ccsessiondoctor.snapshot"
     let defaults = UserDefaults(suiteName: suite)!
     defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
     let now = Date().timeIntervalSince1970
@@ -107,4 +107,10 @@ if let i = args.firstIndex(of: "--snapshot") {
 // No Dock icon at launch even when run outside the .app bundle (LSUIElement covers the bundle); the
 // window adds one while it is open (DockPresence).
 NSApplication.shared.setActivationPolicy(.accessory)
-CCSessionMonitorApp.main()
+// Carry over what the app kept under its old name (CC Session Monitor): preferences, transcript cache.
+if Bundle.main.bundleIdentifier != nil {
+    LegacyName.migratePreferences(old: UserDefaults.standard.persistentDomain(forName: LegacyName.oldDefaultsDomain),
+                                  into: .standard)
+}
+LegacyName.migrateCache()
+CCSessionDoctorApp.main()

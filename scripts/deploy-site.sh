@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes site/ as the Cloudflare Worker "cc-session-monitor" (static assets).
+# Publishes site/ as the Cloudflare Worker "cc-session-doctor" (static assets).
 # Deploys from main with site/ committed, so what's live is always a commit.
 # Needs `npx wrangler login` once and a [[routes]] domain in wrangler.toml.
 # Pass --dry-run to check without uploading.

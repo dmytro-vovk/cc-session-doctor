@@ -6,7 +6,7 @@ final class TempDir {
     let url: URL
     init() throws {
         url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ccsm-test-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("ccsd-test-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
     deinit { try? FileManager.default.removeItem(at: url) }

@@ -61,7 +61,7 @@ public final class MCPServer: @unchecked Sendable {
             return Self.rpcResult(id: id, .object([
                 "protocolVersion": .string(version),
                 "capabilities": .object(["tools": .object([:])]),
-                "serverInfo": .object(["name": .string("ccsm"), "version": .string(SessionMonitorCoreVersion.value)]),
+                "serverInfo": .object(["name": .string("ccsd"), "version": .string(SessionMonitorCoreVersion.value)]),
                 "instructions": .string("Read-only view of Claude Code sessions and git worktrees: which sessions were abandoned, which worktrees hold unsaved work."),
             ]))
         case "ping": return Self.rpcResult(id: id, .object([:]))

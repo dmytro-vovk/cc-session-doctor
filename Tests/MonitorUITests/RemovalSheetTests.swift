@@ -81,7 +81,7 @@ import Testing
     @Test func windowRendersWithEverythingSafeTicked() {
         let store = Store()
         store.show(SampleReports.attention(now: now), inventory: SampleProjects.inventory(now: now))
-        let suite = "local.cc-session-monitor.test.\(UUID().uuidString)"
+        let suite = "dev.dv.ccsessiondoctor.test.\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let png = Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: .projects, selectedId: nil,
                                           projectId: shop, tick: "all-safe")
@@ -101,7 +101,7 @@ import Testing
     }
 
     @Test func removingNothingTouchesNothingAndEndsTheRemovingState() async throws {
-        let d = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-store-\(UUID().uuidString)")
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("ccsd-store-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: d) }
         let store = Store(claudeDir: d, projectsDir: d, cacheURL: d.appendingPathComponent("cache.json"))

@@ -54,7 +54,7 @@ import Testing
     }
 
     @MainActor @Test func aFullScanWithNothingNewDoesNotRewriteTheCache() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-cache-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsd-cache-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let proj = dir.appendingPathComponent("projects/p")
         try FileManager.default.createDirectory(at: proj, withIntermediateDirectories: true)
@@ -83,7 +83,7 @@ import Testing
     }
 
     func fixture() throws -> (real: URL, link: URL, cleanup: () -> Void) {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-relabel-\(UUID().uuidString)")
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("ccsd-relabel-\(UUID().uuidString)")
         let real = base.appendingPathComponent("real/wt")
         try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
         let link = base.appendingPathComponent("link")

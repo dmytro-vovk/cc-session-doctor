@@ -167,7 +167,7 @@ func liveRow(_ id: String) -> LiveSessionReport {
 
 @Suite struct QuitSaveTests {
     @MainActor @Test func quitBeforeTheFirstFullScanKeepsTheSavedCache() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsm-quit-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ccsd-quit-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let file = dir.appendingPathComponent("t.plist")
