@@ -37,7 +37,7 @@ public enum AgentViews {
     /// Existing blockers plus unmerged_commits / merge_state_unknown (spec "Unmerged"). A branch already in the
     /// default branch drops unpushed_commits: its commits cannot be lost, even when its upstream is gone or behind.
     /// Not the default branch itself, which is trivially "merged" when the default ref is the local fallback.
-    static func worktreeBlockers(_ w: WorktreeReport, branches: [BranchInfo], branchesKnown: Bool) -> (blockers: [String], unmerged: Int?) {
+    public static func worktreeBlockers(_ w: WorktreeReport, branches: [BranchInfo], branchesKnown: Bool) -> (blockers: [String], unmerged: Int?) {
         var b = w.blockers
         guard let name = w.branch else { return (b, nil) } // detached: head_not_on_any_branch covers it
         guard branchesKnown, let info = branches.first(where: { $0.name == name }) else {
@@ -75,7 +75,9 @@ public enum AgentViews {
         return m
     }
 
-    private static func known(_ p: Project) -> Bool { !p.branchesFailed && !p.branches.isEmpty }
+    private static func known(_ p: Project) -> Bool { branchesKnown(p) }
+    /// The branch list can be trusted for merge state (the scan ran and found branches).
+    public static func branchesKnown(_ p: Project) -> Bool { !p.branchesFailed && !p.branches.isEmpty }
 
     /// Newest first (nil last), ties by smaller id.
     private static func newestFirst(_ s: [ProjectSession]) -> [ProjectSession] {

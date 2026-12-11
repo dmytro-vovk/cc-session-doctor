@@ -156,7 +156,8 @@ public enum ProjectRows {
         let live = live(report)
         var rows: [ProjectItemRow] = []
         rows += liveRows(p, inv, report: report, now: now, resolve: resolve)
-        rows += p.worktrees.map { worktreeRow($0, project: p.id) }
+        rows += p.worktrees.map { worktreeRow($0, project: p.id, branches: AgentViews.branchesKnown(p) ? p.branches : [],
+                                               defaultName: p.defaultName) }
         rows += p.branches.map { branchRow($0, project: p.id, defaultName: p.defaultName, now: now) }
         rows += transcriptRows(p, live: live, now: now)
         rows += leftoverRows(p, live: live)
@@ -233,8 +234,11 @@ public enum ProjectRows {
         }
     }
 
-    static func worktreeRow(_ w: WorktreeReport, project: String) -> ProjectItemRow {
-        let b = Set(w.blockers)
+    static func worktreeRow(_ w: WorktreeReport, project: String, branches: [BranchInfo]? = nil, defaultName: String? = nil) -> ProjectItemRow {
+        // Same merge rules as the MCP server; nil branches = not given (tests, callers without a project): raw blockers.
+        let effective = branches.map { AgentViews.worktreeBlockers(w, branches: $0, branchesKnown: !$0.isEmpty) }
+        let b = Set(effective?.blockers ?? w.blockers)
+        let droppedUnpushed = w.blockers.contains("unpushed_commits") && !b.contains("unpushed_commits")
         let inUse = !b.intersection(["live_session", "in_use_by_session", "recently_active"]).isEmpty
         let broken = !b.intersection(["head_not_on_any_branch", "git_error"]).isEmpty
         let tone: Tone = w.safeToRemove ? .done : broken ? .broken : inUse ? .open : .attention
@@ -242,19 +246,27 @@ public enum ProjectRows {
             : inUse ? "arrow.triangle.branch"
             : b.contains("uncommitted_changes") ? "doc.badge.ellipsis"
             : b.contains("unpushed_commits") ? "arrow.up.circle"
+            : b.contains("unmerged_commits") ? "arrow.triangle.pull"
             : broken ? "xmark.circle" : "exclamationmark.triangle"
         let bySession = !b.intersection(["live_session", "in_use_by_session"]).isEmpty
         let help: String = w.safeToRemove ? "Worktree safe to remove: clean, nothing unpushed, not in use"
             : inUse ? (bySession ? "Worktree in use by a session" : "Worktree kept: recently active")
             : b.contains("uncommitted_changes") ? "Worktree kept: it has uncommitted changes"
             : b.contains("unpushed_commits") ? "Worktree kept: it has unpushed commits"
+            : b.contains("unmerged_commits") ? "Worktree kept: its branch has commits not in the default branch"
             : broken ? "Worktree kept: detached HEAD or a git error"
             : "Worktree kept: see its tags for why"
         var tags: [Tag] = []
         if w.safeToRemove { tags.append(Tag(text: "safe", tone: .done)) }
         if w.dirtyCount > 0 { tags.append(Tag(text: "\(w.dirtyCount) uncommitted", tone: .attention)) }
-        if let a = w.ahead, a > 0 { tags.append(Tag(text: "\(a) unpushed", tone: .attention)) }
-        else if b.contains("unpushed_commits") { tags.append(Tag(text: "unpushed", tone: .attention)) } // count unknown
+        if b.contains("unpushed_commits") {
+            if let a = w.ahead, a > 0 { tags.append(Tag(text: "\(a) unpushed", tone: .attention)) }
+            else { tags.append(Tag(text: "unpushed", tone: .attention)) } // count unknown
+        } else if droppedUnpushed { tags.append(Tag(text: "merged", tone: .done)) } // its commits are in the default branch
+        if b.contains("unmerged_commits"), let n = effective?.unmerged {
+            tags.append(Tag(text: "\(n) not " + (defaultName.map { "in \($0)" } ?? "merged"), tone: .attention))
+        }
+        if b.contains("merge_state_unknown") { tags.append(Tag(text: "merge unknown", tone: .attention)) }
         if b.contains("not_a_worktree") { tags.append(Tag(text: "not a worktree", tone: .attention)) }
         for s in w.secretLikeIgnored.prefix(2) { tags.append(Tag(text: (s as NSString).lastPathComponent, tone: .attention)) }
         for x in ["live_session": "live session", "in_use_by_session": "in use (subagent)", "recently_active": "recently active",
