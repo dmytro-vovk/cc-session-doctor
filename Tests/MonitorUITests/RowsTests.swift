@@ -173,6 +173,12 @@ func folderEntry(_ name: String, _ state: CwdState, size: Int64, cwd: String? = 
         #expect(u.facts.contains(Fact(label: "Not in main", value: "3")))
         #expect(u.facts.first { $0.label == "Blockers" }?.value == "submodules not checked\nunmerged commits")
         #expect(Rows.worktrees(report(leftovers: leftovers(ws))).first { $0.id.hasSuffix("/m") }?.status == "unpushed commits")
+        // A worktree listed under "No repo" (not_a_worktree) still gets the merge rule, as in the MCP server.
+        let stray = wt("s", branch: "s", blockers: ["not_a_worktree"], ahead: 0)
+        let noRepo = ProjectInventory(projects: [Project(id: "noRepo", kind: .noRepo, name: "No repo", path: nil, worktrees: [stray])],
+                                      generatedAt: 0)
+        #expect(Rows.worktrees(report(leftovers: leftovers([stray])), inventory: noRepo)[0].facts
+            .first { $0.label == "Blockers" }?.value == "not a worktree\nmerge state unknown")
     }
 }
 

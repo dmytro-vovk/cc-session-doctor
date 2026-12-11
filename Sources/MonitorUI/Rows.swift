@@ -379,7 +379,7 @@ extension Rows {
 
     public static func worktrees(_ r: Report, inventory: ProjectInventory? = nil) -> [WorktreeRow] {
         var byPath: [String: Project] = [:]
-        for p in inventory?.projects ?? [] where p.kind == .repo { for w in p.worktrees { byPath[w.path] = p } }
+        for p in inventory?.projects ?? [] { for w in p.worktrees { byPath[w.path] = p } }
         return (r.leftovers?.worktrees ?? []).map { w in
             var row = WorktreeRow(id: w.path, title: Fmt.path(w.path), repo: w.repo, branch: w.branch, blockers: w.blockers,
                                   dirty: w.dirtyCount, ahead: w.ahead, secretLike: w.secretLikeIgnored,
