@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CC Session Doctor — Which Claude Code session is waiting on me?</title>
-<meta name="description" content="A macOS menu bar app and CLI that shows which Claude Code session is waiting on you, which background task is stuck, which sessions ran long or bloated, and which leftover worktrees, branches and transcripts can go. Local-only.">
+<title>CC Session Doctor — What did my Claude Code sessions leave behind?</title>
+<meta name="description" content="A macOS menu bar app and CLI that finds the worktrees, branches and transcripts your Claude Code sessions left behind and removes the ones that hold no work after a preview, and flags stuck background tasks and sessions that ran long or bloated. Local-only.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171A26" media="(prefers-color-scheme: dark)">
-<meta property="og:title" content="CC Session Doctor — Which Claude Code session is waiting on me?">
-<meta property="og:description" content="See which Claude Code session is waiting on you or stuck, and clean up leftover worktrees, branches and transcripts without losing work. macOS, local-only.">
+<meta property="og:title" content="CC Session Doctor — What did my Claude Code sessions leave behind?">
+<meta property="og:description" content="Find what your Claude Code sessions left behind and clean it up without losing work; catch stuck background tasks and bloated sessions. macOS, local-only.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="img/app-icon.png">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
@@ -43,9 +43,9 @@
     <span>CC Session Doctor</span>
   </a>
   <nav aria-label="Primary">
-    <a href="#waiting">Waiting</a>
-    <a href="#cost">Cost</a>
     <a href="#cleanup">Cleanup</a>
+    <a href="#stuck">Stuck tasks</a>
+    <a href="#cost">Health</a>
     <a href="#agents">CLI &amp; MCP</a>
     <a href="#setup">Get it</a>
   </nav>
@@ -54,8 +54,8 @@
 <main>
 
 <section class="hero">
-  <h1>Which Claude Code session is waiting on me?</h1>
-  <p class="lede">Run a few Claude Code sessions at once and one of them is always sitting on a permission prompt you can't see, or a background task that stopped printing an hour ago. CC Session Doctor puts a count in your menu bar the moment a session needs you or a task looks stuck. Later, it shows which worktrees and branches are safe to throw away, and clears them, and the transcripts of ended sessions, out after you confirm.</p>
+  <h1>What did my Claude Code sessions leave behind?</h1>
+  <p class="lede">Parallel sessions leave worktrees, branches and gigabytes of transcripts behind, and it's hard to tell which still hold work. Meanwhile a background task that stopped printing an hour ago keeps running. CC Session Doctor finds what is stuck, which sessions ran long or bloated, and which leftovers you can remove without losing work, then cleans them up after a preview.</p>
 
   <figure class="demo" aria-labelledby="demo-caption">
     <div class="menubar" aria-hidden="true">
@@ -70,10 +70,10 @@
   </figure>
 
   <ul class="points">
-    <li><strong>Notice in seconds.</strong> Sessions waiting on you and stuck background tasks, from the CLI and the desktop app's Code tab, checked every ten seconds.</li>
+    <li><strong>Clean up without losing work.</strong> Leftover worktrees, merged branches and the transcripts of ended sessions, each tagged with what it holds and previewed before anything moves; files go to the Trash.</li>
+    <li><strong>Catch the task that hung.</strong> Background tasks, subagents' included, with no new output for half an hour, counted in your menu bar.</li>
     <li><strong>See what costs you.</strong> Sessions from the last two weeks that ran for hours, sent huge contexts or kept compacting.</li>
-    <li><strong>Clean up without losing work.</strong> Leftover worktrees, merged branches and the transcripts of ended sessions, previewed item by item; files go to the Trash.</li>
-    <li><strong>Ask from a script or an agent.</strong> The same report from the <code>ccsd</code> command, as text or JSON, and a read-only MCP server.</li>
+    <li><strong>Ask from a script or an agent.</strong> The same report from the <code>ccsd</code> command, as text or JSON, and a read-only MCP server that tells an agent which worktrees hold work.</li>
   </ul>
 
   <div class="cta">
@@ -86,20 +86,42 @@
   <p class="fine">macOS 15+ · menu bar app plus the <code>ccsd</code> command · reads local files only, no network · moves things to the Trash only when you confirm a preview, never kills anything</p>
 </section>
 
-<section id="waiting" class="section">
-  <h2>Stop losing time to blocked sessions</h2>
-  <p>A session that asks for a permission while you work in another window just stops. So does a test run that hung. The menu bar popover lists only those two kinds of thing, longest wait first; when there is nothing, it says “All clear”. Click a row, or press ⌘O, for the full window.</p>
+<section id="cleanup" class="section">
+  <h2>Clean up without losing work</h2>
+  <p>The Projects view puts each repository on one page: its live sessions, worktrees, branches, transcripts and README, with sizes, and tags for what holds work and what is safe to remove.</p>
+
+  <div class="pair">
+    <figure>
+      <img class="shot" src="img/window-projects.png" width="2200" height="1384" alt="The Projects view for a repository named shop: live sessions, one worktree tagged safe and two tagged merge unknown, branches tagged merged, no own commits or 4 not in main, and transcripts with their sizes, each removable one with a checkbox.">
+      <figcaption>One page per repository. Rows you can remove get a checkbox; “Select all safe” ticks only the ones that lose no work.</figcaption>
+    </figure>
+    <figure>
+      <img class="shot sheet" src="img/sheet-preview.png" width="1040" height="966" alt="The confirmation sheet: remove 6 items, 467 MB, with one row per item saying what it loses; the worktree row lists its ignored files, .build and coverage.">
+      <figcaption>The preview says what each item loses, including a worktree's ignored files.</figcaption>
+    </figure>
+  </div>
+
+  <h3>What counts as safe</h3>
+  <p>A worktree under <code>.claude/worktrees</code> is safe to remove only when nothing blocks it: no uncommitted changes, a HEAD that some branch contains, no commits its upstream lacks, no live session in it, no <code>.env</code>‑like ignored files, no submodules to check, no git activity in the last 30 minutes and no lock. A branch merged into the default branch says “merged” (or “no own commits” if it never had any); one with work outside it says how many commits are not in main.</p>
+
+  <h3>Preview, then the Trash</h3>
+  <p>Tick worktrees, merged branches, transcripts of ended sessions, the file history and task output of ended sessions, and folders of projects that no longer exist. The preview lists what each one loses. Only when you confirm does it move them to the Trash, run <code>git worktree remove</code> for a worktree whose folder is already there, and delete a merged branch at the tip the preview showed, with its <code>branch.&lt;name&gt;</code> settings. Each item is checked again right before its step and skipped if anything changed; afterwards a list shows what moved and what was skipped.</p>
+</section>
+
+<section id="stuck" class="section">
+  <h2>Catch the background task that hung</h2>
+  <p>A test run or a build that stops printing doesn't fail; it just sits there while the session waits on it. The menu bar icon counts stuck tasks and the sessions waiting on you, and the popover lists them, longest wait first; when there is nothing, it says “All clear”. Click a row, or press ⌘O, for the full window.</p>
 
   <div class="split">
     <img class="shot popover" src="img/popover-attention.png" width="640" height="394" alt="The popover: one session waiting on a permission prompt for 4 minutes, and one stuck background task, make e2e, whose output has been idle for 42 minutes.">
     <ul class="features">
       <li>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M12 8.5v3M12 14.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-        <div><strong>A session needs you.</strong> Waiting on a permission or a question: which session, which folder or worktree it runs in, and for how long.</div>
-      </li>
-      <li>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
         <div><strong>A background task hung.</strong> Any open background task of a live session, including ones its subagents started. Older than 30 minutes with no new output for 30 minutes means <em>stuck</em>; with no output file to judge by it says <em>unknown</em>, never guessed.</div>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M12 8.5v3M12 14.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <div><strong>A session needs you.</strong> Waiting on a permission or a question: which session, which folder or worktree it runs in, and for how long. (<a href="https://ccusagestats.app/">cc-usage-stats</a> shows these too, next to your usage limits.)</div>
       </li>
       <li>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
@@ -119,27 +141,6 @@
   </figure>
 </section>
 
-<section id="cleanup" class="section">
-  <h2>Clean up without losing work</h2>
-  <p>Parallel sessions leave worktrees, branches and gigabytes of transcripts behind, and it's hard to tell which ones still hold work. The Projects view puts each repository on one page: its live sessions, worktrees, branches, transcripts and README, with sizes, and tags for what holds work and what is safe to remove.</p>
-
-  <div class="pair">
-    <figure>
-      <img class="shot" src="img/window-projects.png" width="2200" height="1384" alt="The Projects view for a repository named shop: live sessions, one worktree tagged safe and two tagged merge unknown, branches tagged merged, no own commits or 4 not in main, and transcripts with their sizes, each removable one with a checkbox.">
-      <figcaption>One page per repository. Rows you can remove get a checkbox; “Select all safe” ticks only the ones that lose no work.</figcaption>
-    </figure>
-    <figure>
-      <img class="shot sheet" src="img/sheet-preview.png" width="1040" height="966" alt="The confirmation sheet: remove 6 items, 467 MB, with one row per item saying what it loses; the worktree row lists its ignored files, .build and coverage.">
-      <figcaption>The preview says what each item loses, including a worktree's ignored files.</figcaption>
-    </figure>
-  </div>
-
-  <h3>What counts as safe</h3>
-  <p>A worktree under <code>.claude/worktrees</code> is safe to remove only when nothing blocks it: no uncommitted changes, a HEAD that some branch contains, no commits its upstream lacks, no live session in it, no <code>.env</code>‑like ignored files, no submodules to check, no git activity in the last 30 minutes and no lock. A branch merged into the default branch says “merged” (or “no own commits” if it never had any); one with work outside it says how many commits are not in main.</p>
-
-  <h3>Preview, then the Trash</h3>
-  <p>Tick worktrees, merged branches, transcripts of ended sessions, the file history and task output of ended sessions, and folders of projects that no longer exist. The preview lists what each one loses. Only when you confirm does it move them to the Trash, run <code>git worktree remove</code> for a worktree whose folder is already there, and delete a merged branch at the tip the preview showed, with its <code>branch.&lt;name&gt;</code> settings. Each item is checked again right before its step and skipped if anything changed; afterwards a list shows what moved and what was skipped.</p>
-</section>
 
 <section id="agents" class="section">
   <h2>For scripts and agents</h2>
