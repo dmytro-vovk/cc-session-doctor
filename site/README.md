@@ -9,13 +9,16 @@ preview. Styled after the cc-usage-stats site (`~/Projects/cc-usage-stats/site`)
 - `icon.svg`, `app-icon.png`, `favicon-32.png`, `apple-touch-icon.png`: from
   `assets/icon-master.svg` by `scripts/make-icon.sh` (which also writes
   `assets/AppIcon.icns`).
-- `popover-attention.png` and `window-sessions.png`: the app's own snapshots
-  of its built-in sample data, rendered in the system appearance (dark here):
+- `popover-attention.png`, `window-sessions.png`, `window-projects.png` and
+  `sheet-preview.png`: the app's own snapshots of its built-in sample data,
+  rendered in the system appearance (dark here):
 
   ```bash
   B=dist/CCSessionDoctor.app/Contents/MacOS/CCSessionDoctor
   $B --snapshot site/img/popover-attention.png --popover attention
   $B --snapshot site/img/window-sessions.png --window sessions --select 101
+  $B --snapshot site/img/window-projects.png --window projects --project repo:/Users/me/Projects/shop
+  $B --snapshot site/img/sheet-preview.png --sheet preview
   ```
 
 The `ccsd` output on the page is an abridged example written by hand in the

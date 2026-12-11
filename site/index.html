@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CC Session Doctor — Which Claude Code session is waiting on me?</title>
-<meta name="description" content="A macOS menu bar monitor and CLI for live Claude Code sessions: who is waiting on you, stuck background tasks, health flags, and leftover worktrees and transcript folders. Local-only.">
+<meta name="description" content="A macOS menu bar app and CLI that shows which Claude Code session is waiting on you, which background task is stuck, which sessions cost the most, and which leftover worktrees, branches and transcripts you can safely remove. Local-only.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171A26" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="CC Session Doctor — Which Claude Code session is waiting on me?">
-<meta property="og:description" content="A macOS menu bar monitor and CLI for live Claude Code sessions, stuck background tasks and leftover worktrees. Local-only.">
+<meta property="og:description" content="See which Claude Code session is waiting on you or stuck, and clean up leftover worktrees, branches and transcripts without losing work. macOS, local-only.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="img/app-icon.png">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
@@ -17,6 +17,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 
 <!-- Menu bar glyphs, drawn after the SF Symbols the app uses:
@@ -42,10 +43,11 @@
     <span>CC Session Doctor</span>
   </a>
   <nav aria-label="Primary">
-    <a href="#see">What you see</a>
-    <a href="#cli">CLI</a>
-    <a href="#setup">Build</a>
-    <a href="#readonly">Safety</a>
+    <a href="#waiting">Waiting</a>
+    <a href="#cost">Cost</a>
+    <a href="#cleanup">Cleanup</a>
+    <a href="#agents">CLI &amp; MCP</a>
+    <a href="#setup">Get it</a>
   </nav>
 </header>
 
@@ -53,7 +55,7 @@
 
 <section class="hero">
   <h1>Which Claude Code session is waiting on me?</h1>
-  <p class="lede">A monitor for the Claude Code sessions on your Mac — the CLI and the desktop app's Code tab. It puts the sessions waiting on you and the stuck background tasks in your menu bar, flags sessions that run too long or burn too many tokens, and finds the worktrees and transcript folders left behind. It changes nothing until you confirm a preview.</p>
+  <p class="lede">Run a few Claude Code sessions at once and one of them is always sitting on a permission prompt you can't see, or a background task that stopped printing an hour ago. CC Session Doctor puts a count in your menu bar the moment a session needs you or a task looks stuck. Later, it tells you which worktrees, branches and transcripts you can safely throw away.</p>
 
   <figure class="demo" aria-labelledby="demo-caption">
     <div class="menubar" aria-hidden="true">
@@ -67,60 +69,90 @@
     <figcaption id="demo-caption">Two bubbles while nothing needs you. When a session waits for your input or a background task stalls, the icon changes and shows how many.</figcaption>
   </figure>
 
+  <ul class="points">
+    <li><strong>Notice in seconds.</strong> Sessions waiting on you and stuck background tasks, from the CLI and the desktop app's Code tab, checked every ten seconds.</li>
+    <li><strong>See what costs you.</strong> Sessions from the last two weeks that ran for hours, sent huge contexts or kept compacting.</li>
+    <li><strong>Clean up without losing work.</strong> Leftover worktrees, merged branches and old transcripts, previewed item by item and moved to the Trash.</li>
+    <li><strong>Ask from a script or an agent.</strong> The same report from the <code>ccsd</code> command, as text or JSON, and a read-only MCP server.</li>
+  </ul>
+
   <div class="cta">
     <a class="button primary" href="#setup">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>Build it from source</span>
     </a>
-    <a class="button" href="#cli">See the CLI</a>
+    <a class="button" href="#cleanup">See the cleanup</a>
   </div>
-  <p class="fine">macOS 15+ · Swift 6 · menu bar app plus the <code>ccsd</code> command · reads local files only; moves things to the Trash only when you confirm a preview, never kills anything</p>
+  <p class="fine">macOS 15+ · menu bar app plus the <code>ccsd</code> command · reads local files only, no network · moves things to the Trash only when you confirm a preview, never kills anything</p>
 </section>
 
-<section id="see" class="section">
-  <h2>What you see</h2>
-  <p>The menu bar popover lists only what needs you: sessions waiting on you, longest wait first, and background tasks that look stuck. Anything else says “All clear”. Click a row, or press ⌘O, for the full window.</p>
+<section id="waiting" class="section">
+  <h2>Stop losing time to blocked sessions</h2>
+  <p>A session that asks for a permission while you work in another window just stops. So does a test run that hung. The menu bar popover lists only those two kinds of thing, longest wait first; when there is nothing, it says “All clear”. Click a row, or press ⌘O, for the full window.</p>
 
   <div class="split">
     <img class="shot popover" src="img/popover-attention.png" width="640" height="386" alt="The popover: one session waiting on a permission prompt for 4 minutes, and one stuck background task, make e2e, whose output has been idle for 42 minutes.">
     <ul class="features">
       <li>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M12 8.5v3M12 14.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-        <div><strong>Sessions waiting on you.</strong> Live sessions that want input or a permission, then idle ones, with how long each has waited and where it runs — refreshed every ten seconds.</div>
+        <div><strong>A session needs you.</strong> Waiting on a permission or a question: which session, which folder or worktree it runs in, and for how long.</div>
       </li>
       <li>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
-        <div><strong>Background tasks, subagents' too.</strong> Every open background task of a live session, including the ones its subagents started. A task older than 30 minutes whose output hasn't changed for 30 minutes is <em>stuck</em>; with no output file to judge by it is <em>unknown</em>, never guessed.</div>
+        <div><strong>A background task hung.</strong> Any open background task of a live session, including ones its subagents started. Older than 30 minutes with no new output for 30 minutes means <em>stuck</em>; with no output file to judge by it says <em>unknown</em>, never guessed.</div>
       </li>
       <li>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <div><strong>Health flags.</strong> Sessions from the last two weeks that ran over 8 active hours, sent more than 800K of context in one request, compacted twice or more, rewrote large caches, leaned on subagents more than the main thread, or left a task stuck.</div>
-      </li>
-      <li>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M18 9a3 3 0 1 0 0-.01M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 12c0 4-6 3-12 3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
-        <div><strong>Leftover worktrees and transcript folders.</strong> Worktrees under <code>.claude/worktrees</code> with their size, marked safe to remove only when nothing blocks it — no uncommitted or unpushed work, no detached head, no live session, no <code>.env</code>‑like files — and transcript folders whose project directory is gone.</div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+        <div><strong>Sessions you forgot.</strong> The window's Sessions table lists every live session, idle ones too, with status, context size and flags, so a worktree session idle since yesterday doesn't hide.</div>
       </li>
     </ul>
   </div>
+</section>
+
+<section id="cost" class="section">
+  <h2>Know which sessions cost you</h2>
+  <p>Long, bloated sessions eat your usage limit and get worse as they go. Health flags mark sessions from the last two weeks that ran over 8 active hours, sent more than 800K tokens of context in one request, compacted twice or more, re-cached over 200K tokens at once, leaned on subagents more than the main thread, or left a task stuck. For an ended one, copy its resume command from the detail pane.</p>
 
   <figure class="window">
     <img class="shot" src="img/window-sessions.png" width="2200" height="1384" alt="The window: a sidebar with Projects, Sessions, Background tasks, Health, Worktrees and Transcript folders; a sortable table of live sessions with status, context size and flags; and a detail pane for the selected session.">
-    <figcaption>The window: a sidebar of six sections, sortable tables with a filter, and a detail pane that can reveal a path in Finder, copy it or open it in Terminal.</figcaption>
+    <figcaption>Six sections, sortable tables with a filter, and a detail pane: reveal a transcript in Finder or copy a session id; a worktree opens in Terminal, iTerm, Ghostty, Warp, WezTerm, kitty or Alacritty.</figcaption>
   </figure>
 </section>
 
-<section id="cli" class="section">
-  <h2>The same report in a terminal</h2>
-  <p><code>ccsd</code> prints the report as text, or as JSON for scripts and agents. It shares the app's transcript cache when asked, so a scan reads only the bytes appended since the last one.</p>
+<section id="cleanup" class="section">
+  <h2>Clean up without losing work</h2>
+  <p>Parallel sessions leave worktrees, branches and gigabytes of transcripts behind, and it's hard to tell which ones still hold work. The Projects view puts each repository on one page: its live sessions, worktrees, branches, transcripts and README, with sizes, and tags for what holds work and what is safe to remove.</p>
+
+  <div class="pair">
+    <figure>
+      <img class="shot" src="img/window-projects.png" width="2200" height="1384" alt="The Projects view for a repository named shop: live sessions, worktrees tagged safe or merge unknown, branches tagged merged, no own commits or 4 not in main, and transcripts with their sizes, each removable one with a checkbox.">
+      <figcaption>One page per repository. Only rows that are safe to remove get a checkbox.</figcaption>
+    </figure>
+    <figure>
+      <img class="shot sheet" src="img/sheet-preview.png" width="1040" height="966" alt="The confirmation sheet: remove 6 items, 597 MB, with one row per item saying what it loses; the worktree row lists its ignored files, .build and .env.">
+      <figcaption>The preview says what each item loses, including a worktree's ignored files.</figcaption>
+    </figure>
+  </div>
+
+  <h3>What counts as safe</h3>
+  <p>A worktree under <code>.claude/worktrees</code> is safe to remove only when nothing blocks it: no uncommitted changes, a HEAD that some branch contains, no commits its upstream lacks, no live session in it, no <code>.env</code>‑like ignored files, no submodules to check, no git activity in the last 30 minutes and no lock. Branches already merged into the default branch say “merged”; ones with work outside it say how many commits are not in main.</p>
+
+  <h3>Preview, then the Trash</h3>
+  <p>Tick worktrees, merged branches, old transcripts, the file history and task output of ended sessions, and folders of projects that no longer exist. The preview lists what each one loses. Only when you confirm does it move them to the Trash, run <code>git worktree remove</code> for a worktree whose folder is already there, and delete a merged branch at the tip the preview showed, with its <code>branch.&lt;name&gt;</code> settings. Each item is checked again right before its step and skipped if anything changed; afterwards a list shows what moved and what was skipped.</p>
+</section>
+
+<section id="agents" class="section">
+  <h2>For scripts and agents</h2>
+  <p><code>ccsd</code> prints the same report in a terminal, or as JSON for scripts. It can share the app's transcript cache, so a scan reads only the bytes appended since the last one.</p>
 <pre class="term" aria-label="Example ccsd output, abridged"><code><span class="prompt">$</span> ccsd
 Live sessions: 4   stale session files: 0   …
 
 Needs you
   4m     permission     Checkout flow  ~/Projects/shop
-  12m    idle           Recent sessions audit  ~/Projects/shop/.claude/worktrees/search-filters
+  20.6h  idle           Recent sessions audit  ~/Projects/shop/.claude/worktrees/search-filters
 
 Background tasks (live sessions)
-  <b class="red">stuck</b>    2.2h   output idle 1.9h       Atlas: make e2e
+  <b class="red">stuck</b>    71m    output idle 42m        Atlas: make e2e
   running  3m     output idle 5s         Numbers formatting (subagent): swift test
 
 Health flags (last 14 days)
@@ -134,22 +166,26 @@ Leftover worktrees: 5 (1.7 GB), safe to remove: 2 (760 MB)
     <li><code>ccsd --days 3</code> a shorter health window (default 14)</li>
     <li><code>ccsd --cache</code> reuse and update the app's transcript cache</li>
   </ul>
+
+  <h3>An MCP server, so a session can check before it starts</h3>
+  <p>Register <code>ccsd --mcp-server</code> with Claude Code and a session can ask which sessions were abandoned, which worktrees hold uncommitted or unmerged work, and what each project has left behind, before it starts work that would overlap. Four read-only tools: <code>abandoned_sessions</code>, <code>worktrees_at_risk</code>, <code>project_summary</code> and <code>get_item</code>. Metadata only: no transcript text and no command lines.</p>
+<pre class="term" aria-label="Registering the MCP server"><code><span class="prompt">$</span> claude mcp add --scope user ccsd -- "$(pwd)/.build/release/ccsd" --mcp-server</code></pre>
+</section>
+
+<section id="safety" class="section">
+  <h2>What it touches</h2>
+  <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in leftover worktrees with optional locks off. It never kills anything and makes no network requests. When it cannot tell which sessions are live, it says so and skips removing worktrees, transcripts and folders.</p>
+  <p>Besides the app's own preferences (popover options, the window's section and size), the only file it writes on its own is its transcript cache in <code>~/Library/Caches/cc-session-doctor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
 </section>
 
 <section id="setup" class="section">
-  <h2>Build and run</h2>
+  <h2>Get it</h2>
+  <p>There is no signed download yet: build it from source with Xcode's command line tools.</p>
   <ol class="steps">
-    <li><span>1</span><div>With Xcode's command line tools (Swift 6) on macOS 15 or later, build the CLI: <code>swift build -c release</code>, then run <code>.build/release/ccsd</code>.</div></li>
+    <li><span>1</span><div>On macOS 15 or later with Swift 6, build the CLI: <code>swift build -c release</code>, then run <code>.build/release/ccsd</code>.</div></li>
     <li><span>2</span><div>Build and start the menu bar app: <code>scripts/make-app.sh --open</code>. It writes <code>dist/CCSessionDoctor.app</code>, ad‑hoc signed; copy it to Applications to keep it.</div></li>
-    <li><span>3</span><div>The first full scan reads every transcript from the last two weeks (about five seconds for 5.5 GB). After that the cache keeps scans to a few hundred milliseconds, also across restarts.</div></li>
+    <li><span>3</span><div>The first full scan reads every transcript from the last two weeks: about five seconds for 5.5 GB. After that the cache keeps a scan to about 50–130 ms, and it is loaded at launch in about 0.3 s, so a restart doesn't start over.</div></li>
   </ol>
-</section>
-
-<section id="readonly" class="section">
-  <h2>Read‑only until you confirm</h2>
-  <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in leftover worktrees with optional locks off. It never kills anything and makes no network requests.</p>
-  <p>It changes nothing on its own. In the Projects view you can tick leftover worktrees, merged branches, old transcripts and folders and review a preview of what each one loses; only then does it move them to the Trash (nothing is deleted outright), run <code>git worktree remove</code> for a worktree whose folder is already in the Trash, and delete a merged branch at the tip the preview showed. Every item is checked again right before its step and skipped if anything changed; worktrees, transcripts and folders are also skipped when it cannot tell which sessions are live.</p>
-  <p>Besides the app's own preferences (popover options, the window's section and size), the only file it writes on its own is its transcript cache in <code>~/Library/Caches/cc-session-doctor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
 </section>
 
 </main>
