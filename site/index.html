@@ -4,14 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CC Session Doctor — What did my Claude Code sessions leave behind?</title>
-<meta name="description" content="A macOS menu bar app and CLI that finds the worktrees, branches and transcripts your Claude Code sessions left behind and removes the ones that hold no work after a preview, and flags stuck background tasks and sessions that ran long or bloated. Local-only.">
+<meta name="description" content="A macOS menu bar app and CLI that finds the worktrees, branches and transcripts your Claude Code sessions left behind and removes the ones that hold no work after a preview, and flags stuck background tasks and sessions that ran long or bloated. Runs locally; its only network request is a daily update check.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171A26" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="CC Session Doctor — What did my Claude Code sessions leave behind?">
-<meta property="og:description" content="Find what your Claude Code sessions left behind and clean it up without losing work; catch stuck background tasks and bloated sessions. macOS, local-only.">
+<meta property="og:description" content="Find what your Claude Code sessions left behind and clean it up without losing work; catch stuck background tasks and bloated sessions. A macOS app that runs locally.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="img/app-icon.png">
+<meta property="og:url" content="https://ccsessiondoctor.app/">
+<meta property="og:image" content="https://ccsessiondoctor.app/img/app-icon.png">
+<meta property="og:image:alt" content="The CC Session Doctor app icon.">
+<link rel="canonical" href="https://ccsessiondoctor.app/">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -64,16 +67,16 @@
     </a>
     <a class="button" href="https://github.com/dmytro-vovk/cc-session-doctor">View on GitHub</a>
   </div>
-  <p class="fine">Nothing is removed until you confirm a preview. Files go to the Trash; merged branches are deleted, their commits stay in the default branch. macOS 15+ · Apple Silicon · signed &amp; notarized · free, MIT · reads local files; the only network request is a daily update check.</p>
+  <p class="fine">Nothing is removed until you confirm a preview, and files go to the Trash. It looks for repositories in <code>~/Projects</code>.<br>macOS 15+ · Apple Silicon · signed &amp; notarized · free, MIT</p>
 
   <figure class="window hero-shot">
     <picture>
       <source media="(max-width: 640px) and (prefers-color-scheme: light)" srcset="img/window-projects-phone-light.png" width="740" height="1269">
       <source media="(max-width: 640px)" srcset="img/window-projects-phone.png" width="740" height="1269">
       <source media="(prefers-color-scheme: light)" srcset="img/window-projects-light.png" width="2200" height="1384">
-      <img class="shot" src="img/window-projects.png" width="2200" height="1384" alt="The Projects view for a repository named shop: live sessions, one worktree tagged safe and two with commits not in main, branches tagged merged, no own commits or 4 not in main, each removable row with a checkbox, and the project's README in the right-hand pane.">
+      <img class="shot" src="img/window-projects.png" width="2200" height="1384" alt="The Projects view for a repository named shop: live sessions, one worktree tagged safe and two with commits not in main, branches tagged merged, no own commits or 4 not in main, each removable row with a checkbox, and, in a wide window, the project's README in the right-hand pane.">
     </picture>
-    <figcaption>One page per repository: what is live, what holds work, what is safe to remove, and its README beside it.</figcaption>
+    <figcaption>One page per repository: what is live, what holds work, and what is safe to remove.</figcaption>
   </figure>
 
   <ul class="points">
@@ -97,11 +100,25 @@
   </div>
 
   <h3>What counts as safe</h3>
-  <p>A worktree is offered for removal only if removing it loses nothing: no uncommitted changes, every commit on a branch that stays, nothing its upstream lacks (a branch that was never pushed stays, with its commits), and no session using it. Anything else is blocked and says why. A branch already in the default branch (usually main) is tagged “merged” and can be deleted. One that never had commits says “no own commits” and is left alone. One with work says how many of its commits the default branch lacks.</p>
+  <p>A worktree is offered for removal only if removing it loses nothing:</p>
+  <ul class="points">
+    <li>no uncommitted changes;</li>
+    <li>every commit is on a branch that stays, and nothing is missing from its upstream (a branch that was never pushed stays, with its commits);</li>
+    <li>no session is using it.</li>
+  </ul>
+  <p>Anything else is blocked and says why.</p>
+  <p>Branches are tagged by what the default branch (usually main) already has. “Merged” can be deleted. “No own commits” is left alone. A branch with work says how many of its commits the default branch lacks.</p>
   <p class="fine">Also blocked: <code>.env</code>‑like ignored files, submodules, a lock, git activity in the last 30 minutes, or anything git or the session list can't confirm.</p>
 
   <h3>Preview, then the Trash</h3>
-  <p>You can tick safe worktrees, merged branches, transcripts of ended sessions with their file history, task output and session folders, and transcript folders of projects that no longer exist. “Select all safe” ticks worktrees, merged branches and ended sessions' leftovers; transcripts and folders of gone projects you tick yourself. On confirm, files move to the Trash, <code>git worktree remove</code> drops git's record of each worktree, and merged branches are deleted at the tip the preview showed. Each item is checked again first and skipped if it changed; a list shows what moved and what was skipped.</p>
+  <p>You can tick:</p>
+  <ul class="points">
+    <li>safe worktrees and merged branches;</li>
+    <li>transcripts of ended sessions, with their file history, task output and session folders;</li>
+    <li>transcript folders of projects that no longer exist.</li>
+  </ul>
+  <p>“Select all safe” ticks worktrees, merged branches and ended sessions' leftovers. Transcripts and folders of gone projects you tick yourself.</p>
+  <p>On confirm, each item is checked again and skipped if it changed. Files move to the Trash, <code>git worktree remove</code> drops git's record of each worktree, and merged branches are deleted at the tip the preview showed; their commits stay in the default branch. A list shows what moved and what was skipped.</p>
 </section>
 
 <section id="stuck" class="section">
@@ -152,9 +169,9 @@
       <source media="(max-width: 640px) and (prefers-color-scheme: light)" srcset="img/window-health-phone-light.png" width="600" height="615">
       <source media="(max-width: 640px)" srcset="img/window-health-phone.png" width="600" height="615">
       <source media="(prefers-color-scheme: light)" srcset="img/window-health-light.png" width="2200" height="760">
-      <img class="shot" src="img/window-health.png" width="2200" height="760" alt="The Health view: five flagged sessions with filters by flag; the selected ended session, shop › perf, shows 20.0 h active and 23 compactions, with Reveal transcript, Copy session id and Copy resume command.">
+      <img class="shot" src="img/window-health.png" width="2200" height="760" alt="The Health view: five flagged sessions with filters by flag (in a narrow window, only the detail pane); the selected ended session, shop › perf, shows 20.0 h active and 23 compactions, with Reveal transcript, Copy session id and Copy resume command.">
     </picture>
-    <figcaption>Flagged sessions, filtered by flag. Every view has a detail pane: reveal a transcript, copy an id or resume command, or open a worktree in Terminal, iTerm, Ghostty, Warp, WezTerm, kitty or Alacritty.</figcaption>
+    <figcaption>A session that ran 20 hours and compacted 23 times. Every view has a detail pane: reveal a transcript, copy an id or resume command, or open a worktree in Terminal, iTerm, Ghostty, Warp, WezTerm, kitty or Alacritty.</figcaption>
   </figure>
 </section>
 
@@ -192,7 +209,7 @@ Leftover worktrees: 7 (2.23 GB), safe to remove: 3 (940 MB)
 
 <section id="safety" class="section">
   <h2>What it touches</h2>
-  <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in your repositories and their leftover worktrees without taking git's locks. It never kills your processes. Its only network request is the app asking GitHub about once a day whether a newer release is out; turn it off with “Check for updates” in the gear menu. <code>ccsd</code> and the MCP server make none. When it cannot tell which sessions are live, it says so and skips removing worktrees, transcripts and folders.</p>
+  <p>It reads <code>~/.claude/sessions</code> to find live sessions, the transcripts under <code>~/.claude/projects</code> for timestamps, token counts, compactions and background tasks, and runs <code>git</code> in your repositories and their leftover worktrees without taking git's locks. The app looks for repositories in <code>~/Projects</code> and one level below; <code>ccsd --projects-dir DIR</code> scans another folder. It never kills your processes. Its only network request is the app asking GitHub whether a newer release is out: about once a day, and again shortly after you unlock the screen if the last check was over an hour ago. Turn it off with “Check for updates” in the gear menu. <code>ccsd</code> and the MCP server make none. When it cannot tell which sessions are live, it says so and skips removing worktrees, transcripts and folders.</p>
   <p>Besides the app's own preferences (popover options, the window's section and size), the only file it writes on its own is its transcript cache in <code>~/Library/Caches/cc-session-doctor</code> (owner‑only): read offsets, counters, token counts, ids and paths. No prompt, command or output text; task labels are read back from the transcript when shown and kept in memory only. Deleting the cache is safe.</p>
 </section>
 
@@ -200,10 +217,10 @@ Leftover worktrees: 7 (2.23 GB), safe to remove: 3 (940 MB)
   <h2>Get it</h2>
   <ol class="steps">
     <li><span>1</span><div><a href="https://github.com/dmytro-vovk/cc-session-doctor/releases/download/v0.1.0/CCSessionDoctor-0.1.0.dmg" class="dl-link">Download the .dmg</a> (macOS 15 or later, Apple Silicon; signed and notarized) and drag CC Session Doctor to Applications.</div></li>
-    <li><span>2</span><div>Open it: an icon appears in the menu bar. Click it for the popover, or press ⌘O there for the window.</div></li>
-    <li><span>3</span><div>The CLI and MCP server are inside the app: <code>/Applications/CCSessionDoctor.app/Contents/MacOS/ccsd</code>.</div></li>
+    <li><span>2</span><div>Open it: an icon appears in the menu bar. Click it for the popover, or press ⌘O there for the window. It looks for repositories in <code>~/Projects</code>.</div></li>
+    <li><span>3</span><div>The CLI and MCP server are inside the app: <code>/Applications/CCSessionDoctor.app/Contents/MacOS/ccsd</code>. For a short name, add <code>alias ccsd=/Applications/CCSessionDoctor.app/Contents/MacOS/ccsd</code> to <code>~/.zshrc</code>.</div></li>
   </ol>
-  <p>Or build it from source with Swift 6: <code>swift build -c release</code> for <code>ccsd</code>, and <code>scripts/make-app.sh --open</code> for the app (ad‑hoc signed). When a new version is out, the app posts one notification; the download is always on this page.</p>
+  <p>Or build it from source with Swift 6: <code>swift build -c release</code> for <code>ccsd</code>, and <code>scripts/make-app.sh --open</code> for the app (ad‑hoc signed). When a new version is out, the app posts a notification, repeated at your first unlock each day until you update; the download is always on this page.</p>
   <p class="fine">The first full scan reads every transcript from the last two weeks: about five seconds for 5.5 GB. After that the cache keeps a scan to about 50–130 ms, and it is loaded at launch in about 0.3 s, so a restart doesn't start over (measured on one machine).</p>
 </section>
 

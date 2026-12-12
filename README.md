@@ -12,9 +12,11 @@ Download the signed and notarized `.dmg` from [ccsessiondoctor.app](https://ccse
 (macOS 15+, Apple Silicon). The CLI and MCP server ship inside it:
 `/Applications/CCSessionDoctor.app/Contents/MacOS/ccsd`.
 
-The app asks GitHub about once a day whether a newer release is out
+The app asks GitHub whether a newer release is out
 (`api.github.com/repos/dmytro-vovk/cc-session-doctor/releases/latest`, nothing sent but the request
-itself) and, if so, posts a notification once that opens the site; nothing is downloaded or installed.
+itself): about once a day, and again shortly after the screen is unlocked if the last check is over an
+hour old. If there is one, it posts a notification that opens the site, repeated at the first unlock of
+each day until you update; nothing is downloaded or installed.
 Turn it off with "Check for updates" in the popover's gear menu. Builds without a version (`swift run`)
 never check, and `ccsd` and the MCP server make no network requests.
 
