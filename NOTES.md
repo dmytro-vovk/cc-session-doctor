@@ -149,3 +149,4 @@
 - Sources/MonitorUI/Update/GitHubReleaseClient.swift defaultURL — the `CCSD_RELEASES_URL` override also works in release builds (as in cc-usage-stats).
 - .github/workflows/ci.yml — `push` (all branches) plus `pull_request` runs twice for a PR branch.
 - docs/superpowers/** — design history still uses the working names (`ccsm`, `CCSessionMonitor`).
+- Sources/MonitorUI/Update/UpdateWiring.swift:29 — `inAppBundle` checks only the `.app` extension; a `.app` without `CFBundleIdentifier` would still reach UNUserNotificationCenter (make-app.sh always writes one; Gemini 2026-12-12).
