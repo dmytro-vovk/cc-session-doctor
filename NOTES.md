@@ -50,7 +50,6 @@
 - Sources/SessionMonitorCore/Scanner.swift:196 — backgroundTasks ordered stuck, unknown, running (window table re-sorts to stuck, running, unknown).
 - Sources/MonitorUI/Store.swift:64-67 — `saveForQuit()` writes the cache synchronously on the main thread at termination.
 - Sources/SessionMonitorCore/SampleReports.swift:107 — `openTasksInEndedSessions: 1` with no session-ended task in the sample.
-- docs/superpowers/specs/2026-12-03-popover-and-window-design.md:212 — spec names `Attention.items(report, prefs, limit:)`; code is `Attention.list(_:prefs:now:limit:)`.
 - Sources/SessionMonitorCore/SampleReports.swift:16,21 — s-atlas `compactions: 3` while its compaction_churn detail says "23 compactions".
 - Sources/MonitorUI/Rows.swift (SessionRow facts) — Compactions 0 / Open tasks 0 shown as facts; spec omits absent values, zeros are known values (left as is).
 - Sources/CCSessionDoctor/main.swift — snapshot leaves an empty ~/Library/Preferences/local.cc-session-monitor.snapshot.plist (keys removed, file stays). (Fable)
@@ -72,7 +71,6 @@
 - Sources/SessionMonitorCore/Leftovers.swift (`WorktreeReport.sizeBytes`) — now nullable in `--json` while `schemaVersion` stays 1 (no known consumer; README documents it) (Fable P2).
 - Sources/MonitorUI/Window/DetailView.swift — `onChange` of selection/section sets `note = nil` without cancelling `noteTimer` (harmless: token check) (Fable).
 - Sources/SessionMonitorCore/Scanner.swift:239 — transcript-folder sort has no stable tiebreak (Fable).
-- docs/superpowers/plans/2026-12-03-popover-and-window.md:282 — sample code uses non-optional `sizeBytes` (Fable).
 - Sources/MonitorUI/Summaries.swift:69 — `emptyText` interpolates `sessionsDirError` uncapped (the status line now clips it) (Gemini).
 - Sources/SessionMonitorCore/Leftovers.swift (`diskUsage`) — `kb * 1024` has no overflow guard (Gemini).
 - Sources/SessionMonitorCore/Leftovers.swift (`diskUsage`) — a worktree whose top folder is unreadable gets `du` 0, shown as 0 rather than `?` (Fable).
@@ -148,5 +146,4 @@
 - Sources/MonitorUI/Update/UpdateChecker.swift announce — an unanswered notification-permission prompt can leave `announcing` set for the rest of the run (ported from cc-usage-stats as is; Fable 2026-12-12).
 - Sources/MonitorUI/Update/GitHubReleaseClient.swift defaultURL — the `CCSD_RELEASES_URL` override also works in release builds (as in cc-usage-stats).
 - .github/workflows/ci.yml — `push` (all branches) plus `pull_request` runs twice for a PR branch.
-- docs/superpowers/** — design history still uses the working names (`ccsm`, `CCSessionMonitor`).
 - Sources/MonitorUI/Update/UpdateWiring.swift:29 — `inAppBundle` checks only the `.app` extension; a `.app` without `CFBundleIdentifier` would still reach UNUserNotificationCenter (make-app.sh always writes one; Gemini 2026-12-12).
