@@ -42,10 +42,11 @@ func snapshotUsage() -> Int32 {
         guard let appearance = SnapshotAppearance(rawValue: name) else { return snapshotUsage() }
         appearance.apply()
     }
-    // Snapshots must not touch the real preferences (window.section): use a throwaway suite.
-    let suite = "dev.dv.ccsessiondoctor.snapshot"
-    let defaults = UserDefaults(suiteName: suite)!
-    defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+    // Snapshots must not touch the real preferences (window.section): use a throwaway suite,
+    // kept out of ~/Library/Preferences.
+    let scratch = ScratchDefaults()
+    let defaults = scratch.defaults
+    defer { scratch.discard() }
     let now = Date().timeIntervalSince1970
     let store = Store()
     var data: Data?

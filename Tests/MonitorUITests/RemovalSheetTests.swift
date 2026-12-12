@@ -81,11 +81,11 @@ import Testing
     @Test func windowRendersWithEverythingSafeTicked() {
         let store = isolatedStore()
         store.show(SampleReports.attention(now: now), inventory: SampleProjects.inventory(now: now))
-        let suite = "dev.dv.ccsessiondoctor.test.\(UUID().uuidString)"
-        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let scratch = ScratchDefaults()
+        defer { scratch.discard() }
         let png = Snapshot.png(MainWindow(store: store, actions: SystemActions(), section: .projects, selectedId: nil,
                                           projectId: shop, tick: "all-safe")
-                                   .defaultAppStorage(UserDefaults(suiteName: suite)!), width: 1100, height: 640, chrome: true)
+                                   .defaultAppStorage(scratch.defaults), width: 1100, height: 640, chrome: true)
         #expect((png?.count ?? 0) > 10_000)
     }
 

@@ -144,17 +144,15 @@ import Testing
         }
     }
 
-    private let defaults: UserDefaults
-    private let suiteName: String
+    private let scratch = ScratchDefaults()
+    private var defaults: UserDefaults { scratch.defaults }
     private var now: Int64 = 1_000_000
 
     init() {
-        suiteName = "cc-session-doctor.UpdateCheckerTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)!
     }
 
     deinit {
-        UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        scratch.discard()
     }
 
     private func release(_ tag: String) -> LatestRelease {
@@ -783,9 +781,9 @@ import Testing
                 .release(LatestRelease(tag: "v9.0.0", version: AppVersion(major: 9, minor: 0, patch: 0)))
             }
         }
-        let suite = "cc-session-doctor.PopoverUpdateRenderTests-\(UUID().uuidString)"
-        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
-        let checker = UpdateChecker(client: Stub(), currentVersion: "0.1.0", defaults: UserDefaults(suiteName: suite)!)
+        let scratch = ScratchDefaults()
+        defer { scratch.discard() }
+        let checker = UpdateChecker(client: Stub(), currentVersion: "0.1.0", defaults: scratch.defaults)
         let store = isolatedStore()
         store.show(SampleReports.clear(now: 1_796_400_000))
         func height(_ updates: UpdateChecker?) throws -> Int {
@@ -809,12 +807,12 @@ import Testing
         func fetchLatest() async -> UpdateFetchResult { queue.isEmpty ? .failure : queue.removeFirst() }
     }
 
-    private let suiteName = "cc-session-doctor.UpdateCheckerGuardTests-\(UUID().uuidString)"
+    private let scratch = ScratchDefaults()
     private var now: Int64 = 1_000_000
-    deinit { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+    deinit { scratch.discard() }
 
     private func checker(_ current: String?, _ client: Stub = Stub()) -> UpdateChecker {
-        UpdateChecker(client: client, currentVersion: current, defaults: UserDefaults(suiteName: suiteName)!,
+        UpdateChecker(client: client, currentVersion: current, defaults: scratch.defaults,
                       clock: { [unowned self] in self.now }, sleep: { _ in })
     }
 
