@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds a release of CC Session Doctor: Developer ID signed, notarized and stapled
-# .zip and .dmg in dist/<tag>/. Upload them with `gh release create <tag> dist/<tag>/*`.
+# .zip and .dmg in dist/<tag>/, built from the pushed tip of main. It ends by printing the
+# `gh release create` command, pinned to that commit.
 # Usage: scripts/release.sh vX.Y.Z   (must match Sources/SessionMonitorCore/Version.swift)
 # NOTARY_PROFILE names a `xcrun notarytool store-credentials` profile (default: the one
 # cc-usage-stats uses, same Apple team).
@@ -19,6 +20,13 @@ if [ -n "$(git status --porcelain)" ]; then
   git status --short >&2
   exit 1
 fi
+# The tag gh creates must name the commit these binaries come from: build the pushed tip of main.
+git fetch -q origin main
+if [ "$(git rev-parse --abbrev-ref HEAD)" != "main" ] || [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+  echo "!! build from main at origin/main (pushed), so the release tag matches the binaries." >&2
+  exit 1
+fi
+COMMIT="$(git rev-parse HEAD)"
 
 SUBMIT_DIR=""; STAGING=""
 cleanup() {
@@ -74,3 +82,4 @@ spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 (cd "$OUT" && shasum -a 256 ./*.zip ./*.dmg > SHA256SUMS)
 echo "==> Done"
 ls -lh "$OUT"
+echo "==> Publish: gh release create $TAG --target $COMMIT --title $TAG $OUT/*"

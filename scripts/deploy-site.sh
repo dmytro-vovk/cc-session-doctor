@@ -21,7 +21,21 @@ if [ -n "$(git status --porcelain -- site wrangler.toml)" ]; then
   git status --short -- site wrangler.toml >&2
   exit 1
 fi
+git fetch -q origin main
+if [ "$DRY" = 0 ] && [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+  echo "!! main is not at origin/main; pull or push first, so what's live is a pushed commit." >&2
+  exit 1
+fi
 TAG=$(gh release view --json tagName -q .tagName)
+if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "!! latest release tag '$TAG' is not vX.Y.Z." >&2
+  exit 1
+fi
+DMG="CCSessionDoctor-${TAG#v}.dmg"
+if ! gh release view "$TAG" --json assets -q '.assets[].name' | grep -qxF "$DMG"; then
+  echo "!! release $TAG has no $DMG; the button would point at a missing file." >&2
+  exit 1
+fi
 scripts/bump-site-version.sh "$TAG" >/dev/null
 if ! git diff --quiet -- site/index.html; then
   if [ "$DRY" = 1 ]; then
@@ -29,7 +43,8 @@ if ! git diff --quiet -- site/index.html; then
     git checkout -- site/index.html
   else
     git commit -q -m "site: download points at $TAG" -- site/index.html
-    echo "==> committed: site download points at $TAG (push it)"
+    git push -q origin main
+    echo "==> committed and pushed: site download points at $TAG"
   fi
 fi
 echo "==> download button: $(grep -o 'releases/download/[^"]*' site/index.html)"

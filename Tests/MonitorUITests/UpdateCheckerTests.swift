@@ -800,3 +800,73 @@ import Testing
         #expect(try height(checker) > without, "the row shows")
     }
 }
+
+/// Review fixes (2026-12-12): no wiring outside a bundle, no idle timer, rate-limit waits survive a
+/// toggle, redirects refused.
+@MainActor @Suite final class UpdateCheckerGuardTests {
+    @MainActor final class Stub: UpdateCheckClient {
+        var queue: [UpdateFetchResult] = []
+        func fetchLatest() async -> UpdateFetchResult { queue.isEmpty ? .failure : queue.removeFirst() }
+    }
+
+    private let suiteName = "cc-session-doctor.UpdateCheckerGuardTests-\(UUID().uuidString)"
+    private var now: Int64 = 1_000_000
+    deinit { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+
+    private func checker(_ current: String?, _ client: Stub = Stub()) -> UpdateChecker {
+        UpdateChecker(client: client, currentVersion: current, defaults: UserDefaults(suiteName: suiteName)!,
+                      clock: { [unowned self] in self.now }, sleep: { _ in })
+    }
+
+    /// `UNUserNotificationCenter.current()` throws in a process without a bundle (`swift run`).
+    @Test func nothingIsWiredOutsideAnAppBundle() {
+        let w = UpdateWiring(checker: checker("0.1.0"))
+        #expect(!w.start(bundleIdentifier: nil))
+    }
+
+    /// A build without a version never checks, so it must not keep a 30-second timer firing either.
+    @Test func aBuildThatCannotCheckSchedulesNoTimer() {
+        let c = checker(nil)
+        c.start()
+        #expect(c.scheduledDelay == nil)
+        c.enabled = false
+        c.enabled = true
+        #expect(c.scheduledDelay == nil)
+        c.stop()
+    }
+
+    @Test func aVersionedBuildSchedulesTheLaunchCheck() {
+        let c = checker("0.1.0")
+        c.start()
+        #expect(c.scheduledDelay == UpdateChecker.launchDelay)
+        c.stop()
+        #expect(c.scheduledDelay == nil)
+    }
+
+    /// Turning checks off and on inside GitHub's retry wait must not ask again sooner.
+    @Test func reEnablingWaitsOutARateLimit() async {
+        let client = Stub()
+        client.queue = [.rateLimited(retryAfter: 7200)]
+        let c = checker("0.1.0", client)
+        c.start()
+        await c.tickForTest()
+        now += 600
+        c.enabled = false
+        c.enabled = true
+        #expect(c.scheduledDelay == 6600)
+        c.stop()
+    }
+
+    @Test func redirectsAreRefused() async {
+        let task = URLSession(configuration: .ephemeral).dataTask(with: URL(string: "https://example.invalid/")!)
+        let redirect = HTTPURLResponse(url: URL(string: "https://example.invalid/")!, statusCode: 301, httpVersion: nil,
+                                       headerFields: ["Location": "https://example.invalid/other"])!
+        let followed: URLRequest? = await withCheckedContinuation { done in
+            GitHubReleaseClient.NoRedirects().urlSession(.shared, task: task, willPerformHTTPRedirection: redirect,
+                                                         newRequest: URLRequest(url: URL(string: "https://example.invalid/other")!)) {
+                done.resume(returning: $0)
+            }
+        }
+        #expect(followed == nil)
+    }
+}

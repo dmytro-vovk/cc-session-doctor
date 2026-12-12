@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${1:?usage: bump-site-version.sh vX.Y.Z}"
+[[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "!! '$VERSION' is not vX.Y.Z" >&2; exit 1; }
 SHORT="${VERSION#v}"
 f=site/index.html
 sed -i '' -E \

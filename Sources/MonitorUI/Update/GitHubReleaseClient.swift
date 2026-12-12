@@ -46,7 +46,8 @@ struct GitHubReleaseClient: UpdateCheckClient {
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        guard let (data, resp) = try? await session.data(for: req) else { return .failure }
+        // Redirects are refused: the answer must come from the URL asked, and none from the response is followed.
+        guard let (data, resp) = try? await session.data(for: req, delegate: NoRedirects()) else { return .failure }
         // file:// (manual testing) has no HTTP status; take the body as is.
         guard let http = resp as? HTTPURLResponse else {
             return LatestRelease.parse(data).map(UpdateFetchResult.release) ?? .failure
@@ -77,5 +78,13 @@ struct GitHubReleaseClient: UpdateCheckClient {
         }
         guard (200...299).contains(status) else { return .failure }
         return LatestRelease.parse(body).map(UpdateFetchResult.release) ?? .failure
+    }
+
+    /// Answers every redirect with "don't follow"; the 3xx response then comes back as a failure.
+    final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
     }
 }

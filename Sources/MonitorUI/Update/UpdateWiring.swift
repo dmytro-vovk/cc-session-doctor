@@ -23,8 +23,12 @@ public final class UpdateWiring {
         )
     }
 
-    public func start() {
-        guard !started else { return }
+    /// False, touching nothing, outside a `.app` bundle (`swift run`): the notification center
+    /// throws there.
+    @discardableResult
+    public func start(bundleIdentifier: String? = Bundle.main.bundleIdentifier) -> Bool {
+        guard bundleIdentifier != nil else { return false }
+        guard !started else { return true }
         started = true
         UpdateNotifier.shared.install()
         let checker = checker
@@ -45,5 +49,6 @@ public final class UpdateWiring {
             checker.screenLocked()
         }
         checker.start()
+        return true
     }
 }

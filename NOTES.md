@@ -145,3 +145,7 @@
 - Sources/MonitorUI/Window/RemovalSheet.swift:68,133 — Escape does nothing in the done phase.
 - Sources/MonitorUI/Window/RemovalSheet.swift:104 — the failed-listing message names only the first failed worktree.
 - Sources/MonitorUI/Window/RemovalSheet.swift (previewRow) — the disclosure chevron is centred on a tall worktree row (with its ignored lines) rather than aligned with the title; rows are ~50 pt, so 6 items already scroll (seen in the build 235 snapshot).
+- Sources/MonitorUI/Update/UpdateChecker.swift announce — an unanswered notification-permission prompt can leave `announcing` set for the rest of the run (ported from cc-usage-stats as is; Fable 2026-12-12).
+- Sources/MonitorUI/Update/GitHubReleaseClient.swift defaultURL — the `CCSD_RELEASES_URL` override also works in release builds (as in cc-usage-stats).
+- .github/workflows/ci.yml — `push` (all branches) plus `pull_request` runs twice for a PR branch.
+- docs/superpowers/** — design history still uses the working names (`ccsm`, `CCSessionMonitor`).

@@ -84,9 +84,10 @@ public final class UpdateChecker: ObservableObject {
             guard enabled != oldValue else { return }
             defaults.set(enabled, forKey: Self.enabledKey)
             if enabled {
-                if isStarted { scheduleTimer(after: Self.launchDelay) }
+                // Inside a rate-limit wait, keep to GitHub's hint rather than asking again in 30 seconds.
+                if isStarted && canCheck { scheduleTimer(after: max(Self.launchDelay, rateLimitWaitLeft)) }
             } else {
-                timer?.invalidate(); timer = nil
+                timer?.invalidate(); timer = nil; scheduledDelay = nil
                 available = nil
                 confirmedCurrent = false
             }
@@ -94,6 +95,14 @@ public final class UpdateChecker: ObservableObject {
     }
 
     private(set) var consecutiveFailures = 0
+    /// What the pending timer waits, nil when none is set (tests).
+    private(set) var scheduledDelay: TimeInterval?
+
+    /// Seconds left of a rate-limit wait, 0 when none applies.
+    private var rateLimitWaitLeft: TimeInterval {
+        guard lastCheckRateLimited, let last = lastCheckedAt else { return 0 }
+        return max(0, nextDelay - TimeInterval(clock() - last))
+    }
     /// Delay chosen after the last check — what the timer waits next.
     private(set) var nextDelay: TimeInterval = UpdateChecker.launchDelay
 
@@ -167,7 +176,8 @@ public final class UpdateChecker: ObservableObject {
     func start() {
         guard !isStarted else { return }
         isStarted = true
-        if enabled { scheduleTimer(after: Self.launchDelay) }
+        // A build without a version never checks: no timer either.
+        if enabled && canCheck { scheduleTimer(after: Self.launchDelay) }
     }
 
     func stop() {
@@ -175,6 +185,7 @@ public final class UpdateChecker: ObservableObject {
         pendingUnlock?.cancel()
         timer?.invalidate()
         timer = nil
+        scheduledDelay = nil
     }
 
     /// Wake from sleep: the timer may have slept through its deadline.
@@ -335,6 +346,7 @@ public final class UpdateChecker: ObservableObject {
 
     private func scheduleTimer(after seconds: TimeInterval) {
         timer?.invalidate()
+        scheduledDelay = seconds
         timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.isStarted, self.enabled else { return }
