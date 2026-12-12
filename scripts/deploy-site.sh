@@ -32,7 +32,9 @@ if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 DMG="CCSessionDoctor-${TAG#v}.dmg"
-if ! gh release view "$TAG" --json assets -q '.assets[].name' | grep -qxF "$DMG"; then
+# Read the list whole first: grep -q in a pipe can stop gh early (SIGPIPE), which pipefail reports as missing.
+ASSETS="$(gh release view "$TAG" --json assets -q '.assets[].name')"
+if ! grep -qxF "$DMG" <<< "$ASSETS"; then
   echo "!! release $TAG has no $DMG; the button would point at a missing file." >&2
   exit 1
 fi

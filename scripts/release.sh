@@ -9,6 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TAG="${1:?usage: release.sh vX.Y.Z}"
+[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "!! '$TAG' is not vX.Y.Z" >&2; exit 1; }
 VERSION="${TAG#v}"
 CODE_VERSION="$(sed -n 's/.*static let value = "\(.*\)".*/\1/p' Sources/SessionMonitorCore/Version.swift)"
 if [ "$VERSION" != "$CODE_VERSION" ]; then

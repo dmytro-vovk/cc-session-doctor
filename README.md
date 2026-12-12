@@ -181,7 +181,7 @@ Thresholds are the starting points from the research and are included in the rep
 
 `scripts/release.sh vX.Y.Z` (the tag must match `Sources/SessionMonitorCore/Version.swift`, tree clean)
 builds with the Developer ID identity, notarizes and staples the app, and writes a notarized `.zip` and
-`.dmg` plus `SHA256SUMS` to `dist/vX.Y.Z/`. Upload them with `gh release create vX.Y.Z dist/vX.Y.Z/*`, then
+`.dmg` plus `SHA256SUMS` to `dist/vX.Y.Z/`. It ends by printing the `gh release create` command pinned to the commit it built (main at origin/main); run that, then
 publish the site with `scripts/deploy-site.sh`, which points its download button at that release first.
 CI (`.github/workflows/ci.yml`) builds and runs the tests on every push.
 

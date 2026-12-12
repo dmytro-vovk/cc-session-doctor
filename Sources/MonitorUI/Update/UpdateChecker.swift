@@ -101,7 +101,8 @@ public final class UpdateChecker: ObservableObject {
     /// Seconds left of a rate-limit wait, 0 when none applies.
     private var rateLimitWaitLeft: TimeInterval {
         guard lastCheckRateLimited, let last = lastCheckedAt else { return 0 }
-        return max(0, nextDelay - TimeInterval(clock() - last))
+        // A clock set back must not stretch the wait past the hint.
+        return min(nextDelay, max(0, nextDelay - TimeInterval(clock() - last)))
     }
     /// Delay chosen after the last check — what the timer waits next.
     private(set) var nextDelay: TimeInterval = UpdateChecker.launchDelay

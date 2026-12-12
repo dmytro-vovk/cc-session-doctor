@@ -26,8 +26,8 @@ public final class UpdateWiring {
     /// False, touching nothing, outside a `.app` bundle (`swift run`): the notification center
     /// throws there.
     @discardableResult
-    public func start(bundleIdentifier: String? = Bundle.main.bundleIdentifier) -> Bool {
-        guard bundleIdentifier != nil else { return false }
+    public func start(inAppBundle: Bool = Bundle.main.bundleURL.pathExtension == "app") -> Bool {
+        guard inAppBundle else { return false }
         guard !started else { return true }
         started = true
         UpdateNotifier.shared.install()

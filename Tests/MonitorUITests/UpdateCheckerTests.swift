@@ -821,7 +821,7 @@ import Testing
     /// `UNUserNotificationCenter.current()` throws in a process without a bundle (`swift run`).
     @Test func nothingIsWiredOutsideAnAppBundle() {
         let w = UpdateWiring(checker: checker("0.1.0"))
-        #expect(!w.start(bundleIdentifier: nil))
+        #expect(!w.start(inAppBundle: false))
     }
 
     /// A build without a version never checks, so it must not keep a 30-second timer firing either.
@@ -854,6 +854,20 @@ import Testing
         c.enabled = false
         c.enabled = true
         #expect(c.scheduledDelay == 6600)
+        c.stop()
+    }
+
+    /// A clock set back after the rate-limited check must not stretch the wait past GitHub's hint.
+    @Test func aClockSetBackDoesNotStretchARateLimitWait() async {
+        let client = Stub()
+        client.queue = [.rateLimited(retryAfter: 7200)]
+        let c = checker("0.1.0", client)
+        c.start()
+        await c.tickForTest()
+        now -= 5000
+        c.enabled = false
+        c.enabled = true
+        #expect(c.scheduledDelay == 7200)
         c.stop()
     }
 
