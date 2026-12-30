@@ -175,8 +175,7 @@ public struct Remover {
             if let why = RemovalGuard.refusal(folderDir, root: roots.tmpRoot, kind: .directory, direct: true) { return skip("its folder \(why)") }
             if let why = RemovalGuard.refusal(sessionDir, root: folderDir, kind: .directory, direct: true) { return skip("its session folder \(why)") }
             if let why = RemovalGuard.refusal(path, root: sessionDir, kind: .directory, direct: true) { return skip(why) }
-            let files = SessionFiles.children(path).map(\.1)
-                .filter { RemovalGuard.refusal($0, root: roots.tmpRoot, kind: .regularFile) == nil }
+            let files = SessionFiles.taskFiles(path, tmpRoot: roots.tmpRoot)
             if files.isEmpty { return skip("nothing to move") }
             let above = [(folderDir, roots.tmpRoot), (sessionDir, folderDir), (path, sessionDir)]
             return moveAll(files.map { Part(path: $0, root: roots.tmpRoot, kind: .regularFile, ancestors: above) }, item, &batch)

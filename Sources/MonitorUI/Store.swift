@@ -272,7 +272,8 @@ public final class Store: ObservableObject {
     }
 
     /// Runs the steps off the main actor, after any running scan and with no scan in between; each item is
-    /// checked again against a fresh live-only scan (sessions folder + `kill(pid, 0)`). Then a full scan.
+    /// checked again against a fresh live-only scan (sessions folder + `kill(pid, 0)`). Then what went leaves the
+    /// page at once, and a full scan follows.
     public func remove(_ items: [RemovalItem]) async -> [RemovalResult] {
         removing = true
         removalProgress = RemovalProgress(done: 0, total: items.count)
@@ -290,11 +291,24 @@ public final class Store: ObservableObject {
                 Task { @MainActor in if self?.removing == true { self?.removalProgress = RemovalProgress(done: n, total: total) } }
             })
         }.value
+        drop(results)
         removing = false
         removalProgress = nil
         refreshFull()
         return results
     }
+
+    /// Takes what a batch removed out of the current report and inventory, so the page stops offering it while the
+    /// next full scan (seconds to a minute) runs. `full` too: a fast scan in between merges onto it.
+    func drop(_ results: [RemovalResult]) {
+        guard results.contains(where: { if case .skipped = $0.outcome { false } else { true } }) else { return }
+        if let l = full?.leftovers { full?.leftovers = l.removing(results) }
+        if let l = report?.leftovers { report?.leftovers = l.removing(results) }
+        inventory = inventory?.removing(results)
+    }
+
+    /// The last full scan's report, which fast scans merge onto (tests).
+    var fullReport: Report? { full }
 
     /// Ignored files of the worktrees in a preview, listed off the main actor.
     public func ignoredSummaries(_ worktrees: [String]) async -> [String: IgnoredSummary] {

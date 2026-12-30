@@ -44,11 +44,19 @@ public enum SessionFiles {
             for (sid, sdir) in children(folder) where isDirectory(sdir) {
                 let tasks = (sdir as NSString).appendingPathComponent("tasks")
                 guard isDirectory(tasks), isInside(tasks, root: tmpRoot.path) else { continue }
+                // Only links left (or nothing): removal would skip it, so it is not offered.
+                guard !taskFiles(tasks, tmpRoot: tmpRoot.path).isEmpty else { continue }
                 out.append(SessionLeftover(kind: .taskOutput, sessionId: sid, path: tasks, bytes: regularBytes(tasks),
                                            lastModified: mtime(tasks)))
             }
         }
         return out
+    }
+
+    /// The files removing a `tasks` folder moves: the regular files directly in it (links, to subagent
+    /// transcripts, stay).
+    static func taskFiles(_ tasks: String, tmpRoot: String) -> [String] {
+        children(tasks).map(\.1).filter { RemovalGuard.refusal($0, root: tmpRoot, kind: .regularFile) == nil }
     }
 
     static func children(_ dir: String) -> [(String, String)] {

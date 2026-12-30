@@ -27,6 +27,24 @@ import Testing
         #expect(!l.contains { $0.sessionId == "S9" })
     }
 
+    /// Removal moves only the regular files directly in `tasks`. A folder without any was listed as safe,
+    /// skipped with "nothing to move", and offered again after every scan.
+    @Test func taskFoldersWithNothingToMoveAreNotListed() throws {
+        let d = try TempDir()
+        try d.write("outside/o", "z")
+        let tasks = d.path("tmp/-repo/S1/tasks")
+        try d.write("tmp/-repo/S1/tasks/real.output", "ok")
+        try FileManager.default.createSymbolicLink(at: tasks.appendingPathComponent("link.output"), withDestinationURL: d.path("outside/o"))
+        try FileManager.default.createDirectory(at: d.path("tmp/-repo/S2/tasks"), withIntermediateDirectories: true)
+        try d.write("tmp/-repo/S3/tasks/sub/deep.output", "ok") // not directly in `tasks`: removal leaves it
+        let list = { SessionFiles.list(claudeDir: d.path("claude"), tmpRoot: d.path("tmp")) }
+        let l = list()
+        #expect(l.map(\.sessionId) == ["S1"])
+        let r = remover(d, try FakeTrash(d)).run(l.map { .leftover(kind: $0.kind, sessionId: $0.sessionId, path: $0.path) })
+        #expect(r.map(\.outcome) == [.removed])
+        #expect(list().isEmpty)
+    }
+
     @Test func linkedRootsAreNotFollowed() throws {
         let d = try TempDir()
         try d.write("outside/S1/f", "x")
