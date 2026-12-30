@@ -147,3 +147,10 @@
 - Sources/MonitorUI/Update/GitHubReleaseClient.swift defaultURL — the `CCSD_RELEASES_URL` override also works in release builds (as in cc-usage-stats).
 - .github/workflows/ci.yml — `push` (all branches) plus `pull_request` runs twice for a PR branch.
 - Sources/MonitorUI/Update/UpdateWiring.swift:29 — `inAppBundle` checks only the `.app` extension; a `.app` without `CFBundleIdentifier` would still reach UNUserNotificationCenter (make-app.sh always writes one; Gemini 2026-12-12).
+- v0.1.1 release review (2026-12-30), P2s left open:
+  - site/README.md:4 — says "no analytics"; site/index.html has the Cloudflare Web Analytics beacon (Fable).
+  - site/index.html:7 — the meta description says the only network request is a daily update check; it also checks after an unlock (Fable).
+  - Sources/SessionMonitorCore/RemovalPrune.swift `Leftovers.removing` — ignores removed transcripts, so a gone folder emptied one transcript at a time stays in the Folders section and its totals until the rescan ends (Fable).
+  - Sources/SessionMonitorCore/RemovalPrune.swift `RemovedItems` — a worktree whose path was recreated during the removal leaves the page and comes back with the rescan (Fable).
+  - Sources/SessionMonitorCore/RemovalPrune.swift `ProjectInventory.removing` — leftovers of a removed gone session stay under the gone project until the rescan files them under "No repo" (Fable).
+  - Pre-existing: SessionFiles.swift `regularBytes(tasks)` counts files in subfolders that removal never moves (Fable, Gemini); Remover.swift `transcript` — a partly moved transcript is skipped on retry until a scan (Fable); MonitorUITests host `MainWindow` without `.defaultAppStorage`, writing the standard defaults (Gemini); StoreRemoveTests and RemovalSheetTests scan the real `/private/tmp/claude-<uid>`, `Store` has no `tmpRoot` (Fable).
