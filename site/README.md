@@ -1,7 +1,8 @@
 # CC Session Doctor site
 
 The product page: one `index.html`, one `style.css`, the images in `img/`.
-No framework, no build step, no analytics. Open `index.html` in a browser to
+No framework, no build step. The only script is the Cloudflare Web Analytics beacon
+at the end of `index.html`. Open `index.html` in a browser to
 preview. Styled after the cc-usage-stats site (`~/Projects/cc-usage-stats/site`).
 
 `img/` is generated, so refresh it when its sources change:
